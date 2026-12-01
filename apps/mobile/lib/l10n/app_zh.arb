@@ -1006,6 +1006,13 @@
   "pairProgressTitle": "正在连接家庭主机",
   "pairProgressSubtitle": "正在连接你的 EnvoyHome 桌面…",
   "pairElapsed": "已用时 {time}",
+  "@pairElapsed": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "pairStageInitial": "开始中",
   "pairStageInitialHint": "正在准备与家庭电脑的安全连接。",
   "pairStageConnecting": "连接中",
@@ -1042,5 +1049,12 @@
   "remindersAskTitle": "用对话安排日程",
   "remindersNeedConnect": "连接家庭主机后即可管理任务、场景与日程历史。",
   "needsYouTitle": "需要你处理 · {count}",
+  "@needsYouTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "needsYouOpenChat": "查看"
 }

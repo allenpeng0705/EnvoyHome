@@ -646,9 +646,18 @@ export class ProviderStore {
   }
 
   async setProviderSecret(id: string, value: string): Promise<void> {
+    if (!this.getRecord(id)) {
+      throw Object.assign(new Error(`unknown provider ${id}`), { code: "bad_params" });
+    }
+    const trimmed = value.trim();
+    if (!trimmed) {
+      throw Object.assign(new Error("provider secret value required"), {
+        code: "bad_params",
+      });
+    }
     await mkdir(this.paths.secretsDir, { recursive: true });
-    await writeFile(this.secretsPath(id), value, { mode: 0o600 });
-    this.secrets.set(id, value);
+    await writeFile(this.secretsPath(id), trimmed, { mode: 0o600 });
+    this.secrets.set(id, trimmed);
   }
 
   getRecord(id: string): ProviderRecord | undefined {

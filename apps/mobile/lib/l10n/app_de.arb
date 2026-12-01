@@ -1006,6 +1006,13 @@
   "pairProgressTitle": "Verbindung zum Zuhause",
   "pairProgressSubtitle": "Erreiche Ihren EnvoyHome-Desktop…",
   "pairElapsed": "Vergangen {time}",
+  "@pairElapsed": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "pairStageInitial": "Start",
   "pairStageInitialHint": "Sichere Verbindung zum Heimcomputer wird vorbereitet.",
   "pairStageConnecting": "Verbinden",
@@ -1042,5 +1049,12 @@
   "remindersAskTitle": "Mit Chat planen",
   "remindersNeedConnect": "Verbinden Sie sich mit dem Zuhause, um Jobs, Szenen und Zeitplan-Verlauf zu verwalten.",
   "needsYouTitle": "Braucht dich · {count}",
+  "@needsYouTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "needsYouOpenChat": "Prüfen"
 }

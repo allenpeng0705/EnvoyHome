@@ -1006,6 +1006,13 @@
   "pairProgressTitle": "홈에 연결 중",
   "pairProgressSubtitle": "EnvoyHome 데스크톱에 연결하는 중…",
   "pairElapsed": "경과 {time}",
+  "@pairElapsed": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "pairStageInitial": "시작 중",
   "pairStageInitialHint": "홈 컴퓨터로의 보안 연결을 준비하는 중입니다.",
   "pairStageConnecting": "연결 중",
@@ -1042,5 +1049,12 @@
   "remindersAskTitle": "채팅으로 일정 잡기",
   "remindersNeedConnect": "홈에 연결하면 작업, 장면, 일정 기록을 관리할 수 있습니다.",
   "needsYouTitle": "확인 필요 · {count}",
+  "@needsYouTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "needsYouOpenChat": "검토"
 }

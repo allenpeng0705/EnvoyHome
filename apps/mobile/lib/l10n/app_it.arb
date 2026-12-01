@@ -1006,6 +1006,13 @@
   "pairProgressTitle": "Connessione a casa",
   "pairProgressSubtitle": "Raggiungimento del desktop EnvoyHome…",
   "pairElapsed": "Trascorsi {time}",
+  "@pairElapsed": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "pairStageInitial": "Avvio",
   "pairStageInitialHint": "Preparazione di una connessione sicura al computer di casa.",
   "pairStageConnecting": "Connessione",
@@ -1042,5 +1049,12 @@
   "remindersAskTitle": "Pianifica con la chat",
   "remindersNeedConnect": "Connettiti a casa per gestire lavori, scene e cronologia delle pianificazioni.",
   "needsYouTitle": "Serve la tua azione · {count}",
+  "@needsYouTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "needsYouOpenChat": "Rivedi"
 }

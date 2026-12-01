@@ -2200,7 +2200,11 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
     paramsOptional: false,
     summary: "Write a provider secret (write-only, never echoed)",
     params: obj(
-      { id: str({ minLength: 1 }), field: str({ minLength: 1 }), value: str() },
+      {
+        id: str({ minLength: 1 }),
+        field: str({ minLength: 1 }),
+        value: str({ minLength: 1 }),
+      },
       ["id", "value"],
     ),
     result: obj({ ok: bool() }, ["ok"]),

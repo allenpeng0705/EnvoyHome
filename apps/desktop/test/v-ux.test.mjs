@@ -42,6 +42,29 @@ test("desktop setup guide: first-launch + re-open hooks", async () => {
   assert.match(en, /"app\.setupGuideTip"/);
 });
 
+test("models provider cards: edit API key UX", async () => {
+  const appJs = await readFile(join(root, "public", "app.js"), "utf8");
+  const en = await readFile(join(root, "public", "i18n", "en.js"), "utf8");
+  const css = await readFile(join(root, "public", "styles.css"), "utf8");
+  // Trigger lives on secret status line (not crowded action row).
+  assert.match(appJs, /prov-secret-line/);
+  assert.match(appJs, /data-edit-secret/);
+  assert.match(appJs, /models\.addApiKey/);
+  assert.match(appJs, /models\.updateApiKey/);
+  assert.match(appJs, /closeAllSecretForms/);
+  assert.match(appJs, /dataset\.saving/);
+  assert.match(appJs, /models\.savingApiKey/);
+  assert.match(appJs, /home\.setProviderSecret/);
+  // Non-key locals (llama/ollama) must not show "missing key".
+  assert.match(appJs, /secretStatusHtml = canEditSecret/);
+  assert.match(appJs, /canEditSecret \? " prov-secret-line" : ""/);
+  assert.match(en, /"models\.addApiKey"/);
+  assert.match(en, /"models\.updateApiKey"/);
+  assert.match(en, /"models\.savingApiKey"/);
+  assert.match(css, /\.prov-secret-line \.linkish/);
+  assert.match(css, /\.prov-secret-form/);
+});
+
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",

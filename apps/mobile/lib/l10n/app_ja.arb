@@ -1006,6 +1006,13 @@
   "pairProgressTitle": "ホームに接続中",
   "pairProgressSubtitle": "EnvoyHome デスクトップに接続しています…",
   "pairElapsed": "経過 {time}",
+  "@pairElapsed": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "pairStageInitial": "開始中",
   "pairStageInitialHint": "ホームパソコンへの安全な接続を準備しています。",
   "pairStageConnecting": "接続中",
@@ -1042,5 +1049,12 @@
   "remindersAskTitle": "チャットでスケジュール",
   "remindersNeedConnect": "ホームに接続するとジョブ・シーン・スケジュール履歴を管理できます。",
   "needsYouTitle": "要対応 · {count}",
+  "@needsYouTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "needsYouOpenChat": "確認"
 }

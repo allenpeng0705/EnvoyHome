@@ -980,6 +980,7 @@ If you need to change the answer to "in what order we build," edit this doc and 
 
 | Date | Change |
 |------|--------|
+| 2026-12-01 | **Product 0.4.1:** harness pin → envoy-harness **0.3.0**; provider API-key edit UX; Node `>=22.19`. Aligns Design `2026-12-01`. Win/mac packagers unchanged (pin via `stage-desktop-bundle`). |
 | 2026-11-28 | **Mobile companion IA:** Chat · Reminders · More; QR-first pairing + progress; Member/Owner More; sticky Needs-you; calmer theme. Aligns Design `2026-11-28`. |
 | 2026-11-27e | **KB-P6 review harden + product 0.4.0:** touch-after-standing-filter; keyed soft-cap keep; protocol `multiarm` additive. Aligns Knowledge-RAG `2026-11-27e`. |
 | 2026-11-27d | **OV deferred:** no OpenViking epic / Settings / managed download. Aligns Design + Knowledge-RAG `2026-11-27d`. Ship memory = KB-P6 + standing keepers. |

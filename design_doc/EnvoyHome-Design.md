@@ -5,7 +5,7 @@
 | **Document** | Single all-in-one design for EnvoyHome |
 | **Role** | Ground truth for **implementation** and **verification** |
 | **Status** | Living draft — refine in place; bump changelog |
-| **Last updated** | 2026-11-28 (mobile companion IA) |
+| **Last updated** | 2026-12-01 (product 0.4.1 / harness 0.3.0) |
 | **Not** | A port of HomeClaw; a clone of Hermes / OpenClaw / OpenHuman |
 
 **How to use this doc**
@@ -22,6 +22,7 @@
 
 | Date | Change |
 |------|--------|
+| 2026-12-01 | **Ship (product 0.4.1):** Pin `@envoymesh/envoy-harness` to **0.3.0** (`ad5cf9fb`); desktop Settings Model Provider can **Add/Update API key** on existing cards (`home.setProviderSecret`); Node engines `>=22.19` (matches harness + staged runtime). Mobile version label **1.1.1+7** (thin client; store ship not required for this desktop/harness release). No wire bump. |
 | 2026-11-28 | **Product (mobile companion IA):** Phone/tablet bottom nav **Chat · Reminders · More** (drop morphing HA Home tab; Home chat via mode chip / More). Reminders = Jobs · Scenes · Histories + Ask-to-schedule (no nested schedules-chat tab). Pairing QR-first + Advanced Host/SSH + progress waiting room (EnvoyGo peer). Member More daily vs Owner Advanced. Sticky Needs-you above composer. Calmer teal theme. No wire bump. |
 | 2026-11-27e | **Ship harden (KB-P6) + product 0.4.0:** touch-after-standing-filter; keyed KnowYou soft-cap keep; additive `home.searchKnowYou` `engine: multiarm` (+ optional arm scores). No `protocolApiVersion` bump. |
 | 2026-11-27d | **Decision (§9 / Knowledge-RAG):** OpenViking **deferred** — no Home integration, Settings, or managed sidecar near-term. Ship path = KB-P6 + standing keepers. Aligns Mesh CM native-first. OV later only as opt-in L4′/L6 plugin. No wire bump. |

@@ -69,8 +69,8 @@ Edit `scripts/envoy-harness.pin` (full 40-char sha) to bump the harness shipped
 inside the daemon. Overrides: `ENVOY_HARNESS_DIR`, `ENVOY_HARNESS_COMMIT`,
 `ENVOYHOME_HARNESS_FORCE_PIN=1` (destructive replace of `../envoy-harness`).
 
-Bump checklist (the pin is the *only* version handle — these packages are `0.0.0`
-and `@envoymesh/envoy-harness` is not published):
+Bump checklist (the pin is the *only* ship handle — `@envoymesh/envoy-harness`
+is not on npm; package `version` is informational only):
 
 1. Build the target commit from a clean checkout: `pnpm install` then
    `pnpm run build` at the harness root (its `scripts/build-workspace.mjs` graph —
@@ -89,12 +89,16 @@ and `@envoymesh/envoy-harness` is not published):
    tools before construction and keeps only `HARNESS_ALLOWED_AUTO_TOOLS`.
 3. Look at upstream failures that touch the API Home uses. The sibling suite is
    not an EnvoyHome release gate, but a red area must be understood, not assumed.
+4. Write the full 40-char sha into `scripts/envoy-harness.pin`. For a release
+   build when `../envoy-harness` already exists at another commit, set
+   `ENVOYHOME_HARNESS_FORCE_PIN=1` so stage replaces the sibling with the pin
+   (otherwise stage warns and embeds whatever is on disk).
 
-Pinned revision `4d2905f` (2026-11-22): build green; the sibling's own suite has
-17 failures confined to `test/protocol/*`, `test/repl-info.test.ts`,
-`test/lsp-tools.test.ts`, `test/step-snapshot.test.ts`, `test/trace-agent.test.ts`
-— stale test doubles and exact-tool-list assertions from its own unrelated
-refactors, none in the API EnvoyHome consumes.
+Pinned revision `ad5cf9fb` (**envoy-harness 0.3.0**, 2026-11-29): daemon
+typecheck + `harness-contract` / `harness-subagents` / `parent-agent` green
+against the linked sibling. Win/mac packagers unchanged —
+`build-desktop.sh` / `build-desktop.ps1` still fetch-peers → peers-check →
+`stage-desktop-bundle.mjs` (which reads this pin).
 
 ### Push credentials (optional for packaging)
 

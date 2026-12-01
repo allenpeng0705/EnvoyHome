@@ -3189,6 +3189,33 @@ details.le-section[open] > .le-section-summary::before {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
 }
 
+/* Secret status + Add/Update key — keep action row uncrowded. */
+#view .card .prov-secret-line .linkish {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+  font: inherit;
+}
+
+#view .card .prov-secret-line .linkish:hover {
+  color: var(--accent-dim, var(--accent));
+}
+
+#view .card .prov-secret-form {
+  margin: 0.65rem 0 0.35rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2, transparent);
+}
+
+#view .card .prov-secret-form[hidden] {
+  display: none;
+}
+
 .routing-card {
   min-width: 0;
   max-width: 100%;

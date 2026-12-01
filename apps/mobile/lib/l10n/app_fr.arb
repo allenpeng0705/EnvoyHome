@@ -1006,6 +1006,13 @@
   "pairProgressTitle": "Connexion à la maison",
   "pairProgressSubtitle": "Accès à votre bureau EnvoyHome…",
   "pairElapsed": "Écoulé {time}",
+  "@pairElapsed": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "pairStageInitial": "Démarrage",
   "pairStageInitialHint": "Préparation d’une connexion sécurisée à votre ordinateur domestique.",
   "pairStageConnecting": "Connexion",
@@ -1042,5 +1049,12 @@
   "remindersAskTitle": "Planifier avec le chat",
   "remindersNeedConnect": "Connectez-vous à la maison pour gérer tâches, scènes et historique des plannings.",
   "needsYouTitle": "Besoin de vous · {count}",
+  "@needsYouTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "needsYouOpenChat": "Voir"
 }

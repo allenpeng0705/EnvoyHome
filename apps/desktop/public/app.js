@@ -10896,6 +10896,13 @@ async function showView(id) {
             const secretLabel = p.hasSecret
               ? t("models.secretOnFile")
               : t("models.secretMissing");
+            const secretActionLabel = p.hasSecret
+              ? t("models.updateApiKey")
+              : t("models.addApiKey");
+            // Only key-bearing kinds show secret status — llama/ollama locals are not "missing" a key.
+            const secretStatusHtml = canEditSecret
+              ? ` · ${escapeHtml(secretLabel)} · <button type="button" class="linkish" data-edit-secret="${escapeHtml(p.id)}">${escapeHtml(secretActionLabel)}</button>`
+              : "";
             return `<div class="card${isDefault ? " prov-card--default" : ""}" data-pid="${escapeHtml(p.id)}">
               <div class="prov-card-head">
                 <strong>${escapeHtml(p.label || p.id)}</strong>
@@ -10903,7 +10910,7 @@ async function showView(id) {
                 ${!isCloud && p.enabled ? `<span class="muted">· ${escapeHtml(t("models.localSingleton"))}</span>` : ""}
                 ${p.enabled ? "" : `<span class="muted">· ${escapeHtml(t("channels.disabled"))}</span>`}
               </div>
-              <div class="muted">${escapeHtml(p.kind)} · ${escapeHtml(place)} · ${escapeHtml(secretLabel)}</div>
+              <div class="muted${canEditSecret ? " prov-secret-line" : ""}">${escapeHtml(p.kind)} · ${escapeHtml(place)}${secretStatusHtml}</div>
               <div class="muted"><code>${escapeHtml(p.baseUrl || "")}</code> · ${escapeHtml(t("channels.model"))} <code>${escapeHtml(p.model || "")}</code></div>
               <div class="muted prov-card-routing-summary"${props ? "" : " hidden"}>${escapeHtml(props)}</div>
               <div class="row">
@@ -10913,11 +10920,6 @@ async function showView(id) {
                     : ""
                 }
                 <button type="button" data-test="${escapeHtml(p.id)}">${escapeHtml(t("app.test"))}</button>
-                ${
-                  canEditSecret
-                    ? `<button type="button" class="secondary" data-edit-secret="${escapeHtml(p.id)}">${escapeHtml(t("models.updateApiKey"))}</button>`
-                    : ""
-                }
                 <button type="button" class="secondary" data-toggle="${escapeHtml(p.id)}" data-en="${p.enabled ? "0" : "1"}">${
                   escapeHtml(p.enabled ? t("app.disable") : t("app.enable"))
                 }</button>
@@ -11276,11 +11278,36 @@ async function showView(id) {
             });
           });
 
+          const resetSecretSubmit = (form) => {
+            const submitBtn = form.querySelector('button[type="submit"]');
+            if (submitBtn instanceof HTMLButtonElement) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = t("models.saveApiKey");
+            }
+          };
+          const closeSecretForm = (form) => {
+            if (!(form instanceof HTMLFormElement)) return;
+            form.hidden = true;
+            form.dataset.saving = "";
+            const input = form.querySelector('input[name="apiKey"]');
+            if (input instanceof HTMLInputElement) input.value = "";
+            resetSecretSubmit(form);
+          };
+          const closeAllSecretForms = (except) => {
+            el.querySelectorAll("form.prov-secret-form").forEach((form) => {
+              if (form === except) return;
+              closeSecretForm(form);
+            });
+          };
+
           el.querySelectorAll("[data-edit-secret]").forEach((btn) => {
             btn.addEventListener("click", () => {
               const pid = btn.getAttribute("data-edit-secret");
-              const form = el.querySelector(`form.prov-secret-form[data-secret-id="${CSS.escape(pid || "")}"]`);
+              const form = el.querySelector(
+                `form.prov-secret-form[data-secret-id="${CSS.escape(pid || "")}"]`,
+              );
               if (!(form instanceof HTMLFormElement)) return;
+              closeAllSecretForms(form);
               form.hidden = false;
               const input = form.querySelector('input[name="apiKey"]');
               if (input instanceof HTMLInputElement) {
@@ -11292,16 +11319,16 @@ async function showView(id) {
           el.querySelectorAll("[data-secret-cancel]").forEach((btn) => {
             btn.addEventListener("click", () => {
               const pid = btn.getAttribute("data-secret-cancel");
-              const form = el.querySelector(`form.prov-secret-form[data-secret-id="${CSS.escape(pid || "")}"]`);
-              if (!(form instanceof HTMLFormElement)) return;
-              form.hidden = true;
-              const input = form.querySelector('input[name="apiKey"]');
-              if (input instanceof HTMLInputElement) input.value = "";
+              const form = el.querySelector(
+                `form.prov-secret-form[data-secret-id="${CSS.escape(pid || "")}"]`,
+              );
+              closeSecretForm(form);
             });
           });
           el.querySelectorAll("form.prov-secret-form").forEach((form) => {
             form.addEventListener("submit", async (ev) => {
               ev.preventDefault();
+              if (form.dataset.saving === "1") return;
               const pid = form.getAttribute("data-secret-id");
               const box = document.getElementById("prov-msg");
               if (!pid) return;
@@ -11313,17 +11340,36 @@ async function showView(id) {
                 }
                 return;
               }
-              const ans = await rpc("home.setProviderSecret", {
-                id: pid,
-                field: "apiKey",
-                value: apiKey,
-              });
-              if (box) {
-                box.innerHTML = ans.error
-                  ? `<p class="le-error">${escapeHtml(errMsg(ans))}</p>`
-                  : `<p class="muted">${escapeHtml(t("models.apiKeyUpdated", { id: pid }))}</p>`;
+              form.dataset.saving = "1";
+              const submitBtn = form.querySelector('button[type="submit"]');
+              if (submitBtn instanceof HTMLButtonElement) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = t("models.savingApiKey");
               }
-              if (!ans.error) await showView("models");
+              try {
+                const ans = await rpc("home.setProviderSecret", {
+                  id: pid,
+                  field: "apiKey",
+                  value: apiKey,
+                });
+                if (ans.error) {
+                  if (box) {
+                    box.innerHTML = `<p class="le-error">${escapeHtml(errMsg(ans))}</p>`;
+                  }
+                  return;
+                }
+                // Remount first, then write the flash — showView replaces #prov-msg.
+                await showView("models");
+                const after = document.getElementById("prov-msg");
+                if (after) {
+                  after.innerHTML = `<p class="muted">${escapeHtml(t("models.apiKeyUpdated", { id: pid }))}</p>`;
+                }
+              } finally {
+                if (form.isConnected) {
+                  form.dataset.saving = "";
+                  resetSecretSubmit(form);
+                }
+              }
             });
           });
 

@@ -164,10 +164,44 @@ test("V-LLM-2/4: setProvider swap + secret not listed", async () => {
   assert.equal(JSON.stringify(listed).includes("sk-test-secret"), false);
   const cloud = listed.providers.find((p) => p.id === "cloud") as { hasSecret?: boolean };
   assert.equal(cloud?.hasSecret, true);
+  // Replace key (edit path) — still write-only / never echoed.
+  await daemon.providers.setProviderSecret("cloud", "  sk-rotated-secret  ");
+  const listed2 = daemon.providers.listProviders("alice");
+  assert.equal(JSON.stringify(listed2).includes("sk-rotated-secret"), false);
+  assert.equal(
+    (listed2.providers.find((p) => p.id === "cloud") as { hasSecret?: boolean })?.hasSecret,
+    true,
+  );
+  await assert.rejects(
+    () => daemon.providers.setProviderSecret("missing-provider", "sk-x"),
+    /unknown provider/,
+  );
+  await assert.rejects(() => daemon.providers.setProviderSecret("cloud", "   "), /secret value required/);
+  // Wire path (V-LLM-4): same rejects via home.setProviderSecret + mapStoreError.
+  const missingRpc = await rpc(daemon.config.wsPort, "home.setProviderSecret", {
+    id: "missing-provider",
+    value: "sk-x",
+  });
+  assert.ok(missingRpc["error"]);
+  assert.match(JSON.stringify(missingRpc["error"]), /unknown provider|bad_params/);
+  const emptyRpc = await rpc(daemon.config.wsPort, "home.setProviderSecret", {
+    id: "cloud",
+    value: "   ",
+  });
+  assert.ok(emptyRpc["error"]);
+  assert.match(JSON.stringify(emptyRpc["error"]), /secret value required|bad_params/);
+  const okRpc = await rpc(daemon.config.wsPort, "home.setProviderSecret", {
+    id: "cloud",
+    field: "apiKey",
+    value: "sk-via-rpc",
+  });
+  assert.equal(okRpc["error"], undefined);
+  assert.equal(JSON.stringify(okRpc).includes("sk-via-rpc"), false);
   const tested = await daemon.providers.testProvider("cloud");
   assert.equal(tested.ok, false);
   assert.ok(tested.error);
-  assert.equal(JSON.stringify(tested).includes("sk-test-secret"), false);
+  assert.equal(JSON.stringify(tested).includes("sk-via-rpc"), false);
+  assert.equal(JSON.stringify(tested).includes("sk-rotated-secret"), false);
   await rpc(daemon.config.wsPort, "home.setModelMode", { accountId: "alice", mode: "cloud" });
   await cleanup();
 });

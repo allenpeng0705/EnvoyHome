@@ -3,9 +3,10 @@
  * puts exactly that commit on disk (EnvoyCoder `scripts/lib/harness-pin.mjs`).
  *
  * EnvoyHome esbuild-inlines `@envoymesh/envoy-harness` into the daemon package.
- * Without a pin, two builds of the same tag can ship two different harness
- * revisions (packages are version 0.0.0). `scripts/envoy-harness.pin` is that
- * handle. `ENVOY_HARNESS_COMMIT` overrides it deliberately.
+ * Without a pin, two builds of the same product version can ship two different
+ * harness revisions (`@envoymesh/envoy-harness` is not on npm — only a commit
+ * identifies what got embedded). `scripts/envoy-harness.pin` is that handle
+ * (currently tracks harness **0.3.0**). `ENVOY_HARNESS_COMMIT` overrides it.
  *
  * Packagers need not clone harness first: `stage-desktop-bundle.mjs` checks out
  * the pin into `../envoy-harness` (or `ENVOY_HARNESS_DIR`) when missing.
@@ -59,7 +60,7 @@ export function readHarnessCommit(env = process.env) {
     if (!FULL_COMMIT.test(override)) {
       throw new Error(
         `ENVOY_HARNESS_COMMIT is not a full 40-character commit: ${JSON.stringify(override)}.\n` +
-          "  The harness packages are version 0.0.0 — only a commit identifies a revision.",
+          "  @envoymesh/envoy-harness is not on npm — only a full commit identifies a revision.",
       );
     }
     return { commit: override, from: "ENVOY_HARNESS_COMMIT", source: "override" };
