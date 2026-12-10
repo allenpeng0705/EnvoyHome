@@ -174,7 +174,8 @@ pnpm -r build                     # packages (daemon binary under packages/daemo
 Daemon alone (home agent on loopback — useful for phones, smoke, or a separate UI):
 
 ```bash
-pnpm run dev:daemon
+pnpm run node:dev                 # same name as EnvoyMesh / EnvoyCoder
+# equivalent: pnpm run dev:daemon
 # equivalent: pnpm --filter @envoyhome/daemon run dev
 ```
 
@@ -183,10 +184,16 @@ pnpm run dev:daemon
 | WebSocket | `ws://127.0.0.1:4780/ws` |
 | Health | `http://127.0.0.1:4781/health` |
 
-Desktop Settings (builds the daemon if needed, then Tauri; Tauri may supervise the daemon):
+Browser UI (Vite — same family command as EnvoyMesh Social / EnvoyCoder; needs `node:dev`):
 
 ```bash
-pnpm desktop:dev                  # or: ./scripts/desktop-dev.sh
+pnpm run social:dev               # http://127.0.0.1:6174  (port avoids Mesh 5173 / Coder 6173)
+```
+
+Full Tauri desktop (builds the daemon if needed; Tauri may supervise the daemon):
+
+```bash
+pnpm desktop:dev                  # or: ./scripts/desktop-dev.sh / pnpm --filter @envoyhome/desktop tauri:dev
 ```
 
 Mobile thin client (pair to a running daemon via desktop Pairing QR / `host:port` / SSH hop):

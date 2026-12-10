@@ -67,7 +67,8 @@ pnpm -r test
 ## 4. Run the daemon
 
 ```bash
-pnpm run dev:daemon
+pnpm run node:dev
+# equivalent: pnpm run dev:daemon
 # equivalent: pnpm --filter @envoyhome/daemon run dev
 ```
 
@@ -78,13 +79,18 @@ Defaults (Design §2.4):
 | WebSocket | `ws://127.0.0.1:4780/ws` |
 | Health | `http://127.0.0.1:4781/health` |
 
-## 5. Run the desktop app
+## 5. Run the UI
 
-One line (builds the daemon if needed, then starts Tauri):
+Browser (Vite — family `social:dev`; run `node:dev` in another terminal first):
 
 ```bash
-pnpm desktop:dev
-# or: ./scripts/desktop-dev.sh
+pnpm run social:dev               # http://127.0.0.1:6174
+```
+
+Full Tauri desktop (builds the daemon if needed, then starts Tauri):
+
+```bash
+pnpm desktop:dev                  # or: ./scripts/desktop-dev.sh
 ```
 
 Tauri supervises the daemon when `packages/daemon/dist/bin/envoyhome-daemon.js` is present.

@@ -11,6 +11,8 @@
     "test": "pnpm build && node --test test/*.test.ts test/*.test.mjs",
     "test:ux": "pnpm run frontend:bundle && node --test test/v-ux.test.mjs",
     "daemon:package": "node ./scripts/build-daemon.mjs --package",
+    "social:dev": "vite",
+    "dev": "vite",
     "tauri": "tauri",
     "tauri:dev": "pnpm run frontend:bundle && tauri dev",
     "tauri:build": "pnpm run frontend:bundle && tauri build"
@@ -25,6 +27,7 @@
     "@envoyhome/test-utils": "workspace:*",
     "@tauri-apps/cli": "^2.1.0",
     "esbuild": "^0.25.0",
-    "playwright": "^1.51.0"
+    "playwright": "^1.51.0",
+    "vite": "^6.4.6"
   }
 }

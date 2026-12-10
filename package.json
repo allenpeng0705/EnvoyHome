@@ -17,6 +17,8 @@
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
     "dev:daemon": "pnpm --filter @envoyhome/daemon run dev",
+    "node:dev": "pnpm run dev:daemon",
+    "social:dev": "pnpm --filter @envoyhome/desktop run social:dev",
     "ci": "./scripts/ci.sh",
     "fake:ha": "pnpm --filter @envoyhome/fake-ha build && pnpm --filter @envoyhome/fake-ha dev",
     "fake:mqtt": "pnpm --filter @envoyhome/fake-mqtt build && pnpm --filter @envoyhome/fake-mqtt dev",
