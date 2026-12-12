@@ -140,6 +140,8 @@ export interface RouterDeps {
   liveDevices?: import("./push-live.js").LiveDevicePresence;
   /** EnvoyHome Local / Ollama engine (Design §8.5). */
   localEngine: import("./local-engine/service.js").LocalEngineService;
+  /** EnvoyHome Local Strata :18794 (Design §8.5.2). */
+  strata?: import("./local-engine/strata-service.js").StrataService;
   /** Home embed engine :18793 (Design §8.5.1). */
   embedEngine?: import("./local-engine/embed-engine.js").EmbedEngineService;
   /** Doc KB + KnowYou (Knowledge-RAG). */
@@ -2150,6 +2152,8 @@ export function createDispatcher(deps: RouterDeps) {
               : "auto";
           // prefer=attach is refused in LocalEngineService (Home never reuses Mesh :18790).
           const accountId = optionalBoundAccountId(method, caller, params);
+          // §8.5 single-local: enabling llama clears Strata selection + Home-started child.
+          await deps.strata?.clearAsLocalEngine();
           return await deps.localEngine.enableLocal({
             prefer,
             ...(accountId ? { accountId } : {}),
@@ -2168,6 +2172,8 @@ export function createDispatcher(deps: RouterDeps) {
       case "home.enableOllama": {
         try {
           const accountId = optionalBoundAccountId(method, caller, params);
+          // §8.5 single-local: enabling Ollama clears Strata selection + Home-started child.
+          await deps.strata?.clearAsLocalEngine();
           return await deps.localEngine.enableOllama({
             ...(accountId ? { accountId } : {}),
             ...(typeof params.baseUrl === "string" ? { baseUrl: params.baseUrl } : {}),
@@ -2180,9 +2186,92 @@ export function createDispatcher(deps: RouterDeps) {
       }
       case "home.disableLocalEngine": {
         try {
-          return await deps.localEngine.disable();
+          const result = await deps.localEngine.disable();
+          await deps.strata?.clearAsLocalEngine();
+          return result;
         } catch (err) {
           mapLocalEngineError(err);
+          mapStoreError(err);
+        }
+      }
+      case "home.getStrataStatus": {
+        if (!deps.strata) throw new Error("envoyhome.unavailable: strata");
+        return await deps.strata.getStatus();
+      }
+      case "home.getStrataCatalog": {
+        if (!deps.strata) throw new Error("envoyhome.unavailable: strata");
+        return await deps.strata.getCatalog();
+      }
+      case "home.installStrata": {
+        if (!deps.strata) throw new Error("envoyhome.unavailable: strata");
+        try {
+          return await deps.strata.install();
+        } catch (err) {
+          mapStoreError(err);
+        }
+      }
+      case "home.uninstallStrata": {
+        if (!deps.strata) throw new Error("envoyhome.unavailable: strata");
+        try {
+          return await deps.strata.uninstall({
+            deleteModels: params.deleteModels === true,
+          });
+        } catch (err) {
+          mapStoreError(err);
+        }
+      }
+      case "home.setStrataDownloadRegion": {
+        if (!deps.strata) throw new Error("envoyhome.unavailable: strata");
+        try {
+          const region = params.region;
+          if (region !== "auto" && region !== "cn" && region !== "global") {
+            throw Object.assign(new Error("region must be auto|cn|global"), {
+              code: "bad_params",
+            });
+          }
+          await deps.strata.setDownloadRegion(region);
+          return { ok: true };
+        } catch (err) {
+          mapStoreError(err);
+        }
+      }
+      case "home.downloadStrataModel": {
+        if (!deps.strata) throw new Error("envoyhome.unavailable: strata");
+        try {
+          const familyId = typeof params.familyId === "string" ? params.familyId : "";
+          if (!familyId) {
+            throw Object.assign(new Error("familyId required"), { code: "bad_params" });
+          }
+          return await deps.strata.downloadModel(familyId);
+        } catch (err) {
+          mapStoreError(err);
+        }
+      }
+      case "home.cancelStrataJob": {
+        if (!deps.strata) throw new Error("envoyhome.unavailable: strata");
+        return await deps.strata.cancelJob();
+      }
+      case "home.startStrata": {
+        if (!deps.strata) throw new Error("envoyhome.unavailable: strata");
+        try {
+          return await deps.strata.start();
+        } catch (err) {
+          mapStoreError(err);
+        }
+      }
+      case "home.stopStrata": {
+        if (!deps.strata) throw new Error("envoyhome.unavailable: strata");
+        try {
+          return await deps.strata.stop();
+        } catch (err) {
+          mapStoreError(err);
+        }
+      }
+      case "home.useStrataNow": {
+        if (!deps.strata) throw new Error("envoyhome.unavailable: strata");
+        try {
+          return await deps.strata.useNow();
+        } catch (err) {
           mapStoreError(err);
         }
       }
@@ -2434,6 +2523,7 @@ export function createDispatcher(deps: RouterDeps) {
             hasImageGenerateProvider: () => deps.providers.hasImageGenerateProvider(),
             ...(deps.embedEngine ? { embedEngine: deps.embedEngine } : {}),
             ...(deps.knowledge ? { knowledge: deps.knowledge } : {}),
+            ...(deps.strata ? { strata: deps.strata } : {}),
           },
           {
             dualModeNotes: deps.meshDualModeNotes?.() ?? [],
@@ -2474,6 +2564,7 @@ export function createDispatcher(deps: RouterDeps) {
             hasImageGenerateProvider: () => deps.providers.hasImageGenerateProvider(),
             ...(deps.embedEngine ? { embedEngine: deps.embedEngine } : {}),
             ...(deps.knowledge ? { knowledge: deps.knowledge } : {}),
+            ...(deps.strata ? { strata: deps.strata } : {}),
           },
           { meshStatus: deps.meshStatus(), ownerAccountId },
         );

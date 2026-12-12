@@ -68,6 +68,15 @@ export async function collectDoctorIssues(
         hint?: string;
       }>;
     } | null;
+    /** Design §8.5.2 — Strata pack ready but stopped. */
+    strata?: {
+      getStatus: () => Promise<{
+        packReady: boolean;
+        running: boolean;
+        enabled: boolean;
+        providerSelected: boolean;
+      }>;
+    } | null;
     knowledge?: {
       knowledge: {
         status: (accountId: string) => Promise<{
@@ -334,6 +343,20 @@ export async function collectDoctorIssues(
         message:
           emb.hint ??
           `Home embed engine enabled (${emb.mode}) but not ready — check download / Ollama / :18793`,
+        fixable: false,
+      });
+    }
+  }
+
+  // Design §8.5.2 / V-STRATA — pack ready but not serving (Owner may Start / Use).
+  if (deps.strata) {
+    const st = await deps.strata.getStatus();
+    if (st.packReady && st.enabled && !st.running) {
+      issues.push({
+        id: "strata.pack_ready_stopped",
+        severity: "info",
+        message:
+          "Strata pack is on disk but not serving — Start or Use Strata now under Settings → LLM → Local Model",
         fixable: false,
       });
     }

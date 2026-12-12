@@ -4,7 +4,7 @@
 |-------|--------|
 | **Document** | Normative design for **Doc KB (L6)**, **KnowYou episodic (L4′)**, **local hybrid RAG**, and the **Home embed engine** |
 | **Status** | Living draft — Owner direction 2026-10-25; hybrid Adapt locked 2026-11-27 |
-| **Last updated** | 2026-11-27e (KB-P6 review harden) |
+| **Last updated** | 2026-12-10 (external Obsidian / Notion stance) |
 | **Parent** | [`EnvoyHome-Design.md`](EnvoyHome-Design.md) — product-wide ground truth (§2.4 ports, §8.5 Local, §9 Memory summary) |
 | **Sibling** | [`EnvoyHome-Memory-Design.md`](EnvoyHome-Memory-Design.md) — L0–L7 standing, flush, LearnQueue |
 | **Peer research** | [`analysis/peer-memory-systems.md`](analysis/peer-memory-systems.md); OSS survey notes in §14 |
@@ -20,6 +20,8 @@
 
 | Date | Change |
 |------|--------|
+| 2026-12-12 | **Cross-link:** Home Local Strata (`:18794`, Design §8.5.2) is chat-only — **MUST NOT** replace embed `:18793`. |
+| 2026-12-10 | **Product stance:** Doc KB (`knowledge/`) remains the only first-class KB. External editors (Obsidian/vim/…) on that folder are supported; **reject** copying EnvoyMesh Obsidian/Notion Knowledge plugins into Home. Notion-like clouds stay **Owner MCP** optional. Operator note: [`docs/knowledge.md`](../docs/knowledge.md). |
 | 2026-11-27e | **Review harden (KB-P6):** FSRS touch only **after** standing filter (inject / `knowyou_search`); soft-cap never drops keyed prefs; `home.searchKnowYou` result `engine` includes additive `multiarm` (+ optional arm scores). Product **0.4.0**. |
 | 2026-11-27d | **Decision lock:** OpenViking **deferred** — no Home Settings toggle, managed download, or near-term quality work. Aligns Mesh Context Memory (native product path; OV optional / quality out of scope). KB-P6 + standing keepers are the ship path. OV MAY return later only as opt-in L4′/L6 MemoryBackend (loopback; never sole standing). |
 | 2026-11-27c | **Harden (KB-P6):** prune hebbian edges to active IDs + soft-cap 2048; filter dangling edges at rank time; JSON migrate keeps `edges` + FSRS fields; pin (`importance≥1`) survives soft-cap; expanded unit/integration coverage. |
@@ -78,6 +80,11 @@
 | Unbounded every-turn deep Tree walk | Latency; Memory Design non-goal |
 | Auto-promote chat → L2/`knowledge/` without gates | Privacy + LearnQueue |
 | Cloud embed by default | Privacy; household-local first |
+| **EnvoyMesh Obsidian Knowledge plugin** (wiki-links, linked vaults, `notes/imports/obsidian/`) in Home | Different product job; Mesh owns vault-centric social KB — Home keeps sandbox Doc KB |
+| **EnvoyMesh Notion Knowledge UI** (browse/import/export cards) in Home | Use Owner MCP if needed; no second KB product surface |
+| Multi-source “sync every notes app” as core | Ops + identity of truth; Prefer promote / edit `knowledge/` |
+
+**Allowed without new plugins:** humans MAY open `accounts/<id>/files/knowledge/` in Obsidian (or any Markdown editor). After bulk external edits, Owner runs **Reindex knowledge**. Cloud Notion MAY appear only as `mcp__…` tools when an Owner MCP server is configured.
 
 ---
 
@@ -355,6 +362,7 @@ Pre-turn hybrid retrieve on user message; skip workflow-only turns. `session_sea
 | Mesh Envoy Local embed | `:18791` | **Out of scope** for Home |
 | Home Local **chat** | `:18792` | Design §8.5 — chat/completions |
 | Home Local **embed** | **`:18793`** `/v1` | This design — embeddings only |
+| Home Local **Strata** | `:18794` | Design §8.5.2 — big local **chat** only; **no** embeddings |
 | Ollama BYO | `:11434` | Chat **or** embeddings via Ollama APIs |
 
 Home **MUST NOT** attach to or reuse Mesh embed/chat sidecars (same independence as Design §8.5 `2026-10-09ad`).

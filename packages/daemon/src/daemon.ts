@@ -53,6 +53,7 @@ import { ProductEventBus, homeEventDispositions } from "./product-events.js";
 import { ScheduleService } from "./schedule/service.js";
 import { StandingOrderStore } from "./standing-orders.js";
 import { LocalEngineService } from "./local-engine/service.js";
+import { StrataService } from "./local-engine/strata-service.js";
 import { EmbedEngineService } from "./local-engine/embed-engine.js";
 import { KnowledgeService } from "./knowledge-service.js";
 import { ensureSmarthomeToolSpecsRegistered } from "./workflow-tools.js";
@@ -86,6 +87,7 @@ export interface RunningDaemon {
   push: PushDispatcher;
   liveDevices: LiveDevicePresence;
   localEngine: LocalEngineService;
+  strata: StrataService;
   embedEngine: import("./local-engine/embed-engine.js").EmbedEngineService;
   knowledge: KnowledgeService;
   libreOfficeInstall: import("./libreoffice-install.js").LibreOfficeInstallService;
@@ -147,6 +149,12 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   await providers.load();
   const localEngine = new LocalEngineService(paths, providers, logger);
   await localEngine.load();
+  const strata = new StrataService(paths, providers, logger);
+  await strata.load();
+  // V-STRATA-5: Use Strata now stops Home llama/Ollama; enableLocal/Ollama clears Strata.
+  strata.setClearOtherLocals(async () => {
+    await localEngine.disable();
+  });
   const embedEngine = new EmbedEngineService(paths, logger);
   await embedEngine.load();
   const knowledge = new KnowledgeService(paths, embedEngine);
@@ -213,6 +221,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   turns.setKnowledge(knowledge);
   const events = new ProductEventBus();
   localEngine.setEmit((event, data) => events.emit(event, data));
+  strata.setEmit((event, data) => events.emit(event, data));
   embedEngine.setEmit((event, data) => events.emit(event, data));
   // V-EMB-6: embed space change → mark stale; when ready, backfill re-embed.
   embedEngine.setOnModelChange(() => {
@@ -540,6 +549,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       push,
       liveDevices,
       localEngine,
+      strata,
       embedEngine,
       knowledge,
       demoHa,
@@ -596,6 +606,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
   await localEngine.restoreOnBoot();
   stoppers.push(() => localEngine.stop());
+  await strata.restoreOnBoot();
+  stoppers.push(() => strata.haltIfWeStarted());
   stoppers.push(() => demoHa.stop(channels).catch(() => undefined));
   stoppers.push(() => demoMqtt.stop(channels).catch(() => undefined));
   // Reflect the OS-assigned port (port: 0 in tests) into config so mintPairing
@@ -739,6 +751,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     push,
     liveDevices,
     localEngine,
+    strata,
     embedEngine,
     knowledge,
     libreOfficeInstall,

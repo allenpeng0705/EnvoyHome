@@ -72,6 +72,10 @@ Smart home (Home Assistant / MQTT) is **one tool surface** among those capabilit
 | **Memory** | L1–L3 standing, Doc KB (`knowledge/`), KnowYou; gated PendingLearn |
 | **Approvals / grants** | Durable ask · TTL · fail-closed — the agent is not an approval bypass |
 
+### Knowledge (Doc KB)
+
+Home’s knowledge path is **`knowledge/` Markdown** (search, reindex, promote from chat) — not EnvoyMesh’s Obsidian/Notion Knowledge plugins. You can edit that folder in Obsidian or any editor, then reindex under **LLM → Memory**. Notion-like clouds stay optional via **Owner MCP**. Details: [`docs/knowledge.md`](docs/knowledge.md).
+
 ### Agent tools (examples)
 
 - **Files & jail** — `read_file` / `write_file` / `edit_file` / `apply_patch` / `list_dir` / `search_files`
@@ -279,6 +283,7 @@ Mobile App Store / Play: [`docs/mobile-store-release.md`](docs/mobile-store-rele
 - **Diagrams:** [`docs/screens/`](docs/screens/) (logo · architecture · family)
 - **Harness:** [envoy-harness](https://github.com/allenpeng0705/envoy-harness)
 - **Office (docs/decks):** [`docs/office-live-verify.md`](docs/office-live-verify.md) · `pnpm office:live-verify` (P2-N dogfood-gated)
+- **Knowledge (Doc KB):** [`docs/knowledge.md`](docs/knowledge.md) — `knowledge/` truth; Obsidian as editor; Notion via MCP only
 - **Smart home (optional):** [`docs/smart-home.md`](docs/smart-home.md) · HA · MQTT · [live checklist](docs/smart-home-live-checklist.md)
 - **Mobile:** [`apps/mobile/README.md`](apps/mobile/README.md) · [store release](docs/mobile-store-release.md) · [`docs/mobile-live-verify.md`](docs/mobile-live-verify.md) · [iOS/Android setup](docs/mobile-ios-android-setup.md)
 - **Desktop:** [`apps/desktop/README.md`](apps/desktop/README.md) · [`scripts/README.md`](scripts/README.md)

@@ -10,12 +10,22 @@ export interface HomeLocalCatalogModel {
   fileName: string;
   /** Canonical Hugging Face resolve URL. */
   url: string;
+  /**
+   * Optional ModelScope resolve URL (China-first when region is cn).
+   * Adapt Mesh `modelScopeUrl` on EnvoyLocalCatalogModel.
+   */
+  modelScopeUrl?: string;
   approxBytes: number;
   family: string;
   sizeClass: string;
   quant: string;
   /** llama-server `--chat-template` when required (e.g. gemma). */
   chatTemplate?: string;
+}
+
+/** ModelScope resolve URL for an unsloth HF GGUF repo + file. */
+function unslothModelScopeUrl(repo: string, fileName: string): string {
+  return `https://www.modelscope.cn/models/unsloth/${repo}/resolve/master/${fileName}`;
 }
 
 export const HOME_LOCAL_DEFAULT_MODEL = {
@@ -32,6 +42,10 @@ export const HOME_LOCAL_CURATED_MODELS: readonly HomeLocalCatalogModel[] = [
     description: "Tiny Qwen3.5 — low-RAM / CPU-only. First-enable usually picks a larger tier.",
     fileName: HOME_LOCAL_DEFAULT_MODEL.fileName,
     url: HOME_LOCAL_DEFAULT_MODEL.url,
+    modelScopeUrl: unslothModelScopeUrl(
+      "Qwen3.5-0.8B-GGUF",
+      HOME_LOCAL_DEFAULT_MODEL.fileName,
+    ),
     approxBytes: 532_000_000,
     family: "qwen3.5",
     sizeClass: "0.8b",
@@ -43,6 +57,7 @@ export const HOME_LOCAL_CURATED_MODELS: readonly HomeLocalCatalogModel[] = [
     description: "Qwen3.5 2B Q4 — good CPU / mid-RAM pick between tiny and 4B.",
     fileName: "Qwen3.5-2B-Q4_K_M.gguf",
     url: "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf",
+    modelScopeUrl: unslothModelScopeUrl("Qwen3.5-2B-GGUF", "Qwen3.5-2B-Q4_K_M.gguf"),
     approxBytes: 1_280_000_000,
     family: "qwen3.5",
     sizeClass: "2b",
@@ -54,6 +69,7 @@ export const HOME_LOCAL_CURATED_MODELS: readonly HomeLocalCatalogModel[] = [
     description: "Qwen3.5 4B Q4 — typical pick for 14–24 GB Metal/CUDA and strong CPU boxes.",
     fileName: "Qwen3.5-4B-Q4_K_M.gguf",
     url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
+    modelScopeUrl: unslothModelScopeUrl("Qwen3.5-4B-GGUF", "Qwen3.5-4B-Q4_K_M.gguf"),
     approxBytes: 2_740_000_000,
     family: "qwen3.5",
     sizeClass: "4b",
@@ -65,6 +81,7 @@ export const HOME_LOCAL_CURATED_MODELS: readonly HomeLocalCatalogModel[] = [
     description: "Qwen3.5 9B Q4 — mid tier when you have ~24 GB+ unified/VRAM.",
     fileName: "Qwen3.5-9B-Q4_K_M.gguf",
     url: "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf",
+    modelScopeUrl: unslothModelScopeUrl("Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q4_K_M.gguf"),
     approxBytes: 5_500_000_000,
     family: "qwen3.5",
     sizeClass: "9b",

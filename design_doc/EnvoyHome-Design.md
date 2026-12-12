@@ -5,7 +5,7 @@
 | **Document** | Single all-in-one design for EnvoyHome |
 | **Role** | Ground truth for **implementation** and **verification** |
 | **Status** | Living draft — refine in place; bump changelog |
-| **Last updated** | 2026-12-01 (product 0.5.0 / harness 0.3.0) |
+| **Last updated** | 2026-12-13 (product 0.6.0 / Local Strata) |
 | **Not** | A port of HomeClaw; a clone of Hermes / OpenClaw / OpenHuman |
 
 **How to use this doc**
@@ -22,6 +22,12 @@
 
 | Date | Change |
 |------|--------|
+| 2026-12-13d | **Hygiene (§8.5 review):** Curated GGUF `urls[]` failover (+ resume prefers paused URL / meta tracks active host); Strata `useNow` clears other locals only after ready; `clearAsLocalEngine` aborts detached jobs; desktop enableLocal polls to 10m; watchdog disarms on `stopChild`, marks borrowed if port healthy without our child, never port-sweeps; Design CN order ModelScope-first. |
+| 2026-12-13c | **Hygiene (§8.5 llama.cpp):** Mesh Phase 54 remainder — 12s health watchdog (no restart when borrowed); detached `enableLocalEngine`; CUDA→CPU one-shot fallback; ModelScope URLs on curated Qwen; `engine-chat.lock` beside `local-engine/` (Adapt S4). |
+| 2026-12-13b | **Hygiene (§8.5 llama.cpp):** Adapt Mesh Phase 54 — populate `HOME_LLAMA_CPP_SHA256` pins (b10331); CN GitHub proxies + hf-mirror for runtime/GGUF; GGUF magic/size verify; borrowed `:18792` refuse; size-scaled spawn ready timeout. |
+| 2026-12-13a | **Hygiene (P2-T / V-STRATA-1):** Align control-archive integrity with Mesh Phase 71 — GitHub/proxy stay sha256 fail-closed; operator CDN (`download.envoymesh.cn`) may be HTTPS+size `cdn-trusted` (versionless site bumps without pin bump; `redirect: "error"`). |
+| 2026-12-13 | **Ship (product 0.6.0):** EnvoyHome Local **Strata** (P2-T / §8.5.2) — Settings → LLM → Local Model Strata card; daemon CLI install + fit-first packs + CN CDN/`ModelScope`; provider `envoyhome-strata` on `:18794`. Mobile stays **1.1.1+7** (thin client inherits provider; **no store ship** required for Strata alone). No `protocolApiVersion` bump. |
+| 2026-12-12 | **Normative (§8.5.2 / P2-T):** EnvoyHome Local **Strata** — third one-click local tier (Adapt Mesh Phase 71 / [Niko1221/Strata](https://github.com/Niko1221/Strata)). CLI-orchestrated `strata-control` on Home **`:18794`** (never Mesh `:18790`/`:18791`/Mesh Strata `:18792`; never share Mesh packs). Manual **Use Strata now** only — never auto offline-fallback. Embeddings stay `:18793`. Additive `home.*Strata*` RPCs; no `protocolApiVersion` bump. V-STRATA-1…8. |
 | 2026-12-01 | **Ship (product 0.5.0):** Pin `@envoymesh/envoy-harness` to **0.3.0** (`ad5cf9fb`); desktop Settings Model Provider can **Add/Update API key** on existing cards (`home.setProviderSecret`); Node engines `>=22.19` (matches harness + staged runtime). Mobile version label **1.1.1+7** (thin client; store ship not required for this desktop/harness release). No wire bump. |
 | 2026-11-28 | **Product (mobile companion IA):** Phone/tablet bottom nav **Chat · Reminders · More** (drop morphing HA Home tab; Home chat via mode chip / More). Reminders = Jobs · Scenes · Histories + Ask-to-schedule (no nested schedules-chat tab). Pairing QR-first + Advanced Host/SSH + progress waiting room (EnvoyGo peer). Member More daily vs Owner Advanced. Sticky Needs-you above composer. Calmer teal theme. No wire bump. |
 | 2026-11-27e | **Ship harden (KB-P6) + product 0.4.0:** touch-after-standing-filter; keyed KnowYou soft-cap keep; additive `home.searchKnowYou` `engine: multiarm` (+ optional arm scores). No `protocolApiVersion` bump. |
@@ -449,6 +455,7 @@ Match EnvoyCoder/`host-bridge` intent: the daemon **is** the peer the phone dial
 | HTTP API (inbound hatch, artifacts, health) | **4781** | Same bind host as WS; health at `GET /health`; artifacts at `/artifacts/{accountId}/{token}` (§4.1b); TLS via reverse proxy in production |
 | EnvoyHome Local spawn (`llama-server`) | **18792** `/v1` | Home-owned OpenAI-compat **chat** sidecar (§8.5); never Mesh `:18790` |
 | EnvoyHome Local **embed** spawn (`llama-server`) | **18793** `/v1` | Home-owned embeddings sidecar (§8.5.1 / Knowledge-RAG Design); never Mesh `:18791`; never share process with `:18792` |
+| EnvoyHome Local **Strata** | **18794** `/v1` | Home-owned Strata OpenAI-compat chat (§8.5.2); never Mesh Strata `:18792` / Mesh Local; independent packs under `local-engine/strata*` |
 | Ollama (BYO) | **11434** `/v1` | `home.enableOllama`; embeddings optional via same host (§8.5 / §8.5.1); not installed by Home |
 
 Public base URL: `daemon.publicBaseUrl` (LAN, Tailscale, or tunnel) — **optional** for signed HTTP artifact URLs (§4.1b). Primary thin-client open is mesh/paired: `home.getArtifactContent` (§9.5). Most home desktops have **no public IP**; do not require HTTPS reachability for EnvoyHome mobile or for IM channel replies.
@@ -530,7 +537,7 @@ Three transports carry `home.*`: the local/LAN WebSocket host (reuse-host), the 
 | **Channels** | `home.listChannels`, `home.enableChannel`, `home.disableChannel`, `home.getChannelStatus`, `home.setChannelConfig`, `home.startDemoHa`, `home.getDemoHaStatus`, `home.stopDemoHa`, `home.startDemoMqtt`, `home.getDemoMqttStatus`, `home.stopDemoMqtt` | Config + enable/disable = Owner-scope. Demo start/status account-scoped; demo stop Owner-scope |
 | **Smart-home objects** | `home.listSources`, `home.setSourceBinding`, `home.removeSourceBinding`, `home.listActuations` | §5.7.3/§5.7.7 — registry is **owner-scope** to write; objects are reached through **tools**, never a device/state API. `listSources` returns the **household** registry (Design `2026-10-16l`) |
 | **Harness** | `home.listHarnesses`, `home.setHarness` | Per agent/default |
-| **Models** | `home.listProviders`, `home.setProvider`, `home.removeProvider`, `home.setProviderSecret`, `home.testProvider`, `home.setModelMode`, `home.setDefaultProvider`, `home.setPlacementFilter`, `home.setAutoModelSwitch`, `home.getLocalEngineStatus`, `home.downloadLocalModel`, `home.searchHuggingFaceModels`, `home.listHuggingFaceGgufFiles`, `home.downloadLocalModelUrl`, `home.cancelLocalModelDownload`, `home.resumeLocalModelDownload`, `home.enableLocalEngine`, `home.enableOllama`, `home.disableLocalEngine`, `home.getUsage`, `home.getPrivacyMode`, `home.setPrivacyMode` | provider pool + EnvoyHome Local / Ollama engine (§8.5) + default + placement + opt-in switch (B6/§8) + Privacy Mode (§19.4) |
+| **Models** | `home.listProviders`, `home.setProvider`, `home.removeProvider`, `home.setProviderSecret`, `home.testProvider`, `home.setModelMode`, `home.setDefaultProvider`, `home.setPlacementFilter`, `home.setAutoModelSwitch`, `home.getLocalEngineStatus`, `home.downloadLocalModel`, `home.searchHuggingFaceModels`, `home.listHuggingFaceGgufFiles`, `home.downloadLocalModelUrl`, `home.cancelLocalModelDownload`, `home.resumeLocalModelDownload`, `home.enableLocalEngine`, `home.enableOllama`, `home.disableLocalEngine`, `home.getStrataStatus`, `home.getStrataCatalog`, `home.installStrata`, `home.uninstallStrata`, `home.setStrataDownloadRegion`, `home.downloadStrataModel`, `home.cancelStrataJob`, `home.startStrata`, `home.stopStrata`, `home.useStrataNow`, `home.getUsage`, `home.getPrivacyMode`, `home.setPrivacyMode` | provider pool + EnvoyHome Local / Ollama / Strata (§8.5 / §8.5.2) + default + placement + opt-in switch (B6/§8) + Privacy Mode (§19.4) |
 | **Static workflows** | `home.listWorkflows`, `home.getWorkflow`, `home.reloadWorkflows`, `home.putWorkflow`, `home.removeWorkflow`, `home.setWorkflowEnabled`, `home.validateWorkflow`, `home.runWorkflow`, `home.listWorkflowTools`, `home.draftWorkflow`, `home.draftWorkflowPrompt`, `home.listWorkflowStepTemplates`, `home.putWorkflowStepTemplate`, `home.removeWorkflowStepTemplate` | DAG procedures (linear `steps[]` = single path); §7 |
 | **Schedules** | `home.listSchedules`, `home.proposeSchedule`, `home.confirmSchedule`, `home.cancelScheduleProposal`, `home.putSchedule`, `home.updateSchedule`, `home.removeSchedule`, `home.runSchedule`, `home.listScheduleReceipts`, `home.getHeartbeatConfig`, `home.setHeartbeatConfig`, `home.listStandingOrders`, `home.putStandingOrder`, `home.removeStandingOrder`, `home.setStandingOrderEnabled` | Daemon clock jobs (§7.4); NL propose→confirm + structured put; run history; §19.10 heartbeat + standing orders |
 | **Skills** | `home.listSkills`, `home.searchClawHubSkills`, `home.installSkill`, `home.removeSkill`, `home.verifySkill` | AgentSkills / ClawHub path |
@@ -559,6 +566,7 @@ Three transports carry `home.*`: the local/LAN WebSocket host (reuse-host), the 
 | `home:workflow-step` / `home:workflow-finished` | attended workflow test-run progress (`runId`, `workflowId`, node phase) (§7) |
 | `home:local-model-download` | GGUF download progress (`fileName`, `status`, `bytesReceived`, `bytesTotal?`, …) (§8.5) |
 | `home:embed-model-download` | Home embed GGUF download progress (`fileName`, `status`, …) (§8.5.1) |
+| `home:strata-progress` | Strata install/download/serve progress (`phase`, `familyId?`, `bytesReceived?`, …) (§8.5.2) |
 
 ### 3.6 Verification
 
@@ -851,7 +859,7 @@ Verification: V-SEC-13, V-SEC-14, V-SEC-20; Settings on `account.detail` (§10.1
 | Scope | Methods | Rule |
 |-------|---------|------|
 | **loopback-owner** | `home.getDaemonLog`, `home.shutdown`, `home.getServiceStatus`, `home.installService`, `home.uninstallService`, `home.restartService` | Only from the home machine Settings window — never over mesh, never from a paired device. Host OS / process lifecycle. |
-| **owner-scope** | `home.mintPairing`, `home.revokePairedDevice`, `home.forgetPairedDevice`, `home.setDeviceAccounts`, `home.listPairedDevices`, `home.sendTestPush`, `home.transferHouseholdOwner`, `home.setWorkspace`, `home.upsertWorkspaceMount`, `home.removeWorkspaceMount`, `home.clearWorkspace`, `home.getHomeFsInfo`, `home.listHomeFsEntries`, `home.getWebSearchConfig`, `home.setWebSearchConfig`, `home.getBrowserControlConfig`, `home.setBrowserControlConfig`, `home.getDocumentExportStatus`, `home.installLibreOffice`, `home.cancelLibreOfficeInstall`, `home.setLibreOfficeInstallPreference`, `home.getLocalSqlStatus`, `home.installLocalSql`, `home.cancelLocalSqlInstall`, `home.listMcpServers`, `home.upsertMcpServer`, `home.removeMcpServer`, `home.setMcpServerEnabled`, `home.testMcpServer`, `home.listMcpTools`, `home.setBinding`, `home.removeBinding`, `home.setSourceBinding`, `home.removeSourceBinding`, `home.listActuations`, `home.createAccount`, `home.deleteAccount`, `home.enableChannel`, `home.disableChannel`, `home.setChannelConfig`, `home.stopDemoHa`, `home.stopDemoMqtt`, `home.setProvider`, `home.removeProvider`, `home.setProviderSecret`, `home.testProvider`, `home.getLocalEngineStatus`, `home.downloadLocalModel`, `home.searchHuggingFaceModels`, `home.listHuggingFaceGgufFiles`, `home.downloadLocalModelUrl`, `home.cancelLocalModelDownload`, `home.resumeLocalModelDownload`, `home.enableLocalEngine`, `home.enableOllama`, `home.disableLocalEngine`, `home.getEmbedEngineStatus`, `home.enableEmbedEngine`, `home.disableEmbedEngine`, `home.downloadEmbedModel`, `home.cancelEmbedModelDownload`, `home.resumeEmbedModelDownload`, `home.searchClawHubSkills`, `home.installSkill`, `home.verifySkill`, `home.removeSkill`, `home.setHarness`, `home.doctorFix`, `home.reloadWorkflows`, `home.putWorkflow`, `home.removeWorkflow`, `home.setWorkflowEnabled`, `home.validateWorkflow`, `home.draftWorkflow`, `home.draftWorkflowPrompt`, `home.putWorkflowStepTemplate`, `home.removeWorkflowStepTemplate`, `home.getPrivacyMode`, `home.setPrivacyMode` | **`isHouseholdOwner(caller)`** (§4.1.1): loopback **or** device with `accountIds = [ownerAccountId]`. Mobile OK. `setWorkspace` filesystem root only for Owner seat (R3). |
+| **owner-scope** | `home.mintPairing`, `home.revokePairedDevice`, `home.forgetPairedDevice`, `home.setDeviceAccounts`, `home.listPairedDevices`, `home.sendTestPush`, `home.transferHouseholdOwner`, `home.setWorkspace`, `home.upsertWorkspaceMount`, `home.removeWorkspaceMount`, `home.clearWorkspace`, `home.getHomeFsInfo`, `home.listHomeFsEntries`, `home.getWebSearchConfig`, `home.setWebSearchConfig`, `home.getBrowserControlConfig`, `home.setBrowserControlConfig`, `home.getDocumentExportStatus`, `home.installLibreOffice`, `home.cancelLibreOfficeInstall`, `home.setLibreOfficeInstallPreference`, `home.getLocalSqlStatus`, `home.installLocalSql`, `home.cancelLocalSqlInstall`, `home.listMcpServers`, `home.upsertMcpServer`, `home.removeMcpServer`, `home.setMcpServerEnabled`, `home.testMcpServer`, `home.listMcpTools`, `home.setBinding`, `home.removeBinding`, `home.setSourceBinding`, `home.removeSourceBinding`, `home.listActuations`, `home.createAccount`, `home.deleteAccount`, `home.enableChannel`, `home.disableChannel`, `home.setChannelConfig`, `home.stopDemoHa`, `home.stopDemoMqtt`, `home.setProvider`, `home.removeProvider`, `home.setProviderSecret`, `home.testProvider`, `home.getLocalEngineStatus`, `home.downloadLocalModel`, `home.searchHuggingFaceModels`, `home.listHuggingFaceGgufFiles`, `home.downloadLocalModelUrl`, `home.cancelLocalModelDownload`, `home.resumeLocalModelDownload`, `home.enableLocalEngine`, `home.enableOllama`, `home.disableLocalEngine`, `home.getStrataStatus`, `home.getStrataCatalog`, `home.installStrata`, `home.uninstallStrata`, `home.setStrataDownloadRegion`, `home.downloadStrataModel`, `home.cancelStrataJob`, `home.startStrata`, `home.stopStrata`, `home.useStrataNow`, `home.getEmbedEngineStatus`, `home.enableEmbedEngine`, `home.disableEmbedEngine`, `home.downloadEmbedModel`, `home.cancelEmbedModelDownload`, `home.resumeEmbedModelDownload`, `home.searchClawHubSkills`, `home.installSkill`, `home.verifySkill`, `home.removeSkill`, `home.setHarness`, `home.doctorFix`, `home.reloadWorkflows`, `home.putWorkflow`, `home.removeWorkflow`, `home.setWorkflowEnabled`, `home.validateWorkflow`, `home.draftWorkflow`, `home.draftWorkflowPrompt`, `home.putWorkflowStepTemplate`, `home.removeWorkflowStepTemplate`, `home.getPrivacyMode`, `home.setPrivacyMode` | **`isHouseholdOwner(caller)`** (§4.1.1): loopback **or** device with `accountIds = [ownerAccountId]`. Mobile OK. `setWorkspace` filesystem root only for Owner seat (R3). |
 | **account-scoped** | bootstrap/negotiation: `home.hello`, `home.health`, `home.subscribe`, `home.meshStatus`, `home.registerPushToken`, `home.unregisterPushToken`. Reads of shared catalogs: `home.listAccounts`, `home.listChannels`, `home.getChannelStatus`, `home.listHarnesses`, `home.listProviders`, `home.listWorkflows`, `home.getWorkflow`, `home.listSkills`, `home.doctor`, `home.listWorkflowStepTemplates`, `home.getDemoHaStatus`, `home.getDemoMqttStatus`, `home.listSources` (household object registry — Design `2026-10-16l`), `home.getHouseholdOwner`. Seat-or-Owner (§4.1.1 `mayActForSeat`): `home.listGrants`, `home.revokeGrant`, `home.listBindings`, `home.updateAccount` (field rules: `toolPolicy` still Owner-only), `home.getWorkspace`. Own-account data: `home.getUsage`, `home.setModelMode`, `home.setDefaultProvider`, `home.setPlacementFilter`, `home.setAutoModelSwitch`, `home.listArtifacts`, `home.listSandboxEntries`, `home.getArtifactContent`, `home.getArtifactUrl`, `home.getMediaGenerateConfig`, `home.setMediaGenerateConfig`, `home.getProfile`, `home.updateProfile`, `home.getIdentity`, `home.setIdentity`, `home.listMemory`, `home.setMemorySettings`, `home.recall`, `home.forget`, `home.compactMemory`, `home.searchKnowledge`, `home.reindexKnowledge`, `home.promoteKnowledgeFile`, `home.getKnowledgeStatus`, `home.searchKnowYou`, `home.updateKnowYou`, `home.getKnowledgePolicy`, `home.setKnowledgePolicy`, `home.listPendingLearns`, `home.acceptLearn`, `home.rejectLearn`, `home.openSession`, `home.uploadChatMedia`, `home.sendMessage`, `home.cancelTurn`, `home.getTranscript`, `home.clearTranscript`, `home.deleteTranscriptMessages`, `home.archiveSession`, `home.unarchiveSession`, `home.removeSession`, `home.renameSession`, `home.listChoices`, `home.answerChoice`, `home.listSessions`, `home.listApprovals`, `home.answerApproval`, `home.listSchedules`, `home.proposeSchedule`, `home.confirmSchedule`, `home.cancelScheduleProposal`, `home.putSchedule`, `home.updateSchedule`, `home.removeSchedule`, `home.runSchedule`, `home.listScheduleReceipts`, `home.getHeartbeatConfig`, `home.setHeartbeatConfig`, `home.listStandingOrders`, `home.putStandingOrder`, `home.removeStandingOrder`, `home.setStandingOrderEnabled`, `home.runWorkflow`, `home.listWorkflowTools`, `home.startDemoHa`, `home.startDemoMqtt` | Default: device bound to that account (§4.1). **Seat-or-Owner** as §4.1.1. Zero-binding devices may still call bootstrap methods including push register/unregister. A method that appears in **none** of the three rows is a spec bug — `scripts/docs-lint.mjs` fails the build if a catalogued method is missing here. |
 
 A method's scope is **transport-independent** (§3.3.1), except loopback-owner methods which are refused on both remote transports. Owner-scope over mesh requires an **exclusive** Owner-bound device.
@@ -1942,6 +1950,14 @@ Defer HomeClaw’s full embed/SLM cascade; optional Laya/Jev + logprob probe are
 | V-LLM-9 | Spawn path uses Home port `:18792` (never Mesh `:18790`); GGUF missing ⇒ `envoyhome.local_engine_no_model` |
 | V-LLM-10 | Hardware probe recommends a curated tier (Metal/CUDA/CPU thresholds); `home.downloadLocalModel` installs that GGUF under `local-engine/models/` |
 | V-LLM-11 | Spawn downloads GPU llama.cpp when NVIDIA present (Win CUDA / Linux Vulkan / Mac Metal); missing accel marker on NVIDIA re-downloads; spawn prefers recommended GGUF when installed; `-ngl -1` when GPU offload |
+| V-STRATA-1 | Install downloads pinned `strata-control`; GitHub/proxy sha256 fail-closed; operator CDN may be HTTPS+size trusted (Adapt Mesh); never executes upstream install scripts |
+| V-STRATA-2 | CLI JSON adapter treats upstream exit-0-with-error as failure |
+| V-STRATA-3 | Serve on `:18794` only; refuse Mesh ports; loopback `--access local` |
+| V-STRATA-4 | Model download only on explicit RPC; boot never downloads |
+| V-STRATA-5 | `home.useStrataNow` enables `envoyhome-strata` and disables other locals; secret never listed |
+| V-STRATA-6 | Settings Local Model Strata card: install→download→use; no silent selection |
+| V-STRATA-7 | Borrowed `:18794` → status `borrowed`, stop refused |
+| V-STRATA-8 | Embed engine unaffected (`:18793`; no Strata embeddings) |
 
 ### 8.5 EnvoyHome Local engine + Ollama (Normative — Adapt pattern, independent process)
 
@@ -1951,6 +1967,7 @@ EnvoyHome does **not** embed llama.cpp as a native addon. It **adapts the patter
 |------|------|------------|-------------|
 | **spawn** | Operator enables Local | Home-owned `llama-server` on `http://127.0.0.1:18792/v1` | `envoyhome-local` (`local_llama_cpp`) |
 | **ollama** | Operator points at a running Ollama | Default `http://127.0.0.1:11434/v1` (BYO; Home does not install Ollama) | `ollama` (`local_openai_compat`) |
+| **strata** | Operator installs Strata + pack + **Use Strata now** (§8.5.2) | Home-owned Strata on `http://127.0.0.1:18794/v1` | `envoyhome-strata` (`local_openai_compat`) |
 | **off** | Default / after `home.disableLocalEngine` | — | providers left disabled / untouched for other entries |
 
 **State layout** under `stateDir/local-engine/`:
@@ -1982,14 +1999,19 @@ EnvoyHome does **not** embed llama.cpp as a native addon. It **adapts the patter
 
 Manual `home.setProvider` for an arbitrary OpenAI-compat URL remains valid; §8.5 is the **one-click** path Settings Models uses.
 
-**Ports:** Home chat spawn uses **18792**. Home **embed** spawn uses **18793** (§8.5.1). Ollama stays on **11434**. Mesh Envoy Local `:18790` / embed `:18791` are **out of scope** for Home Local.
+**Ports:** Home chat spawn uses **18792**. Home **embed** spawn uses **18793** (§8.5.1). Home **Strata** uses **18794** (§8.5.2). Ollama stays on **11434**. Mesh Envoy Local `:18790` / embed `:18791` / Mesh Strata `:18792` are **out of scope** for Home Local.
 
 **Hardening (Normative):**
 
-- Mode switches **disable** the other §8.5 provider id and stop any Home-spawned child; `disable` clears both `envoyhome-local` and `ollama`.  
+- Mode switches **disable** the other §8.5 provider id and stop any Home-spawned child; `disable` clears `envoyhome-local`, `ollama`, and `envoyhome-strata` (and stops Home Strata if this process started it).  
 - RPC `modelPath` / `binaryPath` resolve only under `local-engine/models/` and `local-engine/runtime/` (`safeJoin`).  
 - `enableOllama.baseUrl` is **loopback-only** (`127.0.0.1` / `localhost` / `::1`).  
-- Runtime download verifies sha256 (pinned map, `ENVOYHOME_LLAMA_SHA256`, or TOFU beside the archive) and refuses zip-slip archive entries.  
+- Runtime download verifies sha256 against the **pinned map** for the release tag (Adapt Mesh; `ENVOYHOME_LLAMA_SHA256` / TOFU only for unknown basenames) and refuses zip-slip archive entries. CN installs try GitHub release proxies before direct GitHub.  
+- GGUF downloads verify magic/version (+ catalog size band); CN curated order is ModelScope (when listed) → `hf-mirror.com` → `huggingface.co`.  
+- Spawn refuses a foreign listener on `:18792` (`envoyhome.local_engine_borrowed`); readiness timeout scales with GGUF size (Adapt Mesh).  
+- `enableLocalEngine` detaches multi-minute runtime/model load (`operationInProgress` on status); 12s health watchdog restarts **Home-spawned** children only (never borrowed).  
+- CUDA start failure → one automatic CPU fallback (`-ngl 0` / `-dev none`) with `accelFallbackNote`.  
+- Spawn takes `local-engine/engine-chat.lock` (Adapt Mesh S4); released on child exit / daemon stop.  
 - `accountId` on enable goes through `requireBoundAccount` (V-SEC-7). It is not persisted as the owner of the local model. Setting default skips (does not rewrite) when `placementFilter` excludes local.  
 - Enable/disable RPCs return the A.6 slim result shape; status is `getLocalEngineStatus`.
 
@@ -2003,7 +2025,32 @@ Manual `home.setProvider` for an arbitrary OpenAI-compat URL remains valid; §8.
 | **ollama** | `:11434` embeddings API | BYO; fail-closed if down |
 | **off** / **auto** | — | FTS-only when off; auto prefers healthy spawn then Ollama |
 
-**Hard rules:** never Mesh `:18791`; never load embed GGUF into chat `:18792`; loopback only; Owner-enable before first large download; idle-unload allowed; model change ⇒ re-embed (Doctor stale). Default catalog starts at **Qwen3-Embedding-0.6B** (optional 4B). RPCs: `home.getEmbedEngineStatus` / `home.enableEmbedEngine` / `home.disableEmbedEngine` / `home.downloadEmbedModel` (additive; catalogue discovery). Verification: **V-EMB-1…7**.
+**Hard rules:** never Mesh `:18791`; never load embed GGUF into chat `:18792`; loopback only; Owner-enable before first large download; idle-unload allowed; model change ⇒ re-embed (Doctor stale). Default catalog starts at **Qwen3-Embedding-0.6B** (optional 4B). RPCs: `home.getEmbedEngineStatus` / `home.enableEmbedEngine` / `home.disableEmbedEngine` / `home.downloadEmbedModel` (additive; catalogue discovery). Verification: **V-EMB-1…7**. Strata (§8.5.2) **MUST NOT** replace or share this embed path.
+
+### 8.5.2 EnvoyHome Local Strata (Normative — Adapt EnvoyMesh Phase 71)
+
+**Peer:** `../EnvoyMesh/docs/envoy-local-strata.md` + `../EnvoyMesh/apps/node/src/envoy-local-strata-*.ts`. Upstream: [Niko1221/Strata](https://github.com/Niko1221/Strata) (MIT). Home **adapts** the Mesh pattern; it does **not** `link:` Mesh strata modules or share Mesh `engineRoot` / packs.
+
+**Why a third tier:** llama.cpp spawn serves small/edge GGUFs on any home machine. Strata serves large MoE packs (~10–30 GB) with much better throughput on capable GPUs / unified memory. Same OpenAI-compat provider pool.
+
+| Piece | Normative value |
+|-------|-----------------|
+| Port | **`18794`** (`HOME_STRATA_PORT`) — Home llama already owns **18792**; Mesh Strata also uses **18792**; Home must not collide |
+| Endpoint | `http://127.0.0.1:18794/v1` — `--access local` only |
+| Provider | `envoyhome-strata` (`local_openai_compat`); secret = daemon-generated API key (write-only) |
+| Orchestration | Absolute-path `strata` CLI (`strata launch` / `--stop` / `--plan`); **never** `kill`; **never** run upstream `install.sh` / `install.ps1` |
+| Layout | `stateDir/local-engine/strata/` (CLI), `strata-data/` (packs), `strata-config.json` |
+| Selection | Register when pack ready; inference only after Owner **`home.useStrataNow`**. **Never** auto offline-fallback (llama keeps that role) |
+| Boot | Restart only when `enabled && packReady` and assets on disk — **never** download at boot |
+| Embeddings | **None** — Strata has no `/v1/embeddings`; Doc KB / KnowYou stay on `:18793` (§8.5.1) |
+| Models | Static Strata families only (Qwen3.8 / Coder / Qwen3.6 / Inkling / Hy4); no arbitrary GGUF / HF browse through Strata in v1 |
+| Pin | Home-owned `strata-control` release pin (start aligned with Mesh `v0.2.29`; may diverge) |
+
+**RPCs (owner-scope; additive):** `home.getStrataStatus`, `home.getStrataCatalog`, `home.installStrata`, `home.uninstallStrata`, `home.setStrataDownloadRegion`, `home.downloadStrataModel`, `home.cancelStrataJob`, `home.startStrata`, `home.stopStrata`, `home.useStrataNow`. Progress via status poll and optional `home:strata-progress`.
+
+**Hard rules:** GitHub/proxy control archives sha256 fail-closed; operator CDN (`download.envoymesh.cn`) may be HTTPS+size `cdn-trusted` (Adapt Mesh; refuse cross-host redirects); CLI JSON adapter must not trust exit 0 alone; borrowed `:18794` → status `borrowed`, stop refused; single-local with spawn/Ollama; loopback only; no Mesh pack sharing; no Tauri-bundled Strata bytes; mobile thin client inherits provider (no store ship required for Strata alone).
+
+**Verification:** **V-STRATA-1…8** (Plan **P2-T**).
 
 ---
 

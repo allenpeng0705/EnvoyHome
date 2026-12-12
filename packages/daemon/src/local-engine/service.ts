@@ -1,7 +1,8 @@
 // EnvoyHome Local engine + Ollama (Design §8.5) — Home-owned; never Mesh Envoy Local.
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdir, readdir, readFile, writeFile, access } from "node:fs/promises";
+import { createServer } from "node:net";
+import { mkdir, readdir, readFile, writeFile, access, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { HomePaths } from "../home-paths.js";
 import type { ProviderStore } from "../providers-store.js";
@@ -40,6 +41,27 @@ import {
   type LocalModelDownloadJob,
 } from "./download-manager.js";
 import { detectLocalPlatform, resolveLlamaCppReleaseAssets } from "./platform.js";
+import { resolveHomeLocalStartupTimeoutMs } from "./integrity.js";
+import {
+  resolveHomeLocalDownloadRegion,
+  resolveHomeLocalModelDownloadUrls,
+} from "./mirrors.js";
+import {
+  acquireHomeEngineLock,
+  releaseHomeEngineLock,
+  releaseHomeEngineLockSync,
+} from "./engine-lock.js";
+/** True when we can bind `127.0.0.1:port` (port free). */
+async function canBindLocalPort(port: number): Promise<boolean> {
+  return await new Promise((resolve) => {
+    const server = createServer();
+    server.once("error", () => resolve(false));
+    server.once("listening", () => {
+      server.close(() => resolve(true));
+    });
+    server.listen(port, "127.0.0.1");
+  });
+}
 
 export type LocalEngineMode = "off" | "spawn" | "ollama";
 
@@ -66,6 +88,11 @@ export interface LocalEngineStatus {
   baseUrl: string;
   providerId: string;
   healthy: boolean;
+  /**
+   * True when `:18792` answers but this daemon did not spawn the listener
+   * (Adapt Mesh `engineBorrowed`). Stop/Enable refuse to kill a foreign process.
+   */
+  borrowed?: boolean;
   modelIds: string[];
   runtimeInstalled: boolean;
   modelsOnDisk: string[];
@@ -80,6 +107,11 @@ export interface LocalEngineStatus {
   recommendation?: LocalEngineRecommendationWire;
   /** In-flight / paused / recent GGUF downloads. */
   downloads?: LocalModelDownloadJob[];
+  /** True while enable/spawn job is detached (Adapt Mesh operationInProgress). */
+  operationInProgress?: boolean;
+  /** CUDA→CPU fallback note when GPU start failed once. */
+  accelFallbackNote?: string;
+  lastError?: { kind: string; message: string };
 }
 
 /** Wire shape for enable/disable RPCs (Design A.6 / protocol schemas). */
@@ -111,6 +143,9 @@ function normalizeMode(raw: unknown): LocalEngineMode {
   return "off";
 }
 
+const WATCHDOG_MS = 12_000;
+const WATCHDOG_FAILS_BEFORE_RESTART = 5;
+
 export class LocalEngineService {
   private cfg: LocalEngineConfig = { ...DEFAULT_CFG };
   private child: ChildProcess | null = null;
@@ -118,6 +153,15 @@ export class LocalEngineService {
   private opChain: Promise<unknown> = Promise.resolve();
   private readonly downloads: ModelDownloadManager;
   private emitEvent: ((event: string, data: unknown) => void) | undefined;
+  /** Detached enable/spawn job (Mesh enablePromise). */
+  private enablePromise: Promise<void> | null = null;
+  private enableAbort: AbortController | null = null;
+  private watchdog: ReturnType<typeof setInterval> | null = null;
+  private consecutiveHealthFailures = 0;
+  private engineBorrowed = false;
+  private accelFallbackNote: string | undefined;
+  private lastError: LocalEngineStatus["lastError"];
+  private holdsEngineLock = false;
 
   constructor(
     private readonly paths: HomePaths,
@@ -289,17 +333,30 @@ export class LocalEngineService {
     let healthy = false;
     let modelIds: string[] = [];
     let error: string | undefined;
+    let borrowed = this.engineBorrowed;
     if (this.cfg.enabled && this.cfg.baseUrl) {
       const probe = await probeOpenAiModels(this.cfg.baseUrl);
       healthy = probe.ok;
       modelIds = probe.modelIds;
       if (!probe.ok) error = probe.error;
+      // Spawn mode: healthy without our child ⇒ foreign listener on :18792.
+      if (
+        this.cfg.mode === "spawn" &&
+        probe.ok &&
+        (!this.child || this.child.killed || this.child.exitCode !== null)
+      ) {
+        borrowed = true;
+        this.engineBorrowed = true;
+      }
     }
     let hint: string | undefined;
     // Guide toward built-in llama.cpp by default — Ollama is opt-in only (Design §8.5).
     if (!this.cfg.enabled) {
       hint =
         "Default path: download a GGUF below, then Enable llama.cpp (Home-owned llama-server on :18792).";
+    } else if (borrowed) {
+      hint =
+        "Port :18792 is already serving (borrowed). Stop the other process, or use Ollama / Strata instead.";
     } else if (!healthy) {
       hint =
         this.cfg.mode === "ollama"
@@ -320,6 +377,10 @@ export class LocalEngineService {
       baseUrl: this.cfg.baseUrl,
       providerId: this.cfg.providerId,
       healthy,
+      ...(borrowed ? { borrowed: true } : {}),
+      ...(this.enablePromise ? { operationInProgress: true } : {}),
+      ...(this.accelFallbackNote ? { accelFallbackNote: this.accelFallbackNote } : {}),
+      ...(this.lastError ? { lastError: this.lastError } : {}),
       modelIds,
       runtimeInstalled: Boolean(runtimeBin),
       modelsOnDisk: onDiskNames,
@@ -365,8 +426,11 @@ export class LocalEngineService {
       });
     }
     this.logger.info(`local-engine download start curated ${id}`);
+    const region = resolveHomeLocalDownloadRegion();
+    const urls = resolveHomeLocalModelDownloadUrls(entry, region);
     const job = this.downloads.start({
-      url: entry.url,
+      url: urls[0] ?? entry.url,
+      urls,
       fileName: entry.fileName,
       modelId: entry.id,
       approxBytes: entry.approxBytes,
@@ -462,7 +526,19 @@ export class LocalEngineService {
     }
     const job = this.downloads.get(fileName);
     const catalog = getHomeLocalCatalogModelByFileName(fileName);
-    const url = job?.url || catalog?.url;
+    const region = resolveHomeLocalDownloadRegion();
+    const catalogUrls = catalog
+      ? resolveHomeLocalModelDownloadUrls(catalog, region)
+      : [];
+    // Prefer the URL we paused on (Range resume), then remaining catalog mirrors.
+    const urls = [
+      ...new Set(
+        [job?.url, ...catalogUrls, catalog?.url]
+          .filter((u): u is string => typeof u === "string" && u.trim().length > 0)
+          .map((u) => u.trim()),
+      ),
+    ];
+    const url = urls[0];
     if (!url) {
       throw Object.assign(
         new Error(
@@ -475,6 +551,7 @@ export class LocalEngineService {
     const approxBytes = job?.bytesTotal ?? catalog?.approxBytes;
     const started = this.downloads.start({
       url,
+      urls,
       fileName,
       ...(modelId !== undefined ? { modelId } : {}),
       ...(approxBytes !== undefined ? { approxBytes } : {}),
@@ -560,27 +637,111 @@ export class LocalEngineService {
         { code: "local_engine_independent" },
       );
     }
+    // Already enabling — return snapshot (do not hold the RPC on the download).
+    if (this.enablePromise) {
+      return this.toEnableResult();
+    }
+
+    // Fail-closed preflight before detach (no GGUF / missing override path).
+    if (opts.modelPath?.trim()) {
+      try {
+        resolveLocalModelPath(this.paths.localEngineModelsDir, opts.modelPath.trim());
+      } catch (err) {
+        throw err;
+      }
+    } else {
+      const picked = await this.pickGgufForSpawn({
+        ...(opts.modelAlias ? { modelAlias: opts.modelAlias } : {}),
+      });
+      if (!picked) {
+        throw Object.assign(
+          new Error(
+            `envoyhome.local_engine_no_model: drop a .gguf into ${this.paths.localEngineModelsDir} or pass modelPath`,
+          ),
+          { code: "local_engine_no_model" },
+        );
+      }
+    }
+
+    this.disarmWatchdog();
     await this.leavePreviousMode("spawn");
-    await this.spawnServer({
-      ...(opts.binaryPath ? { binaryPath: opts.binaryPath } : {}),
-      ...(opts.modelPath ? { modelPath: opts.modelPath } : {}),
-      downloadRuntime: opts.downloadRuntime !== false,
-      ...(opts.modelAlias ? { modelAlias: opts.modelAlias } : {}),
-    });
-    // spawnServer sets model/modelPath from the GGUF — never inherit a prior Ollama id.
-    const model = opts.modelAlias?.trim() || this.cfg.model;
+    this.lastError = undefined;
+    this.accelFallbackNote = undefined;
+    this.engineBorrowed = false;
     this.cfg = {
       enabled: true,
       mode: "spawn",
       baseUrl: HOME_LOCAL_ENGINE_BASE,
       providerId: HOME_LOCAL_PROVIDER_ID,
-      ...(model ? { model } : {}),
-      ...(this.cfg.binaryPath ? { binaryPath: this.cfg.binaryPath } : {}),
-      ...(this.cfg.modelPath ? { modelPath: this.cfg.modelPath } : {}),
+      ...(opts.modelAlias?.trim()
+        ? { model: opts.modelAlias.trim() }
+        : this.cfg.model
+          ? { model: this.cfg.model }
+          : {}),
+      ...(opts.modelPath?.trim()
+        ? { modelPath: opts.modelPath.trim() }
+        : this.cfg.modelPath
+          ? { modelPath: this.cfg.modelPath }
+          : {}),
+      ...(opts.binaryPath?.trim()
+        ? { binaryPath: opts.binaryPath.trim() }
+        : this.cfg.binaryPath
+          ? { binaryPath: this.cfg.binaryPath }
+          : {}),
     };
     await this.persist();
-    await this.registerProviderFromConfig({ setDefault: true });
+
+    const abort = new AbortController();
+    this.enableAbort = abort;
+    this.enablePromise = this.runEnableSpawn(opts, abort.signal).finally(() => {
+      this.enablePromise = null;
+      this.enableAbort = null;
+    });
+    // Detach: desktop polls getLocalEngineStatus while operationInProgress.
+    void this.enablePromise;
     return this.toEnableResult();
+  }
+
+  private async runEnableSpawn(
+    opts: {
+      modelPath?: string;
+      binaryPath?: string;
+      downloadRuntime?: boolean;
+      modelAlias?: string;
+    },
+    signal: AbortSignal,
+  ): Promise<void> {
+    try {
+      if (signal.aborted) throw new Error("cancelled");
+      await this.spawnServer({
+        ...(opts.binaryPath ? { binaryPath: opts.binaryPath } : {}),
+        ...(opts.modelPath ? { modelPath: opts.modelPath } : {}),
+        downloadRuntime: opts.downloadRuntime !== false,
+        ...(opts.modelAlias ? { modelAlias: opts.modelAlias } : {}),
+      });
+      if (signal.aborted) {
+        await this.stopChild();
+        throw new Error("cancelled");
+      }
+      const model = opts.modelAlias?.trim() || this.cfg.model;
+      this.cfg = {
+        enabled: true,
+        mode: "spawn",
+        baseUrl: HOME_LOCAL_ENGINE_BASE,
+        providerId: HOME_LOCAL_PROVIDER_ID,
+        ...(model ? { model } : {}),
+        ...(this.cfg.binaryPath ? { binaryPath: this.cfg.binaryPath } : {}),
+        ...(this.cfg.modelPath ? { modelPath: this.cfg.modelPath } : {}),
+      };
+      await this.persist();
+      await this.registerProviderFromConfig({ setDefault: true });
+      this.lastError = undefined;
+    } catch (err) {
+      const message = err instanceof Error ? err.message.slice(0, 300) : String(err);
+      this.lastError = { kind: "enable-failed", message };
+      this.logger.warn(`local-engine enable failed: ${message}`);
+      // Keep enabled=true so UI can retry; healthy stays false until spawn works.
+    }
   }
 
   async enableOllama(opts: {
@@ -596,6 +757,8 @@ export class LocalEngineService {
     baseUrl?: string;
     model?: string;
   }): Promise<LocalEngineEnableResult> {
+    this.enableAbort?.abort();
+    this.disarmWatchdog();
     const normalized = assertLocalEngineBaseUrl(opts.baseUrl?.trim() || OLLAMA_DEFAULT_BASE);
     const probe = await probeOpenAiModels(normalized, { timeoutMs: 3_000 });
     if (!probe.ok) {
@@ -637,8 +800,13 @@ export class LocalEngineService {
   }
 
   private async disableLocked(): Promise<LocalEngineDisableResult> {
+    this.enableAbort?.abort();
+    this.disarmWatchdog();
     await this.stopChild();
     this.cfg = { ...DEFAULT_CFG };
+    this.accelFallbackNote = undefined;
+    this.lastError = undefined;
+    this.engineBorrowed = false;
     await this.persist();
     await this.disableEngineProviders();
     return this.toDisableResult();
@@ -646,7 +814,11 @@ export class LocalEngineService {
 
   async stop(): Promise<void> {
     this.stopping = true;
+    this.enableAbort?.abort();
+    this.disarmWatchdog();
     await this.stopChild();
+    releaseHomeEngineLockSync(this.paths.localEngineDir, process.pid);
+    this.holdsEngineLock = false;
   }
 
   /** Stop spawn child + disable the other §8.5 provider when switching modes. */
@@ -713,15 +885,49 @@ export class LocalEngineService {
     downloadRuntime?: boolean;
     modelAlias?: string;
   }): Promise<void> {
-    await this.stopChild();
     const platform = detectLocalPlatform();
+    try {
+      await this.spawnServerOnce(opts, { forceCpu: false, platform });
+      return;
+    } catch (err) {
+      // Adapt Mesh Phase 54E — one automatic CUDA→CPU fallback.
+      if (platform.accel !== "cuda") throw err;
+      const reason = err instanceof Error ? err.message : String(err);
+      this.accelFallbackNote = `CUDA start failed (${reason.slice(0, 160)}); running on CPU (-ngl 0).`;
+      this.logger.warn(`local-engine ${this.accelFallbackNote}`);
+      await this.spawnServerOnce(opts, { forceCpu: true, platform });
+    }
+  }
+
+  private async spawnServerOnce(
+    opts: {
+      binaryPath?: string;
+      modelPath?: string;
+      downloadRuntime?: boolean;
+      modelAlias?: string;
+    },
+    spawnOpts: { forceCpu: boolean; platform: ReturnType<typeof detectLocalPlatform> },
+  ): Promise<void> {
+    await this.stopChild();
+    // After stopping our child, a still-bound :18792 is foreign (Mesh Strata / other).
+    // Use a real TCP bind probe — not HTTP — so test fetch mocks cannot false-positive.
+    if (!(await canBindLocalPort(HOME_LOCAL_ENGINE_PORT))) {
+      this.engineBorrowed = true;
+      throw Object.assign(
+        new Error(
+          "envoyhome.local_engine_borrowed: port 18792 already in use by another process",
+        ),
+        { code: "local_engine_borrowed" },
+      );
+    }
+    this.engineBorrowed = false;
+    const platform = spawnOpts.platform;
     const assets = resolveLlamaCppReleaseAssets(platform);
     let binary: string | null = null;
-    let gpuOffload = assets.gpuOffload;
+    let gpuOffload = spawnOpts.forceCpu ? false : assets.gpuOffload;
     if (opts.binaryPath?.trim()) {
       binary = resolveLocalBinaryPath(this.paths.localEngineRuntimeDir, opts.binaryPath.trim());
     } else if (process.env.ENVOYHOME_LLAMA_SERVER?.trim()) {
-      // Operator override on the host — still must exist; not RPC-attacker-controlled.
       binary = process.env.ENVOYHOME_LLAMA_SERVER.trim();
     } else {
       binary = await findLlamaServerBinary(this.paths.localEngineRuntimeDir);
@@ -733,12 +939,11 @@ export class LocalEngineService {
           `local-engine runtime accel mismatch (want ${platform.accel} / ${assets.runtimeName}) — re-downloading…`,
         );
         binary = null;
-      } else if (binary) {
+      } else if (binary && !spawnOpts.forceCpu) {
         const marker = await readRuntimeAccelMarker(this.paths.localEngineRuntimeDir);
         if (marker) {
           gpuOffload = marker.gpuOffload;
         } else {
-          // Unmarked legacy: Metal binaries are GPU; NVIDIA unmarked may still be CPU.
           gpuOffload = platform.accel === "metal";
         }
       }
@@ -751,7 +956,7 @@ export class LocalEngineService {
         platform,
       });
       binary = dl.binaryPath;
-      gpuOffload = dl.gpuOffload;
+      gpuOffload = spawnOpts.forceCpu ? false : dl.gpuOffload;
       this.logger.info(`local-engine runtime ready: ${dl.assetName}`);
     }
     if (!binary) {
@@ -787,21 +992,50 @@ export class LocalEngineService {
     }
     const alias = opts.modelAlias?.trim() || basename(modelPath).replace(/\.gguf$/i, "");
     const catalog = getHomeLocalCatalogModelByFileName(basename(modelPath));
+
+    // Adapt Mesh S4: claim spawn lock before binding the port.
+    const claim = await acquireHomeEngineLock(this.paths.localEngineDir, {
+      pid: process.pid,
+      app: "EnvoyHome",
+      port: HOME_LOCAL_ENGINE_PORT,
+      modelId: alias,
+    });
+    if (!claim.acquired) {
+      const holder = claim.holder;
+      throw Object.assign(
+        new Error(
+          holder
+            ? `envoyhome.local_engine_busy: pid ${holder.pid}${holder.app ? ` (${holder.app})` : ""} holds the local engine lock`
+            : "envoyhome.local_engine_busy: local engine lock held",
+        ),
+        { code: "local_engine_busy" },
+      );
+    }
+    this.holdsEngineLock = true;
+
     const args = buildHomeLlamaServerArgs({
       modelPath,
       modelAlias: alias,
       port: HOME_LOCAL_ENGINE_PORT,
       gpuOffload,
+      forceCpu: spawnOpts.forceCpu,
       ...(catalog?.chatTemplate ? { chatTemplate: catalog.chatTemplate } : {}),
     });
     this.logger.info(
-      `local-engine spawning ${binary} on :${HOME_LOCAL_ENGINE_PORT} (ngl=${gpuOffload ? -1 : 0})`,
+      `local-engine spawning ${binary} on :${HOME_LOCAL_ENGINE_PORT} (ngl=${spawnOpts.forceCpu ? 0 : gpuOffload ? -1 : 0}${spawnOpts.forceCpu ? ", forceCpu" : ""})`,
     );
-    const child = spawn(binary, args, {
-      cwd: this.paths.localEngineRuntimeDir,
-      stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env },
-    });
+    let child: ChildProcess;
+    try {
+      child = spawn(binary, args, {
+        cwd: this.paths.localEngineRuntimeDir,
+        stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env },
+      });
+    } catch (err) {
+      await releaseHomeEngineLock(this.paths.localEngineDir, process.pid);
+      this.holdsEngineLock = false;
+      throw err;
+    }
     this.child = child;
     child.stderr?.on("data", (buf: Buffer) => {
       const line = buf.toString("utf8").trim();
@@ -812,15 +1046,31 @@ export class LocalEngineService {
         this.logger.warn(`llama-server exited code=${code}`);
       }
       if (this.child === child) this.child = null;
+      if (this.holdsEngineLock) {
+        releaseHomeEngineLockSync(this.paths.localEngineDir, process.pid);
+        this.holdsEngineLock = false;
+      }
     });
-    const deadline = Date.now() + 60_000;
+    let modelSizeBytes = 0;
+    try {
+      modelSizeBytes = (await stat(modelPath)).size;
+    } catch {
+      modelSizeBytes = 0;
+    }
+    const readyMs = resolveHomeLocalStartupTimeoutMs(modelSizeBytes);
+    const deadline = Date.now() + readyMs;
     let lastErr = "timeout";
     while (Date.now() < deadline) {
+      if (!this.child || this.child !== child || child.exitCode !== null) {
+        lastErr = "llama-server exited before ready";
+        break;
+      }
       const probe = await probeOpenAiModels(HOME_LOCAL_ENGINE_BASE, { timeoutMs: 1_500 });
       if (probe.ok) {
         this.cfg.binaryPath = binary;
         this.cfg.modelPath = modelPath;
         this.cfg.model = alias;
+        this.armWatchdog();
         return;
       }
       lastErr = probe.error ?? "not ready";
@@ -833,10 +1083,89 @@ export class LocalEngineService {
     );
   }
 
+  private armWatchdog(): void {
+    this.disarmWatchdog();
+    this.consecutiveHealthFailures = 0;
+    this.watchdog = setInterval(() => {
+      void (async () => {
+        if (!this.cfg.enabled || this.cfg.mode !== "spawn") return;
+        const ourChildAlive =
+          Boolean(this.child) && this.child!.exitCode === null && !this.child!.killed;
+        const ok = (await probeOpenAiModels(HOME_LOCAL_ENGINE_BASE, { timeoutMs: 2_000 })).ok;
+        if (ok) {
+          if (!ourChildAlive && !this.engineBorrowed) {
+            // Port answers but Home child is gone — foreign listener (e.g. Mesh).
+            this.engineBorrowed = true;
+            this.logger.warn(
+              "local-engine watchdog: :18792 healthy but not our child — marking borrowed",
+            );
+            this.disarmWatchdog();
+            return;
+          }
+          this.consecutiveHealthFailures = 0;
+          return;
+        }
+        this.consecutiveHealthFailures += 1;
+        if (this.consecutiveHealthFailures < WATCHDOG_FAILS_BEFORE_RESTART) return;
+        this.consecutiveHealthFailures = 0;
+        if (this.engineBorrowed) {
+          this.logger.warn(
+            "local-engine watchdog: :18792 belongs to another process — not restarting",
+          );
+          return;
+        }
+        try {
+          this.logger.warn("local-engine watchdog: /v1/models unreachable — restarting");
+          // Only reap *our* child — never SIGKILL a foreign listener on :18792.
+          const ourPid = this.child?.pid;
+          await this.stopChild();
+          if (ourPid && ourPid !== process.pid) {
+            try {
+              process.kill(ourPid, 0);
+              process.kill(ourPid, "SIGKILL");
+            } catch {
+              // already gone
+            }
+          }
+          await this.spawnServer({
+            downloadRuntime: false,
+            ...(this.cfg.modelPath ? { modelPath: this.cfg.modelPath } : {}),
+            ...(this.cfg.binaryPath ? { binaryPath: this.cfg.binaryPath } : {}),
+            ...(this.cfg.model ? { modelAlias: this.cfg.model } : {}),
+          });
+        } catch (err) {
+          this.lastError = {
+            kind: "watchdog-restart-failed",
+            message: err instanceof Error ? err.message.slice(0, 300) : String(err),
+          };
+          this.logger.warn(`local-engine watchdog restart failed: ${this.lastError.message}`);
+        }
+      })();
+    }, WATCHDOG_MS);
+    this.watchdog.unref?.();
+  }
+
+  private disarmWatchdog(): void {
+    if (this.watchdog) {
+      clearInterval(this.watchdog);
+      this.watchdog = null;
+    }
+    this.consecutiveHealthFailures = 0;
+  }
+
   private async stopChild(): Promise<void> {
+    // Mesh Adapt: always disarm before killing — otherwise a prior arm keeps
+    // probing during multi-minute re-spawn and restarts mid-load.
+    this.disarmWatchdog();
     const child = this.child;
     this.child = null;
-    if (!child || child.killed) return;
+    if (!child || child.killed) {
+      if (this.holdsEngineLock) {
+        releaseHomeEngineLockSync(this.paths.localEngineDir, process.pid);
+        this.holdsEngineLock = false;
+      }
+      return;
+    }
     try {
       child.kill("SIGTERM");
     } catch {
@@ -858,6 +1187,10 @@ export class LocalEngineService {
       } catch {
         // ignore
       }
+    }
+    if (this.holdsEngineLock) {
+      releaseHomeEngineLockSync(this.paths.localEngineDir, process.pid);
+      this.holdsEngineLock = false;
     }
   }
 }

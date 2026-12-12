@@ -42,6 +42,41 @@ test("desktop setup guide: first-launch + re-open hooks", async () => {
   assert.match(en, /"app\.setupGuideTip"/);
 });
 
+test("local model: Strata card hooks (V-STRATA-6)", async () => {
+  const appJs = await readFile(join(root, "public", "app.js"), "utf8");
+  const en = await readFile(join(root, "public", "i18n", "en.js"), "utf8");
+  assert.match(appJs, /home\.getStrataStatus/);
+  assert.match(appJs, /home\.installStrata/);
+  assert.match(appJs, /home\.downloadStrataModel/);
+  assert.match(appJs, /home\.useStrataNow/);
+  assert.match(appJs, /le-strata-card/);
+  assert.match(appJs, /models\.strataUseNow/);
+  // Exactly one engine highlighted — Strata selection clears llama default pill.
+  assert.match(appJs, /const strataOn = strataStatus\.providerSelected === true/);
+  assert.match(appJs, /spawnSectionActive = !ollamaOn && !strataOn/);
+  assert.match(appJs, /data-le-was-disabled/);
+  assert.match(appJs, /strataShowTooBig|le-strata-show-too-big/);
+  assert.match(appJs, /home\.setStrataDownloadRegion/);
+  assert.match(appJs, /home\.cancelStrataJob/);
+  assert.match(appJs, /le-strata-cancel|ensureStrataJobPoll/);
+  // start / useNow are detached like install/download (RPC must not block on load).
+  assert.match(appJs, /method === "home\.startStrata"/);
+  assert.match(appJs, /!strataStatus\.operationInProgress/);
+  assert.match(appJs, /models\.strataLastError/);
+  assert.match(en, /"models\.engineStrata"/);
+  assert.match(en, /"models\.strataUseNow"/);
+  assert.match(en, /"models\.strataTooBigShow"/);
+  assert.match(en, /"models\.strataDownloadRegionCn"/);
+  assert.match(en, /"models\.strataCancel"/);
+  assert.match(en, /"models\.strataDownloadingPct"/);
+  assert.match(en, /"models\.strataStarting"/);
+  const de = await readFile(join(root, "public", "i18n", "de.js"), "utf8");
+  assert.match(de, /"models\.strataTooBigShow": "Modelle anzeigen/);
+  const ja = await readFile(join(root, "public", "i18n", "ja.js"), "utf8");
+  assert.match(ja, /"models\.strataUseNow": "Strata を今すぐ使う"/);
+  assert.match(en, /18794/);
+});
+
 test("models provider cards: edit API key UX", async () => {
   const appJs = await readFile(join(root, "public", "app.js"), "utf8");
   const en = await readFile(join(root, "public", "i18n", "en.js"), "utf8");
@@ -223,13 +258,21 @@ test("V-UX-1..5 smoke: nav + account + memory + advanced + pairing QR", async (t
     assert.match(presetHtml, /anthropic-compatible/i);
     await page.getByRole("tab", { name: "Local Model" }).click();
     await page.waitForSelector("#local-engine-card");
-    // llama.cpp is the default guided path; Ollama is optional and collapsed.
+    // Order: llama.cpp (default) → Strata → Ollama (both optional, collapsed).
     assert.ok(await page.locator("#local-engine-card").isVisible());
+    assert.ok(await page.locator("#le-strata-card").isVisible());
     assert.ok(await page.locator("#le-ollama-card").isVisible());
+    const strataBeforeOllama = await page.evaluate(() => {
+      const s = document.getElementById("le-strata-card");
+      const o = document.getElementById("le-ollama-card");
+      return !!(s && o && Boolean(s.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING));
+    });
+    assert.equal(strataBeforeOllama, true);
     assert.ok(await page.locator("#local-engine-card").getByRole("heading", { name: "llama.cpp" }).isVisible());
     assert.ok(await page.locator("#local-engine-card").getByText("Default", { exact: true }).isVisible());
     assert.ok(await page.locator("#local-engine-card .le-setup").isVisible());
     assert.ok(await page.locator("#local-engine-card").getByRole("button", { name: "Enable", exact: true }).isVisible());
+    assert.equal(await page.locator("#le-strata-card").getAttribute("open"), null);
     assert.equal(await page.locator("#le-ollama-card").getAttribute("open"), null);
     assert.ok(await page.locator("#le-ollama-card").getByText("optional", { exact: true }).isVisible());
     await page.locator("#le-ollama-card > summary").click();

@@ -11,6 +11,14 @@ function delay(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+/** Minimal valid GGUF header (magic + version 3) + padding — passes verifyGgufFile. */
+function makeFakeGguf(size: number, fill = 0x61): Buffer {
+  const buf = Buffer.alloc(size, fill);
+  buf.writeUInt32LE(0x46554747, 0); // "GGUF"
+  buf.writeUInt32LE(3, 4);
+  return buf;
+}
+
 function streamFromChunks(
   chunks: Uint8Array[],
   pauseMs = 0,
@@ -64,7 +72,7 @@ test("ModelDownloadManager emits progress and completes", async () => {
     const mgr = new ModelDownloadManager(dir);
     const events: string[] = [];
     mgr.setProgressEmit((j) => events.push(`${j.status}:${j.bytesReceived}`));
-    const payload = Buffer.alloc(1_200_000, 0x61);
+    const payload = makeFakeGguf(1_200_000);
     const fetchImpl = (async () =>
       ({
         ok: true,
@@ -101,8 +109,11 @@ test("Stop keeps .partial; Continue resumes with Range 206", async () => {
   try {
     const mgr = new ModelDownloadManager(dir);
     const total = 1_500_000;
-    const part1 = Buffer.alloc(600_000, 0x61);
-    const part2 = Buffer.alloc(total - 600_000, 0x62);
+    const full = makeFakeGguf(total);
+    // Distinct second half so we can assert Range resume appended the right bytes.
+    full.fill(0x62, 600_000);
+    const part1 = full.subarray(0, 600_000);
+    const part2 = full.subarray(600_000);
     let rangeCalls = 0;
 
     const fetchImpl = (async (_url: string | URL, init?: RequestInit) => {
@@ -172,7 +183,7 @@ test("Stop keeps .partial; Continue resumes with Range 206", async () => {
     assert.ok(rangeCalls >= 1);
     const final = await readFile(join(dir, "resume.gguf"));
     assert.equal(final.length, total);
-    assert.equal(final[0], 0x61);
+    assert.equal(final.readUInt32LE(0), 0x46554747);
     assert.equal(final[600_000], 0x62);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -199,6 +210,53 @@ test("hydratePartials surfaces paused jobs after reboot", async () => {
     assert.equal(job?.bytesReceived, 12_000);
     assert.equal(job?.bytesTotal, 2_000_000);
     assert.equal(job?.modelId, "org/boot");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("urls[] fails over to next mirror after HTTP error", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "eh-dlm-failover-"));
+  try {
+    const mgr = new ModelDownloadManager(dir);
+    const payload = makeFakeGguf(1_200_000);
+    const tried: string[] = [];
+    const fetchImpl = (async (url: string | URL) => {
+      const href = String(url);
+      tried.push(href);
+      if (href.includes("modelscope.cn")) {
+        return {
+          ok: false,
+          status: 503,
+          headers: new Headers(),
+          body: null,
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-length": String(payload.length) }),
+        body: streamFromChunks([payload]),
+      } as Response;
+    }) as typeof fetch;
+    mgr.start({
+      url: "https://www.modelscope.cn/models/x/y/resolve/main/fail.gguf",
+      urls: [
+        "https://www.modelscope.cn/models/x/y/resolve/main/fail.gguf",
+        "https://hf-mirror.com/org/repo/resolve/main/fail.gguf",
+      ],
+      fileName: "fail.gguf",
+      approxBytes: payload.length,
+      fetchImpl,
+    });
+    for (let i = 0; i < 80; i++) {
+      if (mgr.get("fail.gguf")?.status === "completed") break;
+      await delay(50);
+    }
+    assert.equal(mgr.get("fail.gguf")?.status, "completed");
+    assert.ok(tried.some((u) => u.includes("modelscope.cn")));
+    assert.ok(tried.some((u) => u.includes("hf-mirror.com")));
+    assert.match(mgr.get("fail.gguf")?.url ?? "", /hf-mirror\.com/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

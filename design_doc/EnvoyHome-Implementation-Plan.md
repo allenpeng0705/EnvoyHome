@@ -246,8 +246,13 @@ Design ground truth: **§19.9–§19.13** (**Accepted 2026-10-20**); **P2-F** §
 | **P2-S2** `sql_load` / `sql_query` + jail | `[x]` | §9.5k | S1 | Caps; path refuse corpus | V-OFFICE-40, V-OFFICE-41 |
 | **P2-S3** Catalogue / prefer order / Privacy | `[x]` | §9.5k | S2 | tools absent until ready; agent order core→SQL→MCP | V-OFFICE-42 |
 | **P2-S4** Skill / Settings / tests | `[x]` | §9.5k | S1–S3 | Doctor + remaining V-IDs | V-OFFICE-43 |
+| **P2-T0** Local Strata Design | `[x]` | §8.5.2 | Design `2026-12-12` | Ports `:18794`; Normative + V-STRATA-* | V-STRATA-* (index) |
+| **P2-T1** strata-control install + CLI | `[x]` | §8.5.2 | T0 | Manifest pin + sha256; JSON CLI adapter; fake-binary tests | V-STRATA-1, V-STRATA-2 |
+| **P2-T2** Catalog + serve + provider | `[x]` | §8.5.2 | T1 | Families; download/start/stop/boot; `envoyhome-strata`; single-local | V-STRATA-3…5, V-STRATA-7 |
+| **P2-T3** Desktop Local Model card | `[x]` | §8.5.2 | T2 | Strata card + i18n + v-ux | V-STRATA-6 |
+| **P2-T4** Doctor + optional live E2E | `[x]` | §8.5.2 | T2–T3 | `STRATA_E2E=1`; embed untouched | V-STRATA-7, V-STRATA-8 |
 
-**Ship order:** P2-A → … → P2-R → **P2-S0…S4** (C1 docs with Accept; C3 Deferred).
+**Ship order:** P2-A → … → P2-R → **P2-S0…S4** (C1 docs with Accept; C3 Deferred) → **P2-T0…T4** (Local Strata).
 
 **Package touch points (at code time):** `packages/harness-host` (policy + parse), `packages/daemon` (turn-service, choice-store, **browser-control** form/handoff + payment wall + file apply; **document-export** / **document-extract**; **table-transform** / **chart-table**; knowledge promote), `packages/protocol` (additive methods), mobile/desktop chat choice + artifact UI, skills-samples, Doctor issues.
 
@@ -597,6 +602,14 @@ Every verification ID from Design §3.6, §3.7, §4.5, §5.6, **§5.7.6**, §6.4
 | V-LLM-9 | **B6** | Home spawn uses `:18792`; missing GGUF ⇒ `envoyhome.local_engine_no_model` |
 | V-LLM-10 | **B6** | hardware probe recommends curated GGUF; `home.downloadLocalModel` installs under `local-engine/models/` |
 | V-LLM-11 | **B6** | Spawn downloads GPU llama.cpp when NVIDIA present (Win CUDA / Linux Vulkan / Mac Metal); missing accel marker on NVIDIA re-downloads; `-ngl -1` when GPU offload |
+| V-STRATA-1 | **P2-T1** | Install downloads pinned `strata-control`; GitHub/proxy sha256 fail-closed; operator CDN may be HTTPS+size trusted (Adapt Mesh); never executes upstream install scripts |
+| V-STRATA-2 | **P2-T1** | CLI JSON adapter treats upstream exit-0-with-error as failure |
+| V-STRATA-3 | **P2-T2** | Serve on `:18794` only; refuse Mesh ports; loopback `--access local` |
+| V-STRATA-4 | **P2-T2** | Model download only on explicit RPC; boot never downloads |
+| V-STRATA-5 | **P2-T2** | `home.useStrataNow` enables `envoyhome-strata` and disables other locals; secret never listed |
+| V-STRATA-6 | **P2-T3** | Settings Local Model Strata card: install→download→use; no silent selection |
+| V-STRATA-7 | **P2-T2** | Borrowed `:18794` → status `borrowed`, stop refused |
+| V-STRATA-8 | **P2-T4** | Embed engine unaffected (`:18793`; no Strata embeddings) |
 | V-DAG-1 | **B9** | a matched keyword/rule trigger does not open a free tool loop |
 | V-DAG-2 | **B9** | unmatched input falls through to the harness |
 | V-DAG-3 | **B9** | a `tool` step's side effects are sandboxed and policy-gated |
@@ -980,6 +993,11 @@ If you need to change the answer to "in what order we build," edit this doc and 
 
 | Date | Change |
 |------|--------|
+| 2026-12-13c | **§8.5 llama Hygiene:** watchdog, detached enable, CUDA→CPU fallback, ModelScope curated URLs, engine-chat.lock. Aligns Design `2026-12-13c`. |
+| 2026-12-13b | **§8.5 llama Hygiene:** Mesh Phase 54 pins + CN mirrors + GGUF verify + borrowed `:18792` + size-scaled ready timeout. Aligns Design `2026-12-13b`. |
+| 2026-12-13a | **V-STRATA-1 Hygiene:** CDN control archives `cdn-trusted` (HTTPS+size; Adapt Mesh); GitHub/proxy remain sha256 fail-closed. Aligns Design `2026-12-13a`. |
+| 2026-12-13 | **Product 0.6.0:** ship P2-T Local Strata (desktop Settings + daemon `:18794`). Mobile store not required (thin client). Aligns Design `2026-12-13`. |
+| 2026-12-12 | **P2-T Local Strata:** Design §8.5.2 + epic P2-T0…T4 + V-STRATA-1…8. Home Strata on `:18794` (Adapt Mesh Phase 71). Aligns Design `2026-12-12`. |
 | 2026-12-01 | **Product 0.5.0:** harness pin → envoy-harness **0.3.0**; provider API-key edit UX; Node `>=22.19`. Aligns Design `2026-12-01`. Win/mac packagers unchanged (pin via `stage-desktop-bundle`). |
 | 2026-11-28 | **Mobile companion IA:** Chat · Reminders · More; QR-first pairing + progress; Member/Owner More; sticky Needs-you; calmer theme. Aligns Design `2026-11-28`. |
 | 2026-11-27e | **KB-P6 review harden + product 0.4.0:** touch-after-standing-filter; keyed soft-cap keep; protocol `multiarm` additive. Aligns Knowledge-RAG `2026-11-27e`. |

@@ -508,6 +508,10 @@ function navItemIcon(id) {
 
 /** @type {"models" | "local" | "routing" | "memory"} */
 let llmTab = "models";
+/** Mesh Phase 71: collapse does-not-fit Strata packs behind "show too big". */
+let strataShowTooBig = false;
+/** Poll timer while Strata install/download is detached. */
+let strataJobPollTimer = null;
 
 /** @type {"recommended" | "huggingface"} */
 let localModelSubTab = "recommended";
@@ -10049,12 +10053,21 @@ async function showView(id) {
       if (llmTab === "local") {
         let localStatus = {};
         let localErr = null;
+        let strataStatus = {};
+        let strataErr = null;
         try {
           const st = await rpc("home.getLocalEngineStatus", {});
           if (st.error) localErr = errMsg(st);
           else localStatus = st.result || {};
         } catch (e) {
           localErr = e instanceof Error ? e.message : String(e);
+        }
+        try {
+          const ss = await rpc("home.getStrataStatus", {});
+          if (ss.error) strataErr = errMsg(ss);
+          else strataStatus = ss.result || {};
+        } catch (e) {
+          strataErr = e instanceof Error ? e.message : String(e);
         }
 
         let placementFilter = "any";
@@ -10080,9 +10093,11 @@ async function showView(id) {
         const activeModelFile =
           typeof localStatus.activeModelFile === "string" ? localStatus.activeModelFile : "";
         const ollamaModels = Array.isArray(localStatus.modelIds) ? localStatus.modelIds : [];
-        // Default highlight: llama.cpp when off or spawn; Ollama card only when that mode is live.
-        const spawnSectionActive = !ollamaOn;
-        const ollamaSectionActive = ollamaOn;
+        const strataOn = strataStatus.providerSelected === true;
+        // Highlight exactly one engine: Strata when selected; else Ollama; else llama default.
+        const spawnSectionActive = !ollamaOn && !strataOn;
+        const ollamaSectionActive = ollamaOn && !strataOn;
+        const strataSectionActive = strataOn;
 
         const formatApprox = (bytes) => {
           const n = Number(bytes);
@@ -10243,13 +10258,13 @@ async function showView(id) {
               ${
                 spawnOn
                   ? `<span class="status-pill ok">${escapeHtml(t("models.engineInUse"))}</span>`
-                  : ollamaOn
+                  : ollamaOn || strataOn
                     ? ""
                     : `<span class="status-pill ok">${escapeHtml(t("models.engineDefault"))}</span>`
               }
             </div>
             ${
-              !spawnOn && !ollamaOn
+              !spawnOn && !ollamaOn && !strataOn
                 ? `<ol class="le-setup muted">
                     <li>${escapeHtml(t("models.spawnSetup1"))}</li>
                     <li>${escapeHtml(t("models.spawnSetup2"))}</li>
@@ -10280,11 +10295,13 @@ async function showView(id) {
             )}</p>
             <p class="muted le-hint">${escapeHtml(t("models.spawnHint"))}</p>
             ${
-              ollamaOn
-                ? `<p class="muted le-hint">${escapeHtml(t("models.engineOtherActive", { other: t("models.engineOllama") }))}</p>`
-                : !spawnOn && localStatus.hint
-                  ? `<p class="muted le-hint">${escapeHtml(localStatus.hint)}</p>`
-                  : ""
+              strataOn
+                ? `<p class="muted le-hint">${escapeHtml(t("models.engineOtherActive", { other: t("models.engineStrata") }))}</p>`
+                : ollamaOn
+                  ? `<p class="muted le-hint">${escapeHtml(t("models.engineOtherActive", { other: t("models.engineOllama") }))}</p>`
+                  : !spawnOn && localStatus.hint
+                    ? `<p class="muted le-hint">${escapeHtml(localStatus.hint)}</p>`
+                    : ""
             }
             <div id="le-msg-spawn" class="le-section-msg"></div>
             <h4 class="le-models-heading">${escapeHtml(t("models.leModels"))}</h4>
@@ -10295,6 +10312,225 @@ async function showView(id) {
             ${lePanel("recommended", `${recHtml}${installedHtml}`)}
             ${lePanel("huggingface", hfBrowseHtml)}
           </div>
+
+          <details class="card le-section le-section--optional${
+            strataSectionActive ? " le-section--active" : ""
+          }" id="le-strata-card" data-le-engine="strata"${
+            strataStatus.cliInstalled || strataOn ? " open" : ""
+          }>
+            <summary class="le-section-head le-section-summary">
+              <div class="le-section-titles">
+                <h3>${escapeHtml(t("models.engineStrata"))} <span class="muted le-optional-tag">${escapeHtml(t("models.engineOptional"))}</span></h3>
+                <p class="muted">${escapeHtml(t("models.engineStrataDesc"))}</p>
+              </div>
+              ${
+                strataStatus.providerSelected
+                  ? `<span class="status-pill ok">${escapeHtml(t("models.engineInUse"))}</span>`
+                  : ""
+              }
+            </summary>
+            <div class="le-strata-body">
+              <p class="muted le-hint">${escapeHtml(t("models.strataHint"))}</p>
+              ${
+                strataErr
+                  ? `<p class="le-error">${escapeHtml(strataErr)}</p>`
+                  : ""
+              }
+              ${
+                strataStatus.lastError?.message
+                  ? `<p class="le-error" id="le-strata-last-error">${escapeHtml(
+                      t("models.strataLastError", {
+                        error: String(strataStatus.lastError.message),
+                      }),
+                    )}</p>`
+                  : ""
+              }
+              <div class="le-status">
+                <div class="le-status-pills">
+                  <span class="status-pill ${
+                    strataStatus.phase === "error" || strataStatus.borrowed
+                      ? "bad"
+                      : strataStatus.running
+                        ? strataStatus.sleeping
+                          ? ""
+                          : "ok"
+                        : ""
+                  }">${escapeHtml(
+                    strataStatus.phase === "error"
+                      ? t("models.strataError")
+                      : strataStatus.operationInProgress
+                        ? strataStatus.phase === "installing-cli"
+                          ? t("models.strataInstalling")
+                          : strataStatus.phase === "downloading-model"
+                            ? typeof strataStatus.download?.fraction === "number"
+                              ? t("models.strataDownloadingPct", {
+                                  pct: String(
+                                    Math.round(
+                                      Math.min(0.99, strataStatus.download.fraction) * 100,
+                                    ),
+                                  ),
+                                })
+                              : t("models.strataDownloading")
+                            : strataStatus.phase === "starting"
+                              ? t("models.strataStarting")
+                              : t("app.working")
+                        : strataStatus.providerSelected
+                          ? t("models.strataInUse")
+                          : strataStatus.running
+                            ? strataStatus.sleeping
+                              ? t("models.strataSleeping")
+                              : t("models.strataServing")
+                            : strataStatus.cliInstalled
+                              ? strataStatus.packReady
+                                ? t("models.strataReady")
+                                : t("models.strataCliInstalled")
+                              : t("models.strataNotInstalled"),
+                  )}</span>
+                  ${
+                    strataStatus.borrowed
+                      ? `<span class="status-pill bad">${escapeHtml(t("models.strataBorrowed"))}</span>`
+                      : ""
+                  }
+                </div>
+                <div class="le-status-actions">
+                  ${
+                    strataStatus.operationInProgress
+                      ? `<button type="button" class="secondary" id="le-strata-cancel">${escapeHtml(t("models.strataCancel"))}</button>`
+                      : ""
+                  }
+                  ${
+                    !strataStatus.operationInProgress && !strataStatus.cliInstalled
+                      ? `<button type="button" id="le-strata-install">${escapeHtml(t("models.strataInstall"))}</button>`
+                      : ""
+                  }
+                  ${
+                    !strataStatus.operationInProgress &&
+                    strataStatus.cliInstalled &&
+                    strataStatus.packReady &&
+                    !strataStatus.running
+                      ? `<button type="button" id="le-strata-start">${escapeHtml(t("models.strataStart"))}</button>`
+                      : ""
+                  }
+                  ${
+                    !strataStatus.operationInProgress &&
+                    strataStatus.running &&
+                    !strataStatus.borrowed
+                      ? `<button type="button" class="secondary" id="le-strata-stop">${escapeHtml(t("models.strataStop"))}</button>`
+                      : ""
+                  }
+                  ${
+                    !strataStatus.operationInProgress &&
+                    strataStatus.packReady &&
+                    !strataStatus.providerSelected
+                      ? `<button type="button" id="le-strata-use">${escapeHtml(t("models.strataUseNow"))}</button>`
+                      : ""
+                  }
+                  ${
+                    !strataStatus.operationInProgress && strataStatus.cliInstalled
+                      ? `<button type="button" class="secondary" id="le-strata-uninstall">${escapeHtml(t("models.strataUninstall"))}</button>`
+                      : ""
+                  }
+                </div>
+              </div>
+              <p class="muted le-hint">${escapeHtml(
+                t("models.strataPortHint", { port: String(strataStatus.port || 18794) }),
+              )}</p>
+              ${
+                strataStatus.hardwareSummary
+                  ? `<p class="muted le-hint">${escapeHtml(strataStatus.hardwareSummary)}</p>`
+                  : ""
+              }
+              <label class="le-hint" for="le-strata-region">${escapeHtml(t("models.strataDownloadRegion"))}
+                <select id="le-strata-region">
+                  <option value="auto"${
+                    (strataStatus.downloadRegion || "auto") === "auto" ? " selected" : ""
+                  }>${escapeHtml(t("models.strataDownloadRegionAuto"))}</option>
+                  <option value="cn"${
+                    strataStatus.downloadRegion === "cn" ? " selected" : ""
+                  }>${escapeHtml(t("models.strataDownloadRegionCn"))}</option>
+                  <option value="global"${
+                    strataStatus.downloadRegion === "global" ? " selected" : ""
+                  }>${escapeHtml(t("models.strataDownloadRegionGlobal"))}</option>
+                </select>
+              </label>
+              <p class="muted le-hint">${escapeHtml(
+                t("models.strataDownloadRegionEffective", {
+                  region:
+                    strataStatus.downloadRegionEffective === "cn"
+                      ? t("models.strataDownloadRegionCn")
+                      : t("models.strataDownloadRegionGlobal"),
+                }),
+              )}</p>
+              ${(() => {
+                // Adapt Mesh StrataSettingsCard: fit-first picker; does-not-fit
+                // collapsed behind "show too big"; fit badge is a warning, not a block.
+                const catalog = Array.isArray(strataStatus.catalog)
+                  ? strataStatus.catalog
+                  : [];
+                if (!catalog.length) return "";
+                const fitRank = (f) =>
+                  f === "fits" ? 0 : f === "tight" ? 1 : 2;
+                const sorted = [...catalog].sort(
+                  (a, b) => fitRank(a.fit) - fitRank(b.fit),
+                );
+                const fitsRows = sorted.filter((e) => e.fit !== "does-not-fit");
+                const tooBigRows = sorted.filter((e) => e.fit === "does-not-fit");
+                const renderStrataFamily = (entry) => {
+                  const fit = entry.fit || "does-not-fit";
+                  const size =
+                    typeof entry.approxBytes === "number"
+                      ? formatApprox(entry.approxBytes)
+                      : "";
+                  const isActive =
+                    strataStatus.activeFamilyId === entry.id && strataStatus.packReady;
+                  return `<div class="le-rec-row" data-strata-family="${escapeHtml(entry.id)}" data-strata-fit="${escapeHtml(fit)}">
+                    <div class="le-rec-info">
+                      <div class="le-rec-title"><strong>${escapeHtml(entry.label || entry.id)}</strong>
+                        ${size ? `<span class="muted"> · ${escapeHtml(t("models.strataApproxSize", { size }))}</span>` : ""}
+                        <span class="muted"> · ${escapeHtml(t(`models.strataFit.${fit}`))}</span>
+                        ${isActive ? ` <span class="status-pill ok">${escapeHtml(t("models.strataActiveBadge"))}</span>` : ""}
+                      </div>
+                      ${entry.description ? `<div class="muted le-rec-desc">${escapeHtml(entry.description)}</div>` : ""}
+                    </div>
+                    <div class="le-rec-actions">
+                      ${
+                        strataStatus.cliInstalled && !strataStatus.operationInProgress
+                          ? `<button type="button" data-strata-dl="${escapeHtml(entry.id)}">${escapeHtml(
+                              isActive
+                                ? t("models.strataDownloaded")
+                                : t("models.strataDownload"),
+                            )}</button>`
+                          : ""
+                      }
+                    </div>
+                  </div>`;
+                };
+                return `<div class="le-rec" id="le-strata-catalog">
+                  <h4>${escapeHtml(t("models.strataCatalog"))}</h4>
+                  <p class="muted le-hint">${escapeHtml(t("models.strataCatalogHint"))}</p>
+                  <div class="le-rec-list">${fitsRows.map(renderStrataFamily).join("")}</div>
+                  ${
+                    tooBigRows.length
+                      ? `<label class="le-hint" id="le-strata-show-too-big-label">
+                          <input type="checkbox" id="le-strata-show-too-big"${
+                            strataShowTooBig ? " checked" : ""
+                          } />
+                          ${escapeHtml(t("models.strataTooBigShow"))}
+                        </label>
+                        ${
+                          strataShowTooBig
+                            ? `<div class="le-rec-list" id="le-strata-too-big">${tooBigRows
+                                .map(renderStrataFamily)
+                                .join("")}</div>`
+                            : ""
+                        }`
+                      : ""
+                  }
+                </div>`;
+              })()}
+              <div id="le-msg-strata" class="le-section-msg"></div>
+            </div>
+          </details>
 
           <details class="card le-section le-section--optional${ollamaSectionActive ? " le-section--active" : ""}" id="le-ollama-card" data-le-engine="ollama"${ollamaOn ? " open" : ""}>
             <summary class="le-section-head le-section-summary">
@@ -10324,9 +10560,11 @@ async function showView(id) {
               </div>
               <p class="muted le-hint">${escapeHtml(t("models.ollamaHint"))}</p>
               ${
-                spawnOn
-                  ? `<p class="muted le-hint">${escapeHtml(t("models.engineOtherActive", { other: t("models.engineSpawn") }))}</p>`
-                  : ""
+                strataOn
+                  ? `<p class="muted le-hint">${escapeHtml(t("models.engineOtherActive", { other: t("models.engineStrata") }))}</p>`
+                  : spawnOn
+                    ? `<p class="muted le-hint">${escapeHtml(t("models.engineOtherActive", { other: t("models.engineSpawn") }))}</p>`
+                    : ""
               }
               ${
                 ollamaOn && ollamaModel
@@ -10370,13 +10608,25 @@ async function showView(id) {
           el.querySelectorAll(".le-section button").forEach((b) => {
             if (b.hasAttribute("data-dl-stop") || b.hasAttribute("data-dl-resume")) return;
             if (busy) {
+              // Remember fit/test disabled so we don't re-enable does-not-fit downloads.
+              if (!b.hasAttribute("data-le-was-disabled")) {
+                b.setAttribute("data-le-was-disabled", b.disabled ? "1" : "0");
+              }
               b.classList.add("busy");
               b.disabled = true;
             } else {
               b.classList.remove("busy");
-              if (b.id === "le-test") b.disabled = !spawnOn;
-              else if (b.id === "le-test-ollama") b.disabled = !ollamaOn;
-              else b.disabled = false;
+              const was = b.getAttribute("data-le-was-disabled");
+              b.removeAttribute("data-le-was-disabled");
+              if (was === "1") {
+                b.disabled = true;
+              } else if (b.id === "le-test") {
+                b.disabled = !spawnOn;
+              } else if (b.id === "le-test-ollama") {
+                b.disabled = !ollamaOn;
+              } else {
+                b.disabled = false;
+              }
             }
           });
         };
@@ -10447,7 +10697,18 @@ async function showView(id) {
               { timeoutMs },
             );
             showLeResult(ans, box);
-            if (!ans.error) await showView("local");
+            if (!ans.error) {
+              // enableLocalEngine is detached while runtime/model load (Adapt Mesh).
+              // Ready timeout scales with GGUF size (up to ~10m) — poll until settled.
+              if (method === "home.enableLocalEngine") {
+                for (let i = 0; i < 600; i++) {
+                  const st = await rpc("home.getLocalEngineStatus", {});
+                  if (!st.result?.operationInProgress) break;
+                  await new Promise((r) => setTimeout(r, 1000));
+                }
+              }
+              await showView("local");
+            }
           } catch (e) {
             if (box) {
               box.innerHTML = `<p class="le-error">${escapeHtml(
@@ -10834,6 +11095,107 @@ async function showView(id) {
           const model = String(sel.value || "").trim();
           if (!model) return;
           void runLocal("home.enableOllama", { model }, 30_000, leMsgOllama);
+        });
+
+        const leMsgStrata = document.getElementById("le-msg-strata");
+        const ensureStrataJobPoll = () => {
+          if (strataJobPollTimer) return;
+          strataJobPollTimer = setInterval(() => {
+            if (llmTab !== "local") {
+              if (strataJobPollTimer) {
+                clearInterval(strataJobPollTimer);
+                strataJobPollTimer = null;
+              }
+              return;
+            }
+            void (async () => {
+              const st = await rpc("home.getStrataStatus", {});
+              if (!st.result?.operationInProgress && strataJobPollTimer) {
+                clearInterval(strataJobPollTimer);
+                strataJobPollTimer = null;
+              }
+              await showView("local");
+            })();
+          }, 1000);
+        };
+        if (strataStatus.operationInProgress) ensureStrataJobPoll();
+        const runStrata = async (method, params = {}, timeoutMs = 30_000) => {
+          setLeBusy(true);
+          if (leMsgStrata) {
+            leMsgStrata.innerHTML = `<p class="muted">${escapeHtml(t("app.working"))}</p>`;
+          }
+          try {
+            const ans = await rpc(method, params, { timeoutMs });
+            if (ans.error) {
+              if (leMsgStrata) {
+                leMsgStrata.innerHTML = `<p class="le-error">${escapeHtml(errMsg(ans) || "failed")}</p>`;
+              }
+              return;
+            }
+            const detached =
+              method === "home.installStrata" ||
+              method === "home.downloadStrataModel" ||
+              method === "home.startStrata" ||
+              method === "home.useStrataNow";
+            if (detached) ensureStrataJobPoll();
+            // Refresh so Cancel + lastError / phase pills are visible.
+            await showView("local");
+          } catch (e) {
+            if (leMsgStrata) {
+              leMsgStrata.innerHTML = `<p class="le-error">${escapeHtml(
+                e instanceof Error ? e.message : String(e),
+              )}</p>`;
+            }
+          } finally {
+            setLeBusy(false);
+          }
+        };
+        document.getElementById("le-strata-install")?.addEventListener("click", () => {
+          void runStrata("home.installStrata", {}, 30_000);
+        });
+        document.getElementById("le-strata-start")?.addEventListener("click", () => {
+          void runStrata("home.startStrata", {}, 30_000);
+        });
+        document.getElementById("le-strata-stop")?.addEventListener("click", () => {
+          void runStrata("home.stopStrata", {}, 60_000);
+        });
+        document.getElementById("le-strata-use")?.addEventListener("click", () => {
+          void runStrata("home.useStrataNow", {}, 30_000);
+        });
+        document.getElementById("le-strata-cancel")?.addEventListener("click", () => {
+          void runStrata("home.cancelStrataJob", {}, 15_000);
+        });
+        document.getElementById("le-strata-uninstall")?.addEventListener("click", () => {
+          if (!confirm(t("models.strataUninstallConfirm"))) return;
+          void runStrata("home.uninstallStrata", { deleteModels: false }, 60_000);
+        });
+        document.getElementById("le-strata-show-too-big")?.addEventListener("change", (ev) => {
+          const box = /** @type {HTMLInputElement} */ (ev.target);
+          strataShowTooBig = box.checked;
+          void showView("local");
+        });
+        document.getElementById("le-strata-region")?.addEventListener("change", (ev) => {
+          const sel = /** @type {HTMLSelectElement} */ (ev.target);
+          const region = sel.value;
+          if (region !== "auto" && region !== "cn" && region !== "global") return;
+          void runStrata("home.setStrataDownloadRegion", { region }, 15_000);
+        });
+        el.querySelectorAll("[data-strata-dl]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const familyId = btn.getAttribute("data-strata-dl");
+            if (!familyId) return;
+            const row = btn.closest("[data-strata-family]");
+            const fit = row?.getAttribute("data-strata-fit") || "";
+            // Mesh: fit is a warning, never a hard block — confirm size (and tight/too-big).
+            const confirmKey =
+              fit === "does-not-fit"
+                ? "models.strataDownloadConfirmTooBig"
+                : fit === "tight"
+                  ? "models.strataDownloadConfirmTight"
+                  : "models.strataDownloadConfirm";
+            if (!confirm(t(confirmKey))) return;
+            void runStrata("home.downloadStrataModel", { familyId }, 30_000);
+          });
         });
         return;
       }

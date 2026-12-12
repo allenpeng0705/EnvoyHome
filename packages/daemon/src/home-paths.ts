@@ -29,6 +29,14 @@ export interface HomePaths {
   readonly localEngineRuntimeDir: string;
   readonly localEngineModelsDir: string;
   readonly localEngineConfigJson: string;
+  /** Strata CLI install (Design §8.5.2) — `local-engine/strata/`. */
+  readonly localEngineStrataDir: string;
+  /** Strata model packs — `local-engine/strata-data/`. */
+  readonly localEngineStrataDataDir: string;
+  /** Strata config — `local-engine/strata-config.json`. */
+  readonly localEngineStrataConfigJson: string;
+  /** Strata control archive cache — `local-engine/strata-archives/`. */
+  readonly localEngineStrataArchivesDir: string;
   /** Managed LibreOffice runtime (Design §9.5b / P2-K8). */
   readonly libreOfficeDir: string;
   readonly libreOfficeRuntimeDir: string;
@@ -90,6 +98,10 @@ export function homePaths(stateDir: string): HomePaths {
     localEngineRuntimeDir: join(stateDir, "local-engine", "runtime"),
     localEngineModelsDir: join(stateDir, "local-engine", "models"),
     localEngineConfigJson: join(stateDir, "local-engine", "config.json"),
+    localEngineStrataDir: join(stateDir, "local-engine", "strata"),
+    localEngineStrataDataDir: join(stateDir, "local-engine", "strata-data"),
+    localEngineStrataConfigJson: join(stateDir, "local-engine", "strata-config.json"),
+    localEngineStrataArchivesDir: join(stateDir, "local-engine", "strata-archives"),
     libreOfficeDir: join(stateDir, "libreoffice"),
     libreOfficeRuntimeDir: join(stateDir, "libreoffice", "runtime"),
     libreOfficeDownloadsDir: join(stateDir, "libreoffice", "downloads"),

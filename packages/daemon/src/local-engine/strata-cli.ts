@@ -1,0 +1,319 @@
+/**
+ * strata-control CLI adapter (Design §8.5.2 / V-STRATA-2).
+ * Peer: ../EnvoyMesh/apps/node/src/envoy-local-strata-cli.ts
+ * Absolute-path argv spawn — never a shell. Never trust exit codes alone.
+ */
+import { execFile, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+const CLI_CANDIDATES = [
+  "strata",
+  "strata.exe",
+  join("bin", "strata"),
+  join("bin", "strata.exe"),
+] as const;
+
+export function resolveStrataCliPath(installDir: string): string | undefined {
+  for (const rel of CLI_CANDIDATES) {
+    const candidate = join(installDir, rel);
+    if (existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+const ENV_ALLOWLIST = [
+  "HF_ENDPOINT",
+  "STRATA_SOURCE",
+  "MODELSCOPE_ENDPOINT",
+  "STRATA_UPDATE_FEED",
+] as const;
+
+export function strataCliEnv(
+  base: NodeJS.ProcessEnv = process.env,
+  extra?: Record<string, string>,
+): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(base)) {
+    if (value !== undefined) env[key] = value;
+  }
+  for (const key of ENV_ALLOWLIST) {
+    const fromExtra = extra?.[key];
+    if (fromExtra !== undefined) env[key] = fromExtra;
+  }
+  return env;
+}
+
+export type StrataCliResult =
+  | { ok: true; data?: unknown; raw: string }
+  | { ok: false; kind: "cli-error"; code: string; message: string; raw: string }
+  | { ok: false; kind: "bad-output"; raw: string }
+  | { ok: false; kind: "aborted"; message: string }
+  | { ok: false; kind: "spawn-failed" | "timeout"; message: string };
+
+interface StrataEnvelope {
+  schema_version?: number;
+  ok?: boolean;
+  data?: unknown;
+  error?: { code?: unknown; message?: unknown };
+  [key: string]: unknown;
+}
+
+function envelopeResultData(envelope: StrataEnvelope): unknown {
+  if (envelope.data !== undefined) return envelope.data;
+  const rest: Record<string, unknown> = { ...envelope };
+  delete rest.schema_version;
+  delete rest.ok;
+  delete rest.error;
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
+export function parseStrataEnvelope(stdout: string): StrataEnvelope | undefined {
+  const trimmed = stdout.trim();
+  if (!trimmed) return undefined;
+  const lines = trimmed.split(/\r?\n/).filter((l) => l.trim().startsWith("{"));
+  const candidate = lines.length > 0 ? lines[lines.length - 1]! : trimmed;
+  try {
+    const parsed = JSON.parse(candidate) as StrataEnvelope;
+    if (!parsed || typeof parsed !== "object" || !("ok" in parsed)) return undefined;
+    if (parsed.schema_version !== undefined && parsed.schema_version !== 1) {
+      return undefined;
+    }
+    return parsed;
+  } catch {
+    return undefined;
+  }
+}
+
+function sanitizeExecError(error: Error & { code?: unknown; signal?: unknown }): string {
+  if (typeof error.code === "number") return `exit code ${error.code}`;
+  if (typeof error.code === "string" && error.code) return error.code;
+  if (typeof error.signal === "string" && error.signal) return `signal ${error.signal}`;
+  return "process failed";
+}
+
+export interface RunStrataCliOptions {
+  timeoutMs?: number;
+  env?: Record<string, string>;
+  /** Skip --no-tui/--output json (e.g. --version). */
+  raw?: boolean;
+}
+
+export async function runStrataCli(
+  cliPath: string,
+  args: readonly string[],
+  opts: RunStrataCliOptions = {},
+): Promise<StrataCliResult> {
+  const finalArgs = opts.raw ? [...args] : [...args, "--no-tui", "--output", "json"];
+  return new Promise((resolvePromise) => {
+    try {
+      execFile(
+        cliPath,
+        finalArgs,
+        {
+          timeout: opts.timeoutMs ?? 60_000,
+          env: strataCliEnv(process.env, opts.env),
+          windowsHide: true,
+          maxBuffer: 16 * 1024 * 1024,
+        },
+        (error, stdout, stderr) => {
+          const out = String(stdout ?? "");
+          const errText = String(stderr ?? "");
+          if (error && (error as { killed?: boolean }).killed) {
+            resolvePromise({
+              ok: false,
+              kind: "timeout",
+              message: `strata timed out after ${opts.timeoutMs ?? 60_000}ms`,
+            });
+            return;
+          }
+          if (opts.raw) {
+            if (error) {
+              resolvePromise({
+                ok: false,
+                kind: "bad-output",
+                raw: errText.trim() || out.trim() || sanitizeExecError(error),
+              });
+            } else {
+              resolvePromise({ ok: true, raw: out.trim() });
+            }
+            return;
+          }
+          const envelope = parseStrataEnvelope(out);
+          // Envelope wins over exit code (V-STRATA-2).
+          if (!envelope && error) {
+            resolvePromise({
+              ok: false,
+              kind: "spawn-failed",
+              message: sanitizeExecError(error),
+            });
+            return;
+          }
+          if (!envelope) {
+            resolvePromise({
+              ok: false,
+              kind: "bad-output",
+              raw: (out.trim() || errText.trim()).slice(0, 2000),
+            });
+            return;
+          }
+          if (envelope.ok === true) {
+            const data = envelopeResultData(envelope);
+            resolvePromise({
+              ok: true,
+              ...(data !== undefined ? { data } : {}),
+              raw: out.trim(),
+            });
+            return;
+          }
+          resolvePromise({
+            ok: false,
+            kind: "cli-error",
+            code:
+              typeof envelope.error?.code === "string" && envelope.error.code
+                ? envelope.error.code
+                : "unknown",
+            message:
+              typeof envelope.error?.message === "string" && envelope.error.message
+                ? envelope.error.message
+                : "strata reported an error",
+            raw: out.trim(),
+          });
+        },
+      );
+    } catch (err) {
+      resolvePromise({
+        ok: false,
+        kind: "spawn-failed",
+        message: sanitizeExecError(err as Error),
+      });
+    }
+  });
+}
+
+export interface RunStrataCliStreamingOptions {
+  timeoutMs?: number;
+  env?: Record<string, string>;
+  signal?: AbortSignal;
+}
+
+export async function runStrataCliStreaming(
+  cliPath: string,
+  args: readonly string[],
+  opts: RunStrataCliStreamingOptions = {},
+): Promise<StrataCliResult> {
+  const timeoutMs = opts.timeoutMs ?? 6 * 60 * 60 * 1000;
+  const finalArgs = [...args, "--no-tui", "--output", "json"];
+  return new Promise((resolvePromise) => {
+    let child: ReturnType<typeof spawn> | undefined;
+    let aborted = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
+    const settle = (result: StrataCliResult): void => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      opts.signal?.removeEventListener("abort", onAbort);
+      resolvePromise(result);
+    };
+    const onAbort = (): void => {
+      aborted = true;
+      child?.kill("SIGTERM");
+    };
+
+    try {
+      child = spawn(cliPath, finalArgs, {
+        env: strataCliEnv(process.env, opts.env),
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (err) {
+      settle({ ok: false, kind: "spawn-failed", message: sanitizeExecError(err as Error) });
+      return;
+    }
+
+    if (opts.signal?.aborted) onAbort();
+    else opts.signal?.addEventListener("abort", onAbort, { once: true });
+
+    let timedOut = false;
+    timer = setTimeout(() => {
+      timedOut = true;
+      child?.kill("SIGTERM");
+    }, timeoutMs);
+    timer.unref?.();
+
+    let stdoutBuf = "";
+    let stderrBuf = "";
+    let terminal: StrataEnvelope | undefined;
+
+    child.stdout?.on("data", (chunk: Buffer | string) => {
+      stdoutBuf += String(chunk);
+      const lines = stdoutBuf.split(/\r?\n/);
+      stdoutBuf = lines.pop() ?? "";
+      for (const line of lines) {
+        const env = parseStrataEnvelope(line);
+        if (env) terminal = env;
+      }
+    });
+    child.stderr?.on("data", (chunk: Buffer | string) => {
+      stderrBuf += String(chunk);
+    });
+
+    child.on("error", (err) => {
+      settle({ ok: false, kind: "spawn-failed", message: sanitizeExecError(err) });
+    });
+    child.on("close", () => {
+      if (aborted) {
+        settle({ ok: false, kind: "aborted", message: "cancelled" });
+        return;
+      }
+      if (timedOut) {
+        settle({
+          ok: false,
+          kind: "timeout",
+          message: `strata timed out after ${timeoutMs}ms`,
+        });
+        return;
+      }
+      const leftover = parseStrataEnvelope(stdoutBuf);
+      if (leftover) terminal = leftover;
+      if (!terminal) {
+        settle({
+          ok: false,
+          kind: "bad-output",
+          raw: (stdoutBuf.trim() || stderrBuf.trim()).slice(0, 2000),
+        });
+        return;
+      }
+      if (terminal.ok === true) {
+        const data = envelopeResultData(terminal);
+        settle({
+          ok: true,
+          ...(data !== undefined ? { data } : {}),
+          raw: stdoutBuf.trim(),
+        });
+        return;
+      }
+      settle({
+        ok: false,
+        kind: "cli-error",
+        code:
+          typeof terminal.error?.code === "string" && terminal.error.code
+            ? terminal.error.code
+            : "unknown",
+        message:
+          typeof terminal.error?.message === "string" && terminal.error.message
+            ? terminal.error.message
+            : "strata reported an error",
+        raw: stdoutBuf.trim(),
+      });
+    });
+  });
+}
+
+export async function strataCliVersion(cliPath: string): Promise<string | undefined> {
+  const result = await runStrataCli(cliPath, ["--version"], { raw: true, timeoutMs: 15_000 });
+  if (!result.ok) return undefined;
+  const line = result.raw.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0);
+  return line;
+}

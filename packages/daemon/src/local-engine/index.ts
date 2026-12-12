@@ -1,13 +1,45 @@
 export {
   HOME_LOCAL_ENGINE_PORT,
   HOME_EMBED_ENGINE_PORT,
+  HOME_STRATA_PORT,
   OLLAMA_DEFAULT_PORT,
   HOME_LOCAL_ENGINE_BASE,
   HOME_EMBED_ENGINE_BASE,
+  HOME_STRATA_BASE,
   OLLAMA_DEFAULT_BASE,
   HOME_LOCAL_PROVIDER_ID,
+  HOME_STRATA_PROVIDER_ID,
   OLLAMA_PROVIDER_ID,
 } from "./ports.js";
+export {
+  StrataService,
+  type HomeStrataStatus,
+  type HomeStrataConfig,
+  type HomeStrataPhase,
+  type HomeStrataDownloadRegion,
+} from "./strata-service.js";
+export {
+  HOME_STRATA_CATALOG,
+  getHomeStrataCatalogFamily,
+  listHomeStrataCatalogWithFit,
+  classifyHomeStrataFit,
+  type HomeStrataCatalogFamily,
+  type HomeStrataCatalogEntry,
+  type HomeStrataFit,
+} from "./strata-catalog.js";
+export {
+  HOME_STRATA_RELEASE_TAG,
+  resolveHomeStrataControlAsset,
+  homeStrataPlatformKey,
+  assertHomeStrataSha256,
+} from "./strata-manifest.js";
+export {
+  resolveStrataCliPath,
+  runStrataCli,
+  parseStrataEnvelope,
+  type StrataCliResult,
+} from "./strata-cli.js";
+export { buildStrataLaunchArgs, parseStrataPlanBytes } from "./strata-launch.js";
 export {
   EmbedEngineService,
   mockEmbedding,

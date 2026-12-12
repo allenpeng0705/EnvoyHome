@@ -1,7 +1,7 @@
 // Download + extract pinned llama-server (never bundled in the app installer).
 
 import { createWriteStream } from "node:fs";
-import { mkdir, chmod, access, readdir, writeFile, readFile } from "node:fs/promises";
+import { mkdir, chmod, access, readdir, rm, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
@@ -20,6 +20,7 @@ import {
   assertZipEntriesSafe,
   verifyArchiveSha256,
 } from "./integrity.js";
+import { resolveHomeLocalRuntimeDownloadUrls } from "./mirrors.js";
 import { safeJoin } from "../fs-jail.js";
 
 const execFileAsync = promisify(execFile);
@@ -108,20 +109,36 @@ async function downloadOneArchive(
   tag: string,
   fetchImpl: typeof fetch,
   expectedSha256?: string,
+  assetKind: "runtime" | "cudart" = "runtime",
 ): Promise<{ archivePath: string; sha256: string }> {
-  const url = llamaCppReleaseUrlForAsset(assetName, tag);
+  const githubUrl = llamaCppReleaseUrlForAsset(assetName, tag);
+  const candidates = resolveHomeLocalRuntimeDownloadUrls(githubUrl, { assetKind });
   const archivePath = join(runtimeDir, assetName);
-  const res = await fetchImpl(url);
-  if (!res.ok || !res.body) {
-    throw new Error(`envoyhome.local_engine_download_failed: HTTP ${res.status} for ${assetName}`);
+  let lastErr: unknown;
+  for (const url of candidates) {
+    try {
+      await rm(archivePath, { force: true });
+      const res = await fetchImpl(url);
+      if (!res.ok || !res.body) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const nodeStream = Readable.fromWeb(
+        res.body as import("node:stream/web").ReadableStream,
+      );
+      await pipeline(nodeStream, createWriteStream(archivePath));
+      const sha256 = await verifyArchiveSha256(archivePath, assetName, {
+        ...(expectedSha256 ? { expectedSha256 } : {}),
+        tofuDir: runtimeDir,
+      });
+      return { archivePath, sha256 };
+    } catch (err) {
+      lastErr = err;
+      await rm(archivePath, { force: true });
+    }
   }
-  const nodeStream = Readable.fromWeb(res.body as import("node:stream/web").ReadableStream);
-  await pipeline(nodeStream, createWriteStream(archivePath));
-  const sha256 = await verifyArchiveSha256(archivePath, assetName, {
-    ...(expectedSha256 ? { expectedSha256 } : {}),
-    tofuDir: runtimeDir,
-  });
-  return { archivePath, sha256 };
+  throw new Error(
+    `envoyhome.local_engine_download_failed: ${assetName} (${lastErr instanceof Error ? lastErr.message : String(lastErr)})`,
+  );
 }
 
 async function extractArchive(archivePath: string, runtimeDir: string): Promise<void> {
@@ -182,7 +199,14 @@ export async function downloadAndExtractLlamaServer(
   await extractArchive(primary.archivePath, runtimeDir);
 
   if (assets.cudartName) {
-    const cudart = await downloadOneArchive(runtimeDir, assets.cudartName, tag, fetchImpl);
+    const cudart = await downloadOneArchive(
+      runtimeDir,
+      assets.cudartName,
+      tag,
+      fetchImpl,
+      undefined,
+      "cudart",
+    );
     await extractArchive(cudart.archivePath, runtimeDir);
   }
 

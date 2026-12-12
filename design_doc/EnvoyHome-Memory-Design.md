@@ -481,6 +481,8 @@ Verification: V-MEM-16, V-MEM-19.
 ### 7.3 External / human edits (Normative — was R9)
 
 Standing files may be edited outside the agent (Settings editor, Obsidian, vim).
+Doc KB (`knowledge/`) likewise: external editors are fine; reindex after bulk edits.
+Mesh Obsidian/Notion Knowledge plugins are **not** Home features — see [`docs/knowledge.md`](../docs/knowledge.md).
 
 1. All agent/daemon writers take the **per-account writer lock** (§9).  
 2. Before inject and before any standing write, daemon reads **mtime (or content hash)** of L1/L2/L3; if changed since last load → reload StandingStore.  

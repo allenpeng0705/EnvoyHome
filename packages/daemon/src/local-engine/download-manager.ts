@@ -7,6 +7,7 @@ import { createWriteStream, existsSync, statSync } from "node:fs";
 import { access, mkdir, readdir, rename, stat, unlink, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { resolveLocalModelPath } from "./path-jail.js";
+import { verifyGgufFile } from "./integrity.js";
 
 interface PartialMeta {
   url: string;
@@ -41,10 +42,16 @@ function isAllowedDownloadHost(host: string): boolean {
   return (
     h === "huggingface.co" ||
     h === "hf.co" ||
+    h === "hf-mirror.com" ||
+    h === "modelscope.cn" ||
     h === "www.huggingface.co" ||
     h === "www.hf.co" ||
+    h === "www.hf-mirror.com" ||
+    h === "www.modelscope.cn" ||
     h.endsWith(".huggingface.co") ||
-    h.endsWith(".hf.co")
+    h.endsWith(".hf.co") ||
+    h.endsWith(".hf-mirror.com") ||
+    h.endsWith(".modelscope.cn")
   );
 }
 
@@ -232,6 +239,8 @@ export class ModelDownloadManager {
    */
   start(opts: {
     url: string;
+    /** Ordered failover candidates (Adapt Mesh). First is preferred. */
+    urls?: string[];
     fileName: string;
     modelId?: string;
     approxBytes?: number;
@@ -249,6 +258,15 @@ export class ModelDownloadManager {
       return { ...existing };
     }
 
+    const urls = [
+      ...new Set(
+        (opts.urls?.length ? opts.urls : [opts.url])
+          .map((u) => u.trim())
+          .filter((u) => u.length > 0),
+      ),
+    ];
+    const primaryUrl = urls[0] ?? opts.url;
+
     // Fast path: already installed — return completed synchronously (RPC snapshot).
     try {
       const dest = resolveLocalModelPath(this.modelsDir, fileName);
@@ -257,7 +275,7 @@ export class ModelDownloadManager {
         const doneModelId = opts.modelId ?? existing?.modelId;
         const done: LocalModelDownloadJob = {
           fileName,
-          url: opts.url,
+          url: primaryUrl,
           status: "completed",
           bytesReceived: st.size,
           bytesTotal: st.size,
@@ -277,7 +295,7 @@ export class ModelDownloadManager {
     const modelId = opts.modelId ?? existing?.modelId;
     const job: LocalModelDownloadJob = {
       fileName,
-      url: opts.url,
+      url: primaryUrl,
       status: "downloading",
       bytesReceived: existing?.bytesReceived ?? 0,
       ...(bytesTotal !== undefined ? { bytesTotal } : {}),
@@ -285,13 +303,13 @@ export class ModelDownloadManager {
     };
     this.jobs.set(fileName, job);
     void this.writeMeta(fileName, {
-      url: opts.url,
+      url: primaryUrl,
       ...(opts.modelId ? { modelId: opts.modelId } : {}),
       ...(opts.approxBytes !== undefined ? { approxBytes: opts.approxBytes } : {}),
     });
     this.emitProgress({ ...job });
 
-    const run = this.runDownload(opts);
+    const run = this.runDownload({ ...opts, url: primaryUrl, urls });
     this.running.set(fileName, run);
     void run.finally(() => {
       if (this.running.get(fileName) === run) this.running.delete(fileName);
@@ -301,6 +319,7 @@ export class ModelDownloadManager {
 
   private async runDownload(opts: {
     url: string;
+    urls?: string[];
     fileName: string;
     modelId?: string;
     approxBytes?: number;
@@ -310,180 +329,52 @@ export class ModelDownloadManager {
     const fetchImpl = opts.fetchImpl ?? fetch;
     const ctrl = new AbortController();
     this.controllers.set(fileName, ctrl);
+    const candidates = opts.urls?.length ? opts.urls : [opts.url];
 
     try {
-      await mkdir(this.modelsDir, { recursive: true });
-      const dest = resolveLocalModelPath(this.modelsDir, fileName);
-      try {
-        await access(dest);
-        const st = await stat(dest);
-        const done: LocalModelDownloadJob = {
-          fileName,
-          url: opts.url,
-          status: "completed",
-          bytesReceived: st.size,
-          bytesTotal: st.size,
-          path: dest,
-          ...(opts.modelId ? { modelId: opts.modelId } : {}),
-        };
-        this.jobs.set(fileName, done);
-        this.emitProgress({ ...done });
-        return;
-      } catch {
-        // not complete
-      }
-
-      const partialPath = join(this.modelsDir, `${fileName}.partial`);
-      let existingBytes = 0;
-      try {
-        existingBytes = (await stat(partialPath)).size;
-      } catch {
-        existingBytes = 0;
-      }
-
-      let res: Response;
-      let append = false;
-      if (existingBytes > 0) {
-        res = await fetchAllowingRedirects(opts.url, fetchImpl, ctrl.signal, {
-          Range: `bytes=${existingBytes}-`,
+      let lastErr: unknown;
+      for (let i = 0; i < candidates.length; i++) {
+        const url = candidates[i]!;
+        if (ctrl.signal.aborted) throw Object.assign(new Error("aborted"), {
+          code: "local_engine_download_paused",
         });
-        if (res.status === 206 && res.body) {
-          append = true;
-          const contentRange = res.headers.get("content-range");
-          const m = contentRange?.match(/\/(\d+)\s*$/);
-          if (m) {
-            const total = Number(m[1]);
-            if (Number.isFinite(total) && total > 0) {
-              const cur = this.jobs.get(fileName)!;
-              cur.bytesTotal = total;
-              this.jobs.set(fileName, cur);
-            }
-          }
-        } else if (res.status === 200 && res.body) {
-          // Server ignored Range — restart clean.
+        // Cross-mirror resume is unsafe — wipe .partial when moving to the next host.
+        if (i > 0) {
           try {
-            await unlink(partialPath);
+            await unlink(join(this.modelsDir, `${fileName}.partial`));
           } catch {
             // ignore
           }
-          existingBytes = 0;
-          append = false;
-        } else {
-          throw Object.assign(
-            new Error(
-              `envoyhome.local_engine_download_failed: HTTP ${res.status} for ${fileName}`,
-            ),
-            { code: "local_engine_download_failed" },
-          );
         }
-      } else {
-        res = await fetchAllowingRedirects(opts.url, fetchImpl, ctrl.signal);
-        if (!res.ok || !res.body) {
-          throw Object.assign(
-            new Error(
-              `envoyhome.local_engine_download_failed: HTTP ${res.status} for ${fileName}`,
-            ),
-            { code: "local_engine_download_failed" },
-          );
-        }
-      }
-
-      const lenHeader = res.headers.get("content-length");
-      if (lenHeader) {
-        const n = Number(lenHeader);
-        if (Number.isFinite(n) && n > 0) {
-          const cur = this.jobs.get(fileName)!;
-          cur.bytesTotal = append ? existingBytes + n : n;
+        const cur = this.jobs.get(fileName);
+        if (cur) {
+          cur.url = url;
+          cur.status = "downloading";
           this.jobs.set(fileName, cur);
+          this.emitProgress({ ...cur });
         }
-      } else if (opts.approxBytes !== undefined) {
-        const cur = this.jobs.get(fileName)!;
-        if (cur.bytesTotal === undefined) {
-          cur.bytesTotal = opts.approxBytes;
-          this.jobs.set(fileName, cur);
-        }
-      }
-
-      if (!res.body) {
-        throw Object.assign(
-          new Error(`envoyhome.local_engine_download_failed: empty body for ${fileName}`),
-          { code: "local_engine_download_failed" },
-        );
-      }
-
-      const file = createWriteStream(partialPath, { flags: append ? "a" : "w" });
-      const reader = res.body.getReader();
-      let received = existingBytes;
-      let lastEmit = 0;
-      try {
-        for (;;) {
-          if (ctrl.signal.aborted) {
-            try {
-              await reader.cancel();
-            } catch {
-              // ignore
-            }
-            throw Object.assign(new Error("envoyhome.local_engine_download_paused"), {
-              code: "local_engine_download_paused",
-            });
-          }
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value?.byteLength) {
-            await new Promise<void>((resolve, reject) => {
-              file.write(Buffer.from(value), (err) => (err ? reject(err) : resolve()));
-            });
-            received += value.byteLength;
-            const now = Date.now();
-            if (now - lastEmit >= PROGRESS_EVERY_MS) {
-              lastEmit = now;
-              const cur = this.jobs.get(fileName)!;
-              cur.bytesReceived = received;
-              cur.status = "downloading";
-              this.jobs.set(fileName, cur);
-              this.emitProgress({ ...cur });
-            }
-          }
-        }
-        await new Promise<void>((resolve, reject) => {
-          file.end((err: Error | null | undefined) => (err ? reject(err) : resolve()));
+        // Persist the *active* URL so hydrate/resume Range-appends the same host.
+        void this.writeMeta(fileName, {
+          url,
+          ...(opts.modelId ? { modelId: opts.modelId } : {}),
+          ...(opts.approxBytes !== undefined ? { approxBytes: opts.approxBytes } : {}),
         });
-      } catch (err) {
         try {
-          file.destroy();
-        } catch {
-          // ignore
+          await this.runDownloadOneUrl({ ...opts, url }, ctrl, fetchImpl);
+          return;
+        } catch (err) {
+          lastErr = err;
+          const aborted =
+            ctrl.signal.aborted ||
+            (err &&
+              typeof err === "object" &&
+              "code" in err &&
+              (err as { code: string }).code === "local_engine_download_paused");
+          if (aborted) throw err;
+          // try next mirror
         }
-        throw err;
       }
-
-      if (received < MIN_COMPLETE_BYTES) {
-        try {
-          await unlink(partialPath);
-        } catch {
-          // ignore
-        }
-        throw Object.assign(
-          new Error(
-            `envoyhome.local_engine_download_failed: downloaded file too small (${received} bytes) for ${fileName}`,
-          ),
-          { code: "local_engine_download_failed" },
-        );
-      }
-
-      await rename(partialPath, dest);
-      await this.clearMeta(fileName);
-      const done: LocalModelDownloadJob = {
-        fileName,
-        url: opts.url,
-        status: "completed",
-        bytesReceived: received,
-        bytesTotal: received,
-        path: dest,
-        ...(opts.modelId ? { modelId: opts.modelId } : {}),
-      };
-      this.jobs.set(fileName, done);
-      this.emitProgress({ ...done });
+      throw lastErr ?? new Error(`envoyhome.local_engine_download_failed: ${fileName}`);
     } catch (err) {
       const aborted =
         ctrl.signal.aborted ||
@@ -501,7 +392,7 @@ export class ModelDownloadManager {
       if (aborted) {
         const paused: LocalModelDownloadJob = {
           fileName,
-          url: opts.url,
+          url: this.jobs.get(fileName)?.url ?? opts.url,
           status: "paused",
           bytesReceived,
           ...(this.jobs.get(fileName)?.bytesTotal !== undefined
@@ -517,7 +408,7 @@ export class ModelDownloadManager {
       }
       const failed: LocalModelDownloadJob = {
         fileName,
-        url: opts.url,
+        url: this.jobs.get(fileName)?.url ?? opts.url,
         status: "failed",
         bytesReceived,
         error: err instanceof Error ? err.message : String(err),
@@ -533,5 +424,213 @@ export class ModelDownloadManager {
     } finally {
       this.controllers.delete(fileName);
     }
+  }
+
+  private async runDownloadOneUrl(
+    opts: {
+      url: string;
+      fileName: string;
+      modelId?: string;
+      approxBytes?: number;
+    },
+    ctrl: AbortController,
+    fetchImpl: typeof fetch,
+  ): Promise<void> {
+    const { fileName } = opts;
+    await mkdir(this.modelsDir, { recursive: true });
+    const dest = resolveLocalModelPath(this.modelsDir, fileName);
+    try {
+      await access(dest);
+      const st = await stat(dest);
+      const done: LocalModelDownloadJob = {
+        fileName,
+        url: opts.url,
+        status: "completed",
+        bytesReceived: st.size,
+        bytesTotal: st.size,
+        path: dest,
+        ...(opts.modelId ? { modelId: opts.modelId } : {}),
+      };
+      this.jobs.set(fileName, done);
+      this.emitProgress({ ...done });
+      return;
+    } catch {
+      // not complete
+    }
+
+    const partialPath = join(this.modelsDir, `${fileName}.partial`);
+    let existingBytes = 0;
+    try {
+      existingBytes = (await stat(partialPath)).size;
+    } catch {
+      existingBytes = 0;
+    }
+
+    let res: Response;
+    let append = false;
+    if (existingBytes > 0) {
+      res = await fetchAllowingRedirects(opts.url, fetchImpl, ctrl.signal, {
+        Range: `bytes=${existingBytes}-`,
+      });
+      if (res.status === 206 && res.body) {
+        append = true;
+        const contentRange = res.headers.get("content-range");
+        const m = contentRange?.match(/\/(\d+)\s*$/);
+        if (m) {
+          const total = Number(m[1]);
+          if (Number.isFinite(total) && total > 0) {
+            const cur = this.jobs.get(fileName)!;
+            cur.bytesTotal = total;
+            this.jobs.set(fileName, cur);
+          }
+        }
+      } else if (res.status === 200 && res.body) {
+        // Server ignored Range — restart clean.
+        try {
+          await unlink(partialPath);
+        } catch {
+          // ignore
+        }
+        existingBytes = 0;
+        append = false;
+      } else {
+        throw Object.assign(
+          new Error(
+            `envoyhome.local_engine_download_failed: HTTP ${res.status} for ${fileName}`,
+          ),
+          { code: "local_engine_download_failed" },
+        );
+      }
+    } else {
+      res = await fetchAllowingRedirects(opts.url, fetchImpl, ctrl.signal);
+      if (!res.ok || !res.body) {
+        throw Object.assign(
+          new Error(
+            `envoyhome.local_engine_download_failed: HTTP ${res.status} for ${fileName}`,
+          ),
+          { code: "local_engine_download_failed" },
+        );
+      }
+    }
+
+    const lenHeader = res.headers.get("content-length");
+    if (lenHeader) {
+      const n = Number(lenHeader);
+      if (Number.isFinite(n) && n > 0) {
+        const cur = this.jobs.get(fileName)!;
+        cur.bytesTotal = append ? existingBytes + n : n;
+        this.jobs.set(fileName, cur);
+      }
+    } else if (opts.approxBytes !== undefined) {
+      const cur = this.jobs.get(fileName)!;
+      if (cur.bytesTotal === undefined) {
+        cur.bytesTotal = opts.approxBytes;
+        this.jobs.set(fileName, cur);
+      }
+    }
+
+    if (!res.body) {
+      throw Object.assign(
+        new Error(`envoyhome.local_engine_download_failed: empty body for ${fileName}`),
+        { code: "local_engine_download_failed" },
+      );
+    }
+
+    const file = createWriteStream(partialPath, { flags: append ? "a" : "w" });
+    const reader = res.body.getReader();
+    let received = existingBytes;
+    let lastEmit = 0;
+    try {
+      for (;;) {
+        if (ctrl.signal.aborted) {
+          try {
+            await reader.cancel();
+          } catch {
+            // ignore
+          }
+          throw Object.assign(new Error("envoyhome.local_engine_download_paused"), {
+            code: "local_engine_download_paused",
+          });
+        }
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value?.byteLength) {
+          await new Promise<void>((resolve, reject) => {
+            file.write(Buffer.from(value), (err) => (err ? reject(err) : resolve()));
+          });
+          received += value.byteLength;
+          const now = Date.now();
+          if (now - lastEmit >= PROGRESS_EVERY_MS) {
+            lastEmit = now;
+            const cur = this.jobs.get(fileName)!;
+            cur.bytesReceived = received;
+            cur.status = "downloading";
+            this.jobs.set(fileName, cur);
+            this.emitProgress({ ...cur });
+          }
+        }
+      }
+      await new Promise<void>((resolve, reject) => {
+        file.end((err: Error | null | undefined) => (err ? reject(err) : resolve()));
+      });
+    } catch (err) {
+      try {
+        file.destroy();
+      } catch {
+        // ignore
+      }
+      throw err;
+    }
+
+    if (received < MIN_COMPLETE_BYTES) {
+      try {
+        await unlink(partialPath);
+      } catch {
+        // ignore
+      }
+      throw Object.assign(
+        new Error(
+          `envoyhome.local_engine_download_failed: downloaded file too small (${received} bytes) for ${fileName}`,
+        ),
+        { code: "local_engine_download_failed" },
+      );
+    }
+
+    // Adapt Mesh: refuse HTML stubs / truncated non-GGUF before promote.
+    try {
+      await verifyGgufFile(partialPath, {
+        ...(opts.approxBytes !== undefined
+          ? { expectedApproxBytes: opts.approxBytes }
+          : {}),
+      });
+    } catch (err) {
+      try {
+        await unlink(partialPath);
+      } catch {
+        // ignore
+      }
+      throw Object.assign(
+        new Error(
+          err instanceof Error
+            ? err.message
+            : `envoyhome.local_engine_download_failed: GGUF verify failed for ${fileName}`,
+        ),
+        { code: "local_engine_download_failed" },
+      );
+    }
+
+    await rename(partialPath, dest);
+    await this.clearMeta(fileName);
+    const done: LocalModelDownloadJob = {
+      fileName,
+      url: opts.url,
+      status: "completed",
+      bytesReceived: received,
+      bytesTotal: received,
+      path: dest,
+      ...(opts.modelId ? { modelId: opts.modelId } : {}),
+    };
+    this.jobs.set(fileName, done);
+    this.emitProgress({ ...done });
   }
 }

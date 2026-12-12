@@ -58,6 +58,15 @@ function localFetchOk(modelId = "local-model"): typeof fetch {
   }) as typeof fetch;
 }
 
+/** enableLocal is detached — wait until the background spawn job finishes. */
+async function waitEnableSettled(svc: LocalEngineService): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    const st = await svc.status();
+    if (!st.operationInProgress) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
 /**
  * Install a tiny Node HTTP server as `llama-server` so spawn tests need no real GGUF runtime.
  * Honours `--port` from Home's argv builder.
@@ -295,6 +304,7 @@ test("V-LLM-7: enableLocal spawn registers envoyhome-local on :18792", async () 
       assert.equal(st.mode, "spawn");
       assert.equal(st.enabled, true);
       assert.match(st.baseUrl, /18792/);
+      await waitEnableSettled(svc);
       const row = providers
         .listProviders("owner")
         .providers.find((p) => p.id === HOME_LOCAL_PROVIDER_ID);
@@ -485,6 +495,7 @@ test("mode switch Local ↔ Ollama disables the previous provider", async () => 
         accountId: "owner",
         downloadRuntime: false,
       });
+      await waitEnableSettled(svc);
       assert.equal(providers.getRecord(HOME_LOCAL_PROVIDER_ID)?.enabled, true);
       assert.equal(providers.getRecord(OLLAMA_PROVIDER_ID)?.enabled, false);
       await svc.enableOllama({ accountId: "owner" });
@@ -526,6 +537,7 @@ test("enableLocal with placementFilter cloud does not throw; skips default", asy
       });
       assert.equal(st.enabled, true);
       assert.equal(st.mode, "spawn");
+      await waitEnableSettled(svc);
       const routing = providers.listProviders("owner");
       assert.equal(routing.placementFilter, "cloud");
       assert.equal(routing.defaultProviderId, "cloud-a");
