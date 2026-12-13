@@ -311,6 +311,8 @@ export {
   homeSubagentInput,
   textFromSubagentResult,
   stripHarnessAutoTools,
+  HOME_CHILD_COST_USD,
+  HOME_CHILD_DEADLINE_MS,
   HOME_PARENT_MAX_ITERATIONS,
   HOME_PARENT_CONTINUATION_PHASES,
   HOME_SCHEDULE_MAX_TOOL_ROUNDS,

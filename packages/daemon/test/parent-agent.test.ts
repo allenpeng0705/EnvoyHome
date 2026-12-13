@@ -16,6 +16,8 @@ import {
   buildParentToolRegistry,
   clampParentContinuationPhases,
   clampScheduleMaxToolRounds,
+  HOME_CHILD_COST_USD,
+  HOME_CHILD_DEADLINE_MS,
   homeTaskArgsToHarness,
   isTurnContinueIntent,
   parentAgentEnabled,
@@ -133,6 +135,22 @@ test("V-P2-AGENT-4: homeTaskArgsToHarness fills capability/cost/deadline", () =>
   });
   assert.ok(Array.isArray(batch.tasks));
   assert.equal((batch.tasks as unknown[]).length, 2);
+});
+
+test("V-P2-AGENT-4: homeTaskArgsToHarness forces Home caps (no model pass-through)", () => {
+  const inflated = homeTaskArgsToHarness({
+    objective: "long job",
+    capability_tag: "evil",
+    cost_ceiling_usd: 999,
+    deadline_ms: 3_600_000,
+    run_in_background: true,
+    preferred_peer: "mesh-x",
+  });
+  assert.equal(inflated.capability_tag, "home-helper");
+  assert.equal(inflated.cost_ceiling_usd, HOME_CHILD_COST_USD);
+  assert.equal(inflated.deadline_ms, HOME_CHILD_DEADLINE_MS);
+  assert.equal(inflated.run_in_background, undefined);
+  assert.equal(inflated.preferred_peer, undefined);
 });
 
 test("V-P2-AGENT-4: parent Agent end_turn text → TurnEvent text", async () => {

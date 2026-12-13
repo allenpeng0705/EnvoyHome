@@ -461,6 +461,8 @@ export async function* runAgentTurn(
     maxContinuationPhases,
     maxSubagents: TASK_MAX_SUBAGENTS,
     maxParallelToolCalls: TASK_MAX_PARALLEL,
+    // Adapt Mesh tip: deny .env / .ssh / credentials even under writable cwd.
+    protectCredentialFiles: true,
     retryPolicy: { ...DEFAULT_RETRY_POLICY, maxRetries: 0 },
     systemPrompt,
     meshSubmitter: mesh,

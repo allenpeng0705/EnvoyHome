@@ -22,6 +22,8 @@
 
 | Date | Change |
 |------|--------|
+| 2026-12-13f | **Hygiene (harness tip adopt):** Parent/child `Agent` set `protectCredentialFiles`; Home `exec` + tool FS deny credential paths (Adapt Mesh); `homeTaskArgsToHarness` always forces Home child cost/deadline (no model pass-through). |
+| 2026-12-13e | **Hygiene (harness pin):** Bump `scripts/envoy-harness.pin` → `aa649bd8` (`@envoymesh/envoy-harness` 0.3.0 tip — bug fixes / credential-deny / resume-permissions). No `protocolApiVersion` bump; mobile unchanged. |
 | 2026-12-13d | **Hygiene (§8.5 review):** Curated GGUF `urls[]` failover (+ resume prefers paused URL / meta tracks active host); Strata `useNow` clears other locals only after ready; `clearAsLocalEngine` aborts detached jobs; desktop enableLocal polls to 10m; watchdog disarms on `stopChild`, marks borrowed if port healthy without our child, never port-sweeps; Design CN order ModelScope-first. |
 | 2026-12-13c | **Hygiene (§8.5 llama.cpp):** Mesh Phase 54 remainder — 12s health watchdog (no restart when borrowed); detached `enableLocalEngine`; CUDA→CPU one-shot fallback; ModelScope URLs on curated Qwen; `engine-chat.lock` beside `local-engine/` (Adapt S4). |
 | 2026-12-13b | **Hygiene (§8.5 llama.cpp):** Adapt Mesh Phase 54 — populate `HOME_LLAMA_CPP_SHA256` pins (b10331); CN GitHub proxies + hf-mirror for runtime/GGUF; GGUF magic/size verify; borrowed `:18792` refuse; size-scaled spawn ready timeout. |

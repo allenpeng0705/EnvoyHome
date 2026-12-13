@@ -172,6 +172,8 @@ function toChatMessages(messages: ReadonlyArray<Message>): ChatMessage[] {
 
 /**
  * Map Home fence `task` args → harness TaskInput (capability_tag / cost / deadline).
+ * Always force Home child caps — never pass through model-supplied ceilings or
+ * tip-only fields (`run_in_background`, sponsor/peer, …).
  */
 export function homeTaskArgsToHarness(args: Record<string, unknown>): Record<string, unknown> {
   const cap = "home-helper";
@@ -210,14 +212,6 @@ export function homeTaskArgsToHarness(args: Record<string, unknown>): Record<str
     (typeof args.objective === "string" && args.objective.trim()) ||
     (typeof args.prompt === "string" && args.prompt.trim()) ||
     "";
-  if (
-    typeof args.capability_tag === "string" &&
-    typeof args.cost_ceiling_usd === "number" &&
-    typeof args.deadline_ms === "number" &&
-    (objective || args.tasks)
-  ) {
-    return args;
-  }
   if (!objective) return args;
   return {
     objective: objective.slice(0, 8000),
@@ -423,6 +417,8 @@ export function createHomeMeshSubmitter(
         maxIterations: HOME_CHILD_MAX_ITERATIONS,
         // Children stay short — no silent continuation phases (Design 2026-11-23).
         maxContinuationPhases: 0,
+        // Adapt Mesh tip: deny .env / .ssh / credentials even under writable cwd.
+        protectCredentialFiles: true,
         retryPolicy: { ...DEFAULT_RETRY_POLICY, maxRetries: 0 },
         systemPrompt,
         // No meshSubmitter → child cannot spawn further task tools.

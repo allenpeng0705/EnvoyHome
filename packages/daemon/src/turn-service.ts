@@ -32,7 +32,12 @@ import {
   type TurnOrigin,
   parseAssistantToolCalls,
 } from "@envoyhome/harness-host";
-import { isFilesystemRoot, resolveSandboxPath, safeJoin } from "./fs-jail.js";
+import {
+  bashCredentialPathDeny,
+  credentialPathDenyMessage,
+  isCredentialPathDenied,
+} from "@envoymesh/envoy-harness";
+import { isFilesystemRoot, PathJailError, resolveSandboxPath, safeJoin } from "./fs-jail.js";
 import { isHarnessAgentSystemPromptLeak } from "./home-agent-session.js";
 import type { HomePaths } from "./home-paths.js";
 import { turnLiveness } from "./turn-liveness.js";
@@ -1411,7 +1416,8 @@ export class TurnService {
 
   /**
    * Shell for `exec` tool — cwd = account sandbox files root.
-   * ApprovalSink still gates; soft-refuse a few host-escape patterns.
+   * ApprovalSink still gates; soft-refuse a few host-escape patterns;
+   * Adapt Mesh credential-deny blocks `.env` / `.ssh` / credentials paths.
    */
   private sandboxExecImpl(accountId: string): (cmd: string) => Promise<string> {
     const cwd = this.paths.accountFiles(accountId);
@@ -1424,6 +1430,11 @@ export class TurnService {
         )
       ) {
         throw new Error("envoyhome.exec_refused: unsafe command pattern");
+      }
+      // Wrap as `sh -c` so harness tokenizer scans the script body (incl. nested shells).
+      const credDeny = bashCredentialPathDeny(["sh", "-c", trimmed], cwd);
+      if (credDeny !== undefined) {
+        throw new Error(`envoyhome.exec_refused: ${credDeny}`);
       }
       const { exec: execCb } = await import("node:child_process");
       const { promisify } = await import("node:util");
@@ -4857,7 +4868,7 @@ ${lines.join("\n")}
         this.getOwnerAccountId(),
       );
       const primary = mounts[0];
-      return resolveSandboxPath({
+      const resolved = resolveSandboxPath({
         accountFilesRoot,
         shareRoot,
         path: rel,
@@ -4866,6 +4877,11 @@ ${lines.join("\n")}
         workspaceRoot: primary?.hostPath ?? null,
         workspaceMode: primary?.mode ?? null,
       });
+      // Tool FS chokepoint — Adapt Mesh protect_credential_files (Home strips harness builtins).
+      if (isCredentialPathDenied(resolved.absolute) || isCredentialPathDenied(rel)) {
+        throw new PathJailError(credentialPathDenyMessage(rel));
+      }
+      return resolved;
     };
     const browseWs = async () => {
       const mounts = await this.accounts.getWorkspaceMountRefs(

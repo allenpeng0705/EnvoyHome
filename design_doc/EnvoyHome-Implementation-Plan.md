@@ -998,6 +998,8 @@ If you need to change the answer to "in what order we build," edit this doc and 
 | 2026-12-13a | **V-STRATA-1 Hygiene:** CDN control archives `cdn-trusted` (HTTPS+size; Adapt Mesh); GitHub/proxy remain sha256 fail-closed. Aligns Design `2026-12-13a`. |
 | 2026-12-13 | **Product 0.6.0:** ship P2-T Local Strata (desktop Settings + daemon `:18794`). Mobile store not required (thin client). Aligns Design `2026-12-13`. |
 | 2026-12-12 | **P2-T Local Strata:** Design §8.5.2 + epic P2-T0…T4 + V-STRATA-1…8. Home Strata on `:18794` (Adapt Mesh Phase 71). Aligns Design `2026-12-12`. |
+| 2026-12-13f | **Hygiene:** adopt tip credential-deny on Home exec/tool FS; force Home child task caps. Aligns Design `2026-12-13f`. |
+| 2026-12-13e | **Hygiene:** harness pin → `aa649bd8` (envoy-harness 0.3.0 tip). Aligns Design `2026-12-13e`. |
 | 2026-12-01 | **Product 0.5.0:** harness pin → envoy-harness **0.3.0**; provider API-key edit UX; Node `>=22.19`. Aligns Design `2026-12-01`. Win/mac packagers unchanged (pin via `stage-desktop-bundle`). |
 | 2026-11-28 | **Mobile companion IA:** Chat · Reminders · More; QR-first pairing + progress; Member/Owner More; sticky Needs-you; calmer theme. Aligns Design `2026-11-28`. |
 | 2026-11-27e | **KB-P6 review harden + product 0.4.0:** touch-after-standing-filter; keyed soft-cap keep; protocol `multiarm` additive. Aligns Knowledge-RAG `2026-11-27e`. |

@@ -94,11 +94,11 @@ is not on npm; package `version` is informational only):
    `ENVOYHOME_HARNESS_FORCE_PIN=1` so stage replaces the sibling with the pin
    (otherwise stage warns and embeds whatever is on disk).
 
-Pinned revision `ad5cf9fb` (**envoy-harness 0.3.0**, 2026-11-29): daemon
-typecheck + `harness-contract` / `harness-subagents` / `parent-agent` green
-against the linked sibling. Win/mac packagers unchanged —
-`build-desktop.sh` / `build-desktop.ps1` still fetch-peers → peers-check →
-`stage-desktop-bundle.mjs` (which reads this pin).
+Pinned revision `aa649bd8` (**envoy-harness 0.3.0**, 2026-12-13 — bugfix /
+credential-deny / resume-permissions): daemon typecheck + `harness-contract` /
+`harness-subagents` / `parent-agent` green against the linked sibling. Win/mac
+packagers unchanged — `build-desktop.sh` / `build-desktop.ps1` still fetch-peers
+→ peers-check → `stage-desktop-bundle.mjs` (which reads this pin).
 
 ### Push credentials (optional for packaging)
 

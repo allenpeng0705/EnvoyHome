@@ -6,6 +6,10 @@ import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  bashCredentialPathDeny,
+  isCredentialPathDenied,
+} from "@envoymesh/envoy-harness";
+import {
   APPENDIX_C3_REQUIRED_IDS,
   PATH_TRAVERSAL_CORPUS,
   PathJailError,
@@ -346,6 +350,24 @@ test("V-SEC-3 / bindings: cannot silently redirect accountId", async () => {
   } finally {
     await rm(stateDir, { recursive: true, force: true });
   }
+});
+
+/* ------------------------------------------------ credential-deny (harness tip) */
+
+test("credential paths denied for Home exec / tool FS (Adapt Mesh tip)", () => {
+  assert.equal(isCredentialPathDenied("/acct/files/.env"), true);
+  assert.equal(isCredentialPathDenied("/acct/files/.ssh/id_ed25519"), true);
+  assert.equal(isCredentialPathDenied("/acct/files/credentials.json"), true);
+  assert.equal(isCredentialPathDenied("/acct/files/documents/note.txt"), false);
+  // sandboxExecImpl wraps as `sh -c` so nested `cat .env` is scanned.
+  assert.match(
+    bashCredentialPathDeny(["sh", "-c", "cat .env"], "/tmp/eh-sandbox") ?? "",
+    /credential|secret|\.env/i,
+  );
+  assert.equal(
+    bashCredentialPathDeny(["sh", "-c", "echo hi"], "/tmp/eh-sandbox"),
+    undefined,
+  );
 });
 
 /* ------------------------------------------------------------------ V-SEC-4 */
