@@ -85,6 +85,9 @@ test("chat: user message paints immediately; turn ends with reply or visible err
     const page = await browser.newPage();
     await page.addInitScript((url) => {
       localStorage.setItem("envoyhome.wsUrl", url);
+      // Same as V-UX smoke — first-run setup modal blocks #app clicks.
+      localStorage.setItem("envoyhome.onboarding.guide_completed", "1");
+      localStorage.setItem("envoyhome.onboarding.introduced", "1");
     }, wsUrl);
     await page.goto(staticSrv.url, { waitUntil: "networkidle" });
     await page.waitForFunction(() => {

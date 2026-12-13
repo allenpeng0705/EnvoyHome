@@ -118,6 +118,66 @@ test("V-LLM-12: forceLocal mid-turn never retries cloud", async () => {
   );
 });
 
+test("V-LLM-12: after mid-turn fallback, later complete sticks to cloud (no re-hammer)", async () => {
+  let localCalls = 0;
+  let cloudCalls = 0;
+  const local = provider("local", async () => {
+    localCalls += 1;
+    throw new Error("fetch failed ECONNREFUSED");
+  });
+  const cloud = provider("cloud", async () => {
+    cloudCalls += 1;
+    return { text: `cloud-${cloudCalls}`, model: "m" };
+  });
+  const router = new MixRouter();
+  router.setPool([
+    { provider: local, placement: "local", healthy: true },
+    { provider: cloud, placement: "cloud", healthy: true },
+  ]);
+  const handle = new ProviderHandle({
+    router,
+    mode: "local",
+    placementFilter: "local",
+    localCloudFallback: true,
+    defaultProviderId: "cloud",
+  });
+  const first = await handle.complete({
+    messages: [{ role: "user", content: "hi" }],
+  });
+  assert.equal(first.providerId, "cloud");
+  assert.equal(localCalls, 1);
+  assert.equal(cloudCalls, 1);
+  const second = await handle.complete({
+    messages: [{ role: "user", content: "again" }],
+  });
+  assert.equal(second.providerId, "cloud");
+  assert.equal(localCalls, 1);
+  assert.equal(cloudCalls, 2);
+});
+
+test("V-LLM-12: 429 is not failoverable (stay-local-or-fail)", async () => {
+  const local = provider("local", async () => {
+    throw Object.assign(new Error("429 rate limit"), { status: 429 });
+  });
+  const cloud = provider("cloud", async () => ({ text: "cloud", model: "m" }));
+  const router = new MixRouter();
+  router.setPool([
+    { provider: local, placement: "local", healthy: true },
+    { provider: cloud, placement: "cloud", healthy: true },
+  ]);
+  const handle = new ProviderHandle({
+    router,
+    mode: "local",
+    placementFilter: "local",
+    localCloudFallback: true,
+    defaultProviderId: "cloud",
+  });
+  await assert.rejects(
+    () => handle.complete({ messages: [{ role: "user", content: "hi" }] }),
+    /429/,
+  );
+});
+
 test("V-LLM-12: mid-turn retry keeps requiresVision (skips non-vision cloud default)", async () => {
   let visionCalls = 0;
   const local = provider("local-vision", async () => {

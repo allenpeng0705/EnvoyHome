@@ -2246,7 +2246,7 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
     scope: "account-scoped",
     paramsOptional: false,
     summary:
-      "Restrict the provider pool to any / local / cloud. shared:true sets Local only for every profile.",
+      "Restrict the provider pool to any / local / cloud. filter:local always enters daemon-wide Local only; shared:true + cloud|any leaves Local only for every profile then locks this account.",
     params: obj(
       { accountId: str(), filter: placementFilter, shared: bool() },
       ["filter"],

@@ -603,11 +603,15 @@ class EnvoyHomeSession {
   Future<Map<String, dynamic>> setPlacementFilter({
     required String accountId,
     required String filter,
-  }) =>
-      _call('home.setPlacementFilter', {
-        'accountId': accountId,
-        'filter': filter,
-      });
+    bool? shared,
+  }) {
+    final params = <String, dynamic>{
+      'accountId': accountId,
+      'filter': filter,
+    };
+    if (shared != null) params['shared'] = shared;
+    return _call('home.setPlacementFilter', params);
+  }
 
   /// Design §19.4 — Owner-scope Privacy Mode for a seat.
   Future<Map<String, dynamic>> getPrivacyMode({required String accountId}) =>
@@ -644,16 +648,73 @@ class EnvoyHomeSession {
         'enabled': enabled,
       });
 
-  Future<Map<String, dynamic>> testProvider({
-    required String providerId,
-    String? accountId,
-  }) async {
-    final params = <String, dynamic>{'providerId': providerId};
-    if (accountId != null && accountId.isNotEmpty) {
-      params['accountId'] = accountId;
-    }
-    return _call('home.testProvider', params);
+  /// Daemon-wide Local-only cloud soft-fallback (Design §8.2 / V-LLM-12). Owner-scope.
+  Future<Map<String, dynamic>> setLocalCloudFallback({required bool enabled}) =>
+      _call('home.setLocalCloudFallback', {'enabled': enabled});
+
+  Future<Map<String, dynamic>> setProvider({
+    required String id,
+    required String kind,
+    String? baseUrl,
+    String? model,
+    bool? enabled,
+    String? label,
+    String? placement,
+    bool? supportsVision,
+    bool? supportsTools,
+    num? costRank,
+    num? paramCountB,
+    int? contextTokens,
+  }) {
+    final params = <String, dynamic>{
+      'id': id,
+      'kind': kind,
+      if (baseUrl != null) 'baseUrl': baseUrl,
+      if (model != null) 'model': model,
+      if (enabled != null) 'enabled': enabled,
+      if (label != null) 'label': label,
+      if (placement != null) 'placement': placement,
+      if (supportsVision != null) 'supportsVision': supportsVision,
+      if (supportsTools != null) 'supportsTools': supportsTools,
+      if (costRank != null) 'costRank': costRank,
+      if (paramCountB != null) 'paramCountB': paramCountB,
+      if (contextTokens != null) 'contextTokens': contextTokens,
+    };
+    return _call('home.setProvider', params);
   }
+
+  Future<Map<String, dynamic>> removeProvider({required String id}) =>
+      _call('home.removeProvider', {'id': id});
+
+  /// Write-only API key (never echoed by listProviders).
+  Future<Map<String, dynamic>> setProviderSecret({
+    required String id,
+    required String value,
+    String field = 'apiKey',
+  }) =>
+      _call('home.setProviderSecret', {
+        'id': id,
+        'field': field,
+        'value': value,
+      });
+
+  Future<Map<String, dynamic>> getStrataStatus() =>
+      _call('home.getStrataStatus', {});
+
+  Future<Map<String, dynamic>> startStrata() =>
+      _call('home.startStrata', {});
+
+  Future<Map<String, dynamic>> stopStrata() =>
+      _call('home.stopStrata', {});
+
+  Future<Map<String, dynamic>> useStrataNow() =>
+      _call('home.useStrataNow', {});
+
+  /// Wire params use `id` (not providerId) — Design / protocol `home.testProvider`.
+  Future<Map<String, dynamic>> testProvider({
+    required String id,
+  }) =>
+      _call('home.testProvider', {'id': id});
 
   Future<Map<String, dynamic>> searchHuggingFaceModels({
     required String query,

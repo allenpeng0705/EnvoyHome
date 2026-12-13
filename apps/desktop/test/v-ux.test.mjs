@@ -151,15 +151,35 @@ test("V-LLM-13: offer Local only after select-as-local", async () => {
   assert.match(appJs, /MUST drain pending Local-only offer here/);
   assert.match(appJs, /drainPendingLocalOnlyOffer\(\s*last,/);
   assert.match(appJs, /pendingLocalOnlyOfferSuccess \? "success" : "idle"/);
-  // Start / Stop must not arm the offer (Use Strata now does).
+  // Start and Use both arm the offer; Stop must not.
+  assert.match(
+    appJs,
+    /method === "home\.useStrataNow" \|\|\s*method === "home\.startStrata"/,
+  );
+  assert.match(appJs, /stage === "use-now" \|\| data\?\.stage === "engine"/);
+  const stopIdx = appJs.indexOf('void runStrata("home.stopStrata"');
   const startIdx = appJs.indexOf('void runStrata("home.startStrata"');
-  const useIdx = appJs.indexOf('void runStrata("home.useStrataNow"');
-  assert.ok(startIdx > 0 && useIdx > 0);
-  assert.ok(useIdx > startIdx);
+  assert.ok(startIdx > 0 && stopIdx > 0);
+  assert.ok(
+    !appJs.slice(stopIdx, stopIdx + 120).includes("pendingLocalOnlyOfferLabel"),
+  );
+  // Use stays visible after select (label swaps) so Local-only can be re-offered.
+  assert.match(appJs, /models\.strataUseForChat/);
+  assert.match(appJs, /!strataStatus\.borrowed/);
+  assert.doesNotMatch(
+    appJs,
+    /packReady &&\s*!strataStatus\.providerSelected/,
+  );
+  assert.match(en, /"models\.strataUseForChat"/);
   assert.match(en, /"models\.offerLocalOnlyYes"/);
   assert.match(en, /"models\.offerLocalOnlyNo"/);
   assert.match(en, /"models\.offerLocalOnlyBody"/);
   assert.match(en, /every profile/);
+  // Leave Local only is one shared:true RPC (no intermediate adaptive flash).
+  assert.match(
+    appJs,
+    /filter === "local" \|\| leavingLocalOnly[\s\S]*?shared:\s*true/,
+  );
 });
 
 test("models provider cards: edit API key UX", async () => {
@@ -178,6 +198,13 @@ test("models provider cards: edit API key UX", async () => {
   // Non-key locals (llama/ollama) must not show "missing key".
   assert.match(appJs, /secretStatusHtml = canEditSecret/);
   assert.match(appJs, /canEditSecret \? " prov-secret-line" : ""/);
+  // Daemon-managed locals never expose Update API key (Strata mints the secret).
+  assert.match(appJs, /isManagedLocal/);
+  assert.match(appJs, /envoyhome-strata/);
+  assert.match(appJs, /!isManagedLocal &&/);
+  // Active local shows Used (not buried "local instance").
+  assert.match(appJs, /models\.localUsed/);
+  assert.match(en, /"models\.localUsed"/);
   assert.match(en, /"models\.addApiKey"/);
   assert.match(en, /"models\.updateApiKey"/);
   assert.match(en, /"models\.savingApiKey"/);

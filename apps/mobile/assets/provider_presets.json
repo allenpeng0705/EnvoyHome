@@ -1,0 +1,1295 @@
+{
+  "asOf": "2026-12-13",
+  "presets": [
+    {
+      "id": "minimax-cn",
+      "label": "MiniMax CN",
+      "kind": "cloud_openai_compat",
+      "baseUrl": "https://api.minimaxi.com/v1",
+      "defaultProviderId": "minimax-cn",
+      "needsSecret": true,
+      "hint": "Default = MiniMax-M4 (1M multimodal). M3.1-Flash / M3 remain. M2.x are text/tools (no vision).",
+      "models": [
+        {
+          "id": "MiniMax-M4",
+          "label": "MiniMax-M4 (1M, multimodal)",
+          "paramCountB": 2740,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "MiniMax-M3.1-Flash",
+          "label": "MiniMax-M3.1-Flash (1M, multimodal)",
+          "paramCountB": 428,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "MiniMax-M3",
+          "label": "MiniMax-M3 (1M, multimodal)",
+          "paramCountB": 428,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "MiniMax-M3.1-Flash-Preview",
+          "label": "MiniMax-M3.1-Flash-Preview → M3.1-Flash (legacy)",
+          "paramCountB": 428,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "MiniMax-M2.7",
+          "label": null,
+          "paramCountB": 230,
+          "costRank": 5,
+          "contextTokens": 204800,
+          "supportsVision": false
+        },
+        {
+          "id": "MiniMax-M2.7-highspeed",
+          "label": null,
+          "paramCountB": 230,
+          "costRank": 5,
+          "contextTokens": 204800,
+          "supportsVision": false
+        },
+        {
+          "id": "MiniMax-M2.5",
+          "label": null,
+          "paramCountB": 230,
+          "costRank": 5,
+          "contextTokens": 204800,
+          "supportsVision": false
+        },
+        {
+          "id": "MiniMax-M2.5-highspeed",
+          "label": null,
+          "paramCountB": 230,
+          "costRank": 5,
+          "contextTokens": 204800,
+          "supportsVision": false
+        },
+        {
+          "id": "MiniMax-M2.1",
+          "label": null,
+          "paramCountB": 230,
+          "costRank": 5,
+          "contextTokens": 204800,
+          "supportsVision": false
+        },
+        {
+          "id": "MiniMax-M2.1-highspeed",
+          "label": null,
+          "paramCountB": 230,
+          "costRank": 5,
+          "contextTokens": 204800,
+          "supportsVision": false
+        },
+        {
+          "id": "MiniMax-M2",
+          "label": null,
+          "paramCountB": 230,
+          "costRank": 5,
+          "contextTokens": 204800,
+          "supportsVision": false
+        }
+      ]
+    },
+    {
+      "id": "minimax",
+      "label": "MiniMax",
+      "kind": "cloud_openai_compat",
+      "baseUrl": "https://api.minimax.io/v1",
+      "defaultProviderId": "minimax",
+      "needsSecret": true,
+      "hint": "Default = MiniMax-M4 (1M multimodal). M3.1-Flash / M3 remain. M2.x are text/tools (no vision).",
+      "models": [
+        {
+          "id": "MiniMax-M4",
+          "label": "MiniMax-M4 (1M, multimodal)",
+          "paramCountB": 2740,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "MiniMax-M3.1-Flash",
+          "label": "MiniMax-M3.1-Flash (1M, multimodal)",
+          "paramCountB": 428,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "MiniMax-M3",
+          "label": "MiniMax-M3 (1M, multimodal)",
+          "paramCountB": 428,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "MiniMax-M3.1-Flash-Preview",
+          "label": "MiniMax-M3.1-Flash-Preview → M3.1-Flash (legacy)",
+          "paramCountB": 428,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "MiniMax-M2.7",
+          "label": null,
+          "paramCountB": 230,
+          "costRank": 5,
+          "contextTokens": 204800,
+          "supportsVision": false
+        },
+        {
+          "id": "MiniMax-M2.7-highspeed",
+          "label": null,
+          "paramCountB": 230,
+          "costRank": 5,
+          "contextTokens": 204800,
+          "supportsVision": false
+        },
+        {
+          "id": "MiniMax-M2.5",
+          "label": null,
+          "paramCountB": 230,
+          "costRank": 5,
+          "contextTokens": 204800,
+          "supportsVision": false
+        },
+        {
+          "id": "MiniMax-M2.5-highspeed",
+          "label": null,
+          "paramCountB": 230,
+          "costRank": 5,
+          "contextTokens": 204800,
+          "supportsVision": false
+        },
+        {
+          "id": "MiniMax-M2.1",
+          "label": null,
+          "paramCountB": 230,
+          "costRank": 5,
+          "contextTokens": 204800,
+          "supportsVision": false
+        },
+        {
+          "id": "MiniMax-M2.1-highspeed",
+          "label": null,
+          "paramCountB": 230,
+          "costRank": 5,
+          "contextTokens": 204800,
+          "supportsVision": false
+        },
+        {
+          "id": "MiniMax-M2",
+          "label": null,
+          "paramCountB": 230,
+          "costRank": 5,
+          "contextTokens": 204800,
+          "supportsVision": false
+        }
+      ]
+    },
+    {
+      "id": "anthropic",
+      "label": "Anthropic",
+      "kind": "cloud_anthropic_compat",
+      "baseUrl": "https://api.anthropic.com",
+      "defaultProviderId": "anthropic",
+      "needsSecret": true,
+      "hint": "Current: Fable 5.2 (hardest) · Opus 5.5 (default most work) · Sonnet/Haiku 5.5. All = 1M + vision. Use Other for retired ids.",
+      "models": [
+        {
+          "id": "claude-fable-5-2",
+          "label": "Claude Fable 5.2",
+          "paramCountB": 280,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-opus-5-5",
+          "label": "Claude Opus 5.5",
+          "paramCountB": 200,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-sonnet-5-5",
+          "label": "Claude Sonnet 5.5",
+          "paramCountB": 100,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-haiku-5-5",
+          "label": "Claude Haiku 5.5",
+          "paramCountB": 20,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-fable-5-1",
+          "label": "Claude Fable 5.1 (legacy)",
+          "paramCountB": 250,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-fable-5",
+          "label": "Claude Fable 5 (legacy)",
+          "paramCountB": 250,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-opus-5",
+          "label": "Claude Opus 5 (legacy)",
+          "paramCountB": 200,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-sonnet-5",
+          "label": "Claude Sonnet 5 (legacy)",
+          "paramCountB": 100,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-opus-4-8",
+          "label": "Claude Opus 4.8 (legacy)",
+          "paramCountB": 200,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-opus-4-7",
+          "label": "Claude Opus 4.7 (legacy)",
+          "paramCountB": 200,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-opus-4-6",
+          "label": "Claude Opus 4.6 (legacy)",
+          "paramCountB": 200,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-sonnet-4-6",
+          "label": "Claude Sonnet 4.6 (legacy)",
+          "paramCountB": 100,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-opus-4-5",
+          "label": "Claude Opus 4.5 (200K)",
+          "paramCountB": 200,
+          "costRank": 5,
+          "contextTokens": 200000,
+          "supportsVision": true
+        },
+        {
+          "id": "claude-haiku-4-5",
+          "label": "Claude Haiku 4.5 (200K)",
+          "paramCountB": 20,
+          "costRank": 5,
+          "contextTokens": 200000,
+          "supportsVision": true
+        }
+      ]
+    },
+    {
+      "id": "openai",
+      "label": "OpenAI",
+      "kind": "cloud_openai_compat",
+      "baseUrl": "https://api.openai.com/v1",
+      "defaultProviderId": "openai",
+      "needsSecret": true,
+      "hint": "Default = gpt-6.3-astra. Everyday = gpt-6.2-sol; volume = gpt-6-luna. EnvoyHome uses Chat Completions; OpenAI prefers Responses for newest tool calling.",
+      "models": [
+        {
+          "id": "gpt-6.3-astra",
+          "label": "GPT-6.3 Astra (1.05M)",
+          "paramCountB": 320,
+          "costRank": 5,
+          "contextTokens": 1050000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-6.2-astra",
+          "label": "GPT-6.2 Astra (1.05M)",
+          "paramCountB": 300,
+          "costRank": 5,
+          "contextTokens": 1050000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-6.2-sol",
+          "label": "GPT-6.2 Sol (1.05M)",
+          "paramCountB": 200,
+          "costRank": 5,
+          "contextTokens": 1050000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-6-luna",
+          "label": "GPT-6 Luna (1.05M)",
+          "paramCountB": 80,
+          "costRank": 5,
+          "contextTokens": 1050000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-5.5",
+          "label": "GPT-5.5 (1.05M, legacy)",
+          "paramCountB": 200,
+          "costRank": 5,
+          "contextTokens": 1050000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-5.4",
+          "label": "GPT-5.4 (1.05M, legacy)",
+          "paramCountB": 150,
+          "costRank": 5,
+          "contextTokens": 1050000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-5.4-pro",
+          "label": "GPT-5.4 Pro (1.05M, legacy)",
+          "paramCountB": 300,
+          "costRank": 5,
+          "contextTokens": 1050000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-5.4-mini",
+          "label": "GPT-5.4 Mini (400K, legacy)",
+          "paramCountB": 20,
+          "costRank": 5,
+          "contextTokens": 400000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-5.4-nano",
+          "label": "GPT-5.4 nano (400K, legacy)",
+          "paramCountB": 4,
+          "costRank": 5,
+          "contextTokens": 400000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-5",
+          "label": "GPT-5 (400K, legacy)",
+          "paramCountB": 120,
+          "costRank": 5,
+          "contextTokens": 400000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-5-mini",
+          "label": "GPT-5 Mini (400K, legacy)",
+          "paramCountB": 16,
+          "costRank": 5,
+          "contextTokens": 400000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-5-nano",
+          "label": "GPT-5 nano (400K, legacy)",
+          "paramCountB": 3,
+          "costRank": 5,
+          "contextTokens": 400000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-5-chat",
+          "label": "GPT-5 Chat (400K, legacy)",
+          "paramCountB": 100,
+          "costRank": 5,
+          "contextTokens": 400000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-4.1",
+          "label": "GPT-4.1 (1.05M, legacy)",
+          "paramCountB": 80,
+          "costRank": 5,
+          "contextTokens": 1050000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-4.1-mini",
+          "label": "GPT-4.1 Mini (1.05M, legacy)",
+          "paramCountB": 12,
+          "costRank": 5,
+          "contextTokens": 1050000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-4.1-nano",
+          "label": "GPT-4.1 nano (1.05M, legacy)",
+          "paramCountB": 3,
+          "costRank": 5,
+          "contextTokens": 1050000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-4o",
+          "label": "GPT-4o (128K, legacy)",
+          "paramCountB": 70,
+          "costRank": 5,
+          "contextTokens": 128000,
+          "supportsVision": true
+        },
+        {
+          "id": "gpt-4o-mini",
+          "label": "GPT-4o Mini (128K, legacy)",
+          "paramCountB": 8,
+          "costRank": 5,
+          "contextTokens": 128000,
+          "supportsVision": true
+        }
+      ]
+    },
+    {
+      "id": "gemini",
+      "label": "Google Gemini",
+      "kind": "cloud_openai_compat",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "defaultProviderId": "gemini",
+      "needsSecret": true,
+      "hint": "Gemini API via OpenAI Chat Completions. Key from Google AI Studio. Prefer gemini-3.8-flash (3.7/3.6 also current; 2.5 is legacy).",
+      "models": [
+        {
+          "id": "gemini-3.8-flash",
+          "label": "Gemini 3.8 Flash (1M)",
+          "paramCountB": 80,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "gemini-3.7-flash",
+          "label": "Gemini 3.7 Flash (1M)",
+          "paramCountB": 70,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "gemini-3.6-flash",
+          "label": "Gemini 3.6 Flash (1M)",
+          "paramCountB": 60,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "gemini-3.5-flash-lite",
+          "label": "Gemini 3.5 Flash-Lite (1M)",
+          "paramCountB": 20,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "gemini-3.1-flash-lite",
+          "label": "Gemini 3.1 Flash-Lite (1M)",
+          "paramCountB": 16,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "gemini-3.1-pro-preview",
+          "label": "Gemini 3.1 Pro Preview (1M)",
+          "paramCountB": 200,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "gemini-3-flash-preview",
+          "label": "Gemini 3 Flash Preview (1M)",
+          "paramCountB": 50,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "gemini-2.5-pro",
+          "label": "Gemini 2.5 Pro (1M, legacy)",
+          "paramCountB": 150,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "gemini-2.5-flash",
+          "label": "Gemini 2.5 Flash (1M, legacy)",
+          "paramCountB": 40,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "gemini-2.5-flash-lite",
+          "label": "Gemini 2.5 Flash-Lite (1M, legacy)",
+          "paramCountB": 12,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        }
+      ]
+    },
+    {
+      "id": "deepseek",
+      "label": "DeepSeek",
+      "kind": "cloud_openai_compat",
+      "baseUrl": "https://api.deepseek.com/v1",
+      "defaultProviderId": "deepseek",
+      "needsSecret": true,
+      "hint": "Pick Flash or Pro in Model. deepseek-flash = V4.1-Flash (vision). deepseek-v4-pro = V4-Pro (text). DeepSeek has not shipped an API id for V4.1-Pro yet — use Other only if your gateway exposes one.",
+      "models": [
+        {
+          "id": "deepseek-flash",
+          "label": "DeepSeek-V4.1-Flash (deepseek-flash) · vision",
+          "paramCountB": 552,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "deepseek-v4-pro",
+          "label": "DeepSeek-V4-Pro (deepseek-v4-pro) · text · not V4.1-Pro",
+          "paramCountB": 1600,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": false
+        },
+        {
+          "id": "deepseek-v4-flash",
+          "label": "deepseek-v4-flash → V4.1-Flash (legacy)",
+          "paramCountB": 552,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "deepseek-v4-flash-vision-exp",
+          "label": "deepseek-v4-flash-vision-exp → V4.1-Flash (legacy)",
+          "paramCountB": 552,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        }
+      ]
+    },
+    {
+      "id": "glm",
+      "label": "GLM (Zhipu)",
+      "kind": "cloud_openai_compat",
+      "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+      "defaultProviderId": "glm",
+      "needsSecret": true,
+      "hint": "Default = glm-5.4 (1M + vision). GLM-5.3-Flash / FlashX are multimodal; plain glm-5.3 is text. Enable Supports vision on Advanced when using image input.",
+      "models": [
+        {
+          "id": "glm-5.4",
+          "label": "GLM-5.4 (1M, multimodal)",
+          "paramCountB": 750,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "glm-5.3",
+          "label": "GLM-5.3",
+          "paramCountB": 744,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": false
+        },
+        {
+          "id": "glm-5.3-flash",
+          "label": "GLM-5.3-Flash (multimodal)",
+          "paramCountB": 744,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "glm-5.3-flashx",
+          "label": "GLM-5.3-FlashX (multimodal)",
+          "paramCountB": 744,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "glm-5.2",
+          "label": "GLM-5.2",
+          "paramCountB": 744,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": false
+        },
+        {
+          "id": "glm-5.1",
+          "label": "GLM-5.1",
+          "paramCountB": 744,
+          "costRank": 5,
+          "contextTokens": 200000,
+          "supportsVision": false
+        },
+        {
+          "id": "glm-5",
+          "label": "GLM-5",
+          "paramCountB": 744,
+          "costRank": 5,
+          "contextTokens": 200000,
+          "supportsVision": false
+        },
+        {
+          "id": "glm-5-turbo",
+          "label": "GLM-5-Turbo",
+          "paramCountB": 744,
+          "costRank": 5,
+          "contextTokens": 200000,
+          "supportsVision": false
+        },
+        {
+          "id": "glm-4.7",
+          "label": "GLM-4.7",
+          "paramCountB": 400,
+          "costRank": 5,
+          "contextTokens": 200000,
+          "supportsVision": false
+        },
+        {
+          "id": "glm-4.7-flash",
+          "label": "GLM-4.7-Flash",
+          "paramCountB": 400,
+          "costRank": 5,
+          "contextTokens": 200000,
+          "supportsVision": false
+        },
+        {
+          "id": "glm-4.7-flashx",
+          "label": "GLM-4.7-FlashX",
+          "paramCountB": 400,
+          "costRank": 5,
+          "contextTokens": 200000,
+          "supportsVision": false
+        },
+        {
+          "id": "glm-4.6",
+          "label": "GLM-4.6",
+          "paramCountB": 380,
+          "costRank": 5,
+          "contextTokens": 200000,
+          "supportsVision": false
+        },
+        {
+          "id": "glm-4.5-air",
+          "label": "GLM-4.5-Air",
+          "paramCountB": 106,
+          "costRank": 5,
+          "contextTokens": 128000,
+          "supportsVision": false
+        },
+        {
+          "id": "glm-4.5-airx",
+          "label": "GLM-4.5-AirX",
+          "paramCountB": 106,
+          "costRank": 5,
+          "contextTokens": 128000,
+          "supportsVision": false
+        },
+        {
+          "id": "glm-4.5-flash",
+          "label": "GLM-4.5-Flash",
+          "paramCountB": 12,
+          "costRank": 5,
+          "contextTokens": 128000,
+          "supportsVision": false
+        },
+        {
+          "id": "glm-4-long",
+          "label": "GLM-4-Long",
+          "paramCountB": 90,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": false
+        },
+        {
+          "id": "glm-4-flash-250414",
+          "label": "GLM-4-Flash-250414",
+          "paramCountB": 8,
+          "costRank": 5,
+          "contextTokens": 128000,
+          "supportsVision": false
+        },
+        {
+          "id": "glm-4-flashx-250414",
+          "label": "GLM-4-FlashX-250414",
+          "paramCountB": 10,
+          "costRank": 5,
+          "contextTokens": 128000,
+          "supportsVision": false
+        }
+      ]
+    },
+    {
+      "id": "qwen",
+      "label": "Qwen (DashScope)",
+      "kind": "cloud_openai_compat",
+      "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "defaultProviderId": "qwen",
+      "needsSecret": true,
+      "hint": "Default = qwen4-max. Featured also: qwen4-35b-a3b, qwen3.8-flash, qwen3.7-plus. qwen3.8-max is legacy.",
+      "models": [
+        {
+          "id": "qwen4-max",
+          "label": "Qwen4-Max (1M)",
+          "paramCountB": 200,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen4-35b-a3b",
+          "label": "Qwen4-35B-A3B (1M)",
+          "paramCountB": 35,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.8-flash",
+          "label": "Qwen3.8-Flash (1M)",
+          "paramCountB": 18,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.7-plus",
+          "label": "Qwen3.7-Plus (1M)",
+          "paramCountB": 75,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.8-max",
+          "label": "Qwen3.8-Max (1M, legacy)",
+          "paramCountB": 160,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.7-flash",
+          "label": "Qwen3.7-Flash (1M)",
+          "paramCountB": 16,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.6-plus",
+          "label": "Qwen3.6-Plus (1M)",
+          "paramCountB": 70,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.6-flash",
+          "label": "Qwen3.6-Flash (1M)",
+          "paramCountB": 16,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.5-plus",
+          "label": "Qwen3.5-Plus (1M)",
+          "paramCountB": 65,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.5-flash",
+          "label": "Qwen3.5-Flash (1M)",
+          "paramCountB": 14,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen-max",
+          "label": "qwen-max (alias)",
+          "paramCountB": 150,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen-plus",
+          "label": "qwen-plus (alias)",
+          "paramCountB": 70,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen-flash",
+          "label": "qwen-flash (alias)",
+          "paramCountB": 16,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen-turbo",
+          "label": "qwen-turbo (text)",
+          "paramCountB": 20,
+          "costRank": 5,
+          "contextTokens": 128000,
+          "supportsVision": false
+        },
+        {
+          "id": "qwen-long",
+          "label": "qwen-long (10M text)",
+          "paramCountB": 70,
+          "costRank": 5,
+          "contextTokens": 10000000,
+          "supportsVision": false
+        },
+        {
+          "id": "qwq-plus",
+          "label": "qwq-plus (text)",
+          "paramCountB": 80,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": false
+        },
+        {
+          "id": "qwen3-coder-plus",
+          "label": "qwen3-coder-plus",
+          "paramCountB": 90,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": false
+        },
+        {
+          "id": "qwen3-coder-flash",
+          "label": "qwen3-coder-flash",
+          "paramCountB": 22,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": false
+        }
+      ]
+    },
+    {
+      "id": "qwen-intl",
+      "label": "Qwen (DashScope Intl)",
+      "kind": "cloud_openai_compat",
+      "baseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      "defaultProviderId": "qwen-intl",
+      "needsSecret": true,
+      "hint": "Singapore/intl DashScope. Same model ids as CN: default qwen4-max.",
+      "models": [
+        {
+          "id": "qwen4-max",
+          "label": "Qwen4-Max (1M)",
+          "paramCountB": 200,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen4-35b-a3b",
+          "label": "Qwen4-35B-A3B (1M)",
+          "paramCountB": 35,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.8-flash",
+          "label": "Qwen3.8-Flash (1M)",
+          "paramCountB": 18,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.7-plus",
+          "label": "Qwen3.7-Plus (1M)",
+          "paramCountB": 75,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.8-max",
+          "label": "Qwen3.8-Max (1M, legacy)",
+          "paramCountB": 160,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.7-flash",
+          "label": "Qwen3.7-Flash (1M)",
+          "paramCountB": 16,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.6-plus",
+          "label": "Qwen3.6-Plus (1M)",
+          "paramCountB": 70,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.6-flash",
+          "label": "Qwen3.6-Flash (1M)",
+          "paramCountB": 16,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.5-plus",
+          "label": "Qwen3.5-Plus (1M)",
+          "paramCountB": 65,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen3.5-flash",
+          "label": "Qwen3.5-Flash (1M)",
+          "paramCountB": 14,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen-max",
+          "label": "qwen-max (alias)",
+          "paramCountB": 150,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen-plus",
+          "label": "qwen-plus (alias)",
+          "paramCountB": 70,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen-flash",
+          "label": "qwen-flash (alias)",
+          "paramCountB": 16,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "qwen-turbo",
+          "label": "qwen-turbo (text)",
+          "paramCountB": 20,
+          "costRank": 5,
+          "contextTokens": 128000,
+          "supportsVision": false
+        },
+        {
+          "id": "qwq-plus",
+          "label": "qwq-plus (text)",
+          "paramCountB": 80,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": false
+        },
+        {
+          "id": "qwen3-coder-plus",
+          "label": "qwen3-coder-plus",
+          "paramCountB": 90,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": false
+        },
+        {
+          "id": "qwen3-coder-flash",
+          "label": "qwen3-coder-flash",
+          "paramCountB": 22,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": false
+        }
+      ]
+    },
+    {
+      "id": "moonshot",
+      "label": "Moonshot (Kimi)",
+      "kind": "cloud_openai_compat",
+      "baseUrl": "https://api.moonshot.ai/v1",
+      "defaultProviderId": "moonshot",
+      "needsSecret": true,
+      "hint": "Intl (platform.kimi.ai). Default = kimi-k3.1-pro (1M + vision). K2.x retiring late Dec 2026.",
+      "models": [
+        {
+          "id": "kimi-k3.1-pro",
+          "label": "Kimi K3.1 Pro (kimi-k3.1-pro)",
+          "paramCountB": 3000,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "kimi-k3.1-pro-highspeed",
+          "label": "Kimi K3.1 Pro Highspeed",
+          "paramCountB": 3000,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "kimi-k3",
+          "label": "Kimi K3 (kimi-k3)",
+          "paramCountB": 2800,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "kimi-k2.6",
+          "label": "Kimi K2.6 (legacy / retiring)",
+          "paramCountB": 1000,
+          "costRank": 5,
+          "contextTokens": 256000,
+          "supportsVision": true
+        },
+        {
+          "id": "kimi-k2.7-code",
+          "label": "Kimi K2.7 Code (legacy / retiring)",
+          "paramCountB": 1000,
+          "costRank": 5,
+          "contextTokens": 256000,
+          "supportsVision": true
+        },
+        {
+          "id": "kimi-k2.7-code-highspeed",
+          "label": "Kimi K2.7 Code Highspeed (legacy / retiring)",
+          "paramCountB": 1000,
+          "costRank": 5,
+          "contextTokens": 256000,
+          "supportsVision": true
+        }
+      ]
+    },
+    {
+      "id": "moonshot-cn",
+      "label": "Moonshot CN (Kimi)",
+      "kind": "cloud_openai_compat",
+      "baseUrl": "https://api.moonshot.cn/v1",
+      "defaultProviderId": "moonshot-cn",
+      "needsSecret": true,
+      "hint": "CN endpoint. Same model ids as intl (K3.1 Pro / K3).",
+      "models": [
+        {
+          "id": "kimi-k3.1-pro",
+          "label": "Kimi K3.1 Pro (kimi-k3.1-pro)",
+          "paramCountB": 3000,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "kimi-k3.1-pro-highspeed",
+          "label": "Kimi K3.1 Pro Highspeed",
+          "paramCountB": 3000,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "kimi-k3",
+          "label": "Kimi K3 (kimi-k3)",
+          "paramCountB": 2800,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "kimi-k2.6",
+          "label": "Kimi K2.6 (legacy / retiring)",
+          "paramCountB": 1000,
+          "costRank": 5,
+          "contextTokens": 256000,
+          "supportsVision": true
+        },
+        {
+          "id": "kimi-k2.7-code",
+          "label": "Kimi K2.7 Code (legacy / retiring)",
+          "paramCountB": 1000,
+          "costRank": 5,
+          "contextTokens": 256000,
+          "supportsVision": true
+        },
+        {
+          "id": "kimi-k2.7-code-highspeed",
+          "label": "Kimi K2.7 Code Highspeed (legacy / retiring)",
+          "paramCountB": 1000,
+          "costRank": 5,
+          "contextTokens": 256000,
+          "supportsVision": true
+        }
+      ]
+    },
+    {
+      "id": "xai",
+      "label": "xAI (Grok)",
+      "kind": "cloud_openai_compat",
+      "baseUrl": "https://api.x.ai/v1",
+      "defaultProviderId": "xai",
+      "needsSecret": true,
+      "hint": "Default = grok-4.7 (500K + vision). docs.x.ai / docs.grok.com.",
+      "models": [
+        {
+          "id": "grok-4.7",
+          "label": "Grok 4.7 (500K)",
+          "paramCountB": 200,
+          "costRank": 5,
+          "contextTokens": 500000,
+          "supportsVision": true
+        },
+        {
+          "id": "grok-4.6",
+          "label": "Grok 4.6 (500K)",
+          "paramCountB": 160,
+          "costRank": 5,
+          "contextTokens": 500000,
+          "supportsVision": true
+        },
+        {
+          "id": "grok-4.5",
+          "label": "Grok 4.5 (500K)",
+          "paramCountB": 140,
+          "costRank": 5,
+          "contextTokens": 500000,
+          "supportsVision": true
+        },
+        {
+          "id": "grok-4.3",
+          "label": "Grok 4.3 (1M)",
+          "paramCountB": 100,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "grok-4.20-0309-reasoning",
+          "label": "Grok 4.20 Reasoning (1M)",
+          "paramCountB": 160,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "grok-4.20-0309-non-reasoning",
+          "label": "Grok 4.20 Non-reasoning (1M)",
+          "paramCountB": 120,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "grok-4.20-multi-agent-0309",
+          "label": "Grok 4.20 Multi-agent (1M)",
+          "paramCountB": 220,
+          "costRank": 5,
+          "contextTokens": 1000000,
+          "supportsVision": true
+        },
+        {
+          "id": "grok-build-0.1",
+          "label": "Grok Build 0.1 (256K)",
+          "paramCountB": 40,
+          "costRank": 5,
+          "contextTokens": 256000,
+          "supportsVision": false
+        }
+      ]
+    },
+    {
+      "id": "openrouter",
+      "label": "OpenRouter",
+      "kind": "cloud_openai_compat",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "defaultProviderId": "openrouter",
+      "needsSecret": true,
+      "hint": "Any model id OpenRouter exposes (provider/model) — set Advanced properties on the card after add.",
+      "models": []
+    },
+    {
+      "id": "openai-compatible",
+      "label": "Custom OpenAI-compatible",
+      "kind": "cloud_openai_compat",
+      "baseUrl": "",
+      "defaultProviderId": "custom-openai",
+      "needsSecret": true,
+      "hint": "DeepSeek-style, vLLM cloud, or any OpenAI Chat Completions API",
+      "models": []
+    },
+    {
+      "id": "anthropic-compatible",
+      "label": "Custom Anthropic-compatible",
+      "kind": "cloud_anthropic_compat",
+      "baseUrl": "",
+      "defaultProviderId": "custom-anthropic",
+      "needsSecret": true,
+      "hint": "Anthropic Messages-compatible gateway",
+      "models": []
+    }
+  ]
+}

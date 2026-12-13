@@ -28,6 +28,19 @@ import {
 
 const dirs: string[] = [];
 
+function testReal(
+  name: string,
+  fn: (t: import("node:test").TestContext) => Promise<void>,
+): void {
+  test(name, async (t) => {
+    if (process.env.ENVOYHOME_OBSCURA_REAL !== "1") {
+      t.skip("real Obscura is opt-in (pnpm --filter @envoyhome/daemon test:obscura-real)");
+      return;
+    }
+    await fn(t);
+  });
+}
+
 after(async () => {
   for (const d of dirs.splice(0)) {
     await rm(d, { recursive: true, force: true }).catch(() => undefined);
@@ -43,7 +56,7 @@ async function requireBinary(t: { skip: (msg?: string) => void }): Promise<strin
   return binary;
 }
 
-test("V-OUT-32 real flow: managed Obscura open→snapshot→text→tabs→wait→screenshot→stop", async (t) => {
+testReal("V-OUT-32 real flow: managed Obscura open→snapshot→text→tabs→wait→screenshot→stop", async (t) => {
   const binary = await requireBinary(t);
   if (!binary) return;
 
@@ -166,7 +179,7 @@ test("V-OUT-32 real flow: managed Obscura open→snapshot→text→tabs→wait�
   });
 });
 
-test("V-OUT-32 real flow: navigate between public pages under Obscura", async (t) => {
+testReal("V-OUT-32 real flow: navigate between public pages under Obscura", async (t) => {
   const binary = await requireBinary(t);
   if (!binary) return;
 
@@ -211,7 +224,7 @@ test("V-OUT-32 real flow: navigate between public pages under Obscura", async (t
   });
 });
 
-test("V-OUT-31/34 real flow: web_search provider=browser via Obscura HTML", async (t) => {
+testReal("V-OUT-31/34 real flow: web_search provider=browser via Obscura HTML", async (t) => {
   const binary = await requireBinary(t);
   if (!binary) return;
 
@@ -263,7 +276,7 @@ test("V-OUT-31/34 real flow: web_search provider=browser via Obscura HTML", asyn
   }
 });
 
-test("V-OUT-30 real flow: web_extract via Obscura backend (example.com)", async (t) => {
+testReal("V-OUT-30 real flow: web_extract via Obscura backend (example.com)", async (t) => {
   const binary = await requireBinary(t);
   if (!binary) return;
 
@@ -301,7 +314,7 @@ test("V-OUT-30 real flow: web_extract via Obscura backend (example.com)", async 
   });
 });
 
-test("V-OUT-29/30/34 real flow: web_research dig with Obscura extract", async (t) => {
+testReal("V-OUT-29/30/34 real flow: web_research dig with Obscura extract", async (t) => {
   const binary = await requireBinary(t);
   if (!binary) return;
 
@@ -396,7 +409,7 @@ test("V-OUT-29/30/34 real flow: web_research dig with Obscura extract", async (t
   }
 });
 
-test("V-OUT-34 real flow: research auto dig prefers Obscura when ready", async (t) => {
+testReal("V-OUT-34 real flow: research auto dig prefers Obscura when ready", async (t) => {
   const binary = await requireBinary(t);
   if (!binary) return;
 
@@ -447,7 +460,7 @@ test("V-OUT-34 real flow: research auto dig prefers Obscura when ready", async (
   }
 });
 
-test("V-OUT-31 real flow: Obscura SERP engine empty→soft parse without crash", async (t) => {
+testReal("V-OUT-31 real flow: Obscura SERP engine empty→soft parse without crash", async (t) => {
   const binary = await requireBinary(t);
   if (!binary) return;
 

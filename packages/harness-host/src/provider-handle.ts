@@ -46,6 +46,11 @@ function lastUserText(messages: ChatMessage[]): string {
 
 export class ProviderHandle {
   private lastDecision: PickDecision | undefined;
+  /**
+   * After a mid-turn local→cloud soft-fallback, stick to that cloud pick for
+   * the rest of the turn so later agent rounds do not re-hammer a dead local.
+   */
+  private stickyDecision: PickDecision | undefined;
 
   constructor(private readonly opts: ProviderHandleOptions) {}
 
@@ -100,7 +105,15 @@ export class ProviderHandle {
   }
 
   private resolve(text?: string): ModelProvider {
+    if (this.stickyDecision) {
+      this.lastDecision = this.stickyDecision;
+      return this.stickyDecision.provider;
+    }
     const decision = this.opts.router.pickDetailed(this.buildPolicy(text));
+    // Pick-time soft-fallback: stick for the turn (avoid re-probing a dead local).
+    if (decision.reason === "local_fallback") {
+      this.stickyDecision = decision;
+    }
     this.lastDecision = decision;
     this.opts.onPicked?.(decision);
     return decision.provider;
@@ -129,6 +142,7 @@ export class ProviderHandle {
       // Mid-turn: one cloud soft-fallback after failoverable local failure (V-LLM-12).
       const first = this.lastDecision;
       const canFallback =
+        this.stickyDecision === undefined &&
         this.opts.localCloudFallback === true &&
         !this.opts.forceLocal &&
         (this.opts.placementFilter === "local" || this.opts.mode === "local") &&
@@ -170,6 +184,7 @@ export class ProviderHandle {
         autoModelSwitch: false,
       };
       this.lastDecision = fallback;
+      this.stickyDecision = fallback;
       this.opts.onPicked?.(fallback);
 
       const result = await cloudDecision.provider.complete(req);

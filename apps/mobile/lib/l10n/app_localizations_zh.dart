@@ -683,9 +683,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get llmTabMemory => '记忆';
 
   @override
-  String get llmLocalDownloadHint => '在 Hugging Face 搜索并将 GGUF 文件下载到家庭主机。';
-
-  @override
   String get llmHfSearchHint => '搜索模型…';
 
   @override
@@ -709,13 +706,43 @@ class AppLocalizationsZh extends AppLocalizations {
   String get llmFilterAny => '智能 / 任意';
 
   @override
+  String get llmFilterAnyHint =>
+      'Cloud and local are both eligible. Auto-switch picks when enabled.';
+
+  @override
   String get llmFilterCloud => '仅云端';
+
+  @override
+  String get llmFilterCloudHint =>
+      'Only cloud providers. Local engines stay available for later.';
 
   @override
   String get llmFilterLocal => '仅本地';
 
   @override
+  String get llmFilterLocalHint =>
+      'Every profile uses the home local model. Applies household-wide.';
+
+  @override
   String get llmAutoSwitch => '自动切换模型';
+
+  @override
+  String get llmAutoSwitchHint =>
+      'When Smart Routing is on, pick a model per task (quality then cost).';
+
+  @override
+  String get llmSoftFallback => 'If local is down, use cloud';
+
+  @override
+  String get llmSoftFallbackHint =>
+      'Under Local only: one soft-fallback to the cloud default when local is unavailable or fails. Privacy Mode never falls back.';
+
+  @override
+  String get llmSoftFallbackOwnerOnly =>
+      'Only the household Owner can change soft-fallback.';
+
+  @override
+  String get llmLocalDownloadHint => '在 Hugging Face 搜索并将 GGUF 文件下载到家庭主机。';
 
   @override
   String get privacyModeTitle => '隐私模式';
@@ -1655,6 +1682,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String chatUsingModel(String name) {
+    return '正在使用 $name';
+  }
+
+  @override
+  String chatUsingFallback(String name) {
+    return '正在使用 $name（云端回退）';
+  }
+
+  @override
   String chatStatus(String status) {
     return '状态：$status';
   }
@@ -1715,6 +1752,137 @@ class AppLocalizationsZh extends AppLocalizations {
   String get modelsOwnerTrusted => '本地引擎状态需要受信任的机主设备。';
 
   @override
+  String get modelsSectionProviders => 'Cloud providers';
+
+  @override
+  String get modelsSectionProvidersHint =>
+      'Add API keys and set the cloud default. Chat still follows Routing.';
+
+  @override
+  String get modelsSectionLocal => 'Local on this home';
+
+  @override
+  String get modelsSectionLocalHint =>
+      'One local engine at a time. Enable, then set Routing to Local only if you want chat to use it.';
+
+  @override
+  String get modelsAddProvider => 'Add cloud provider';
+
+  @override
+  String get modelsApiKey => 'API key';
+
+  @override
+  String get modelsUpdateApiKey => 'Update API key';
+
+  @override
+  String get modelsAddApiKey => 'Add API key';
+
+  @override
+  String get modelsSaveKey => 'Save key';
+
+  @override
+  String get modelsRemove => 'Remove';
+
+  @override
+  String get modelsUsed => 'Used';
+
+  @override
+  String get modelsHasKey => 'Key on file';
+
+  @override
+  String get modelsMissingKey => 'No API key';
+
+  @override
+  String get modelsKeySaved => 'API key saved';
+
+  @override
+  String get modelsProviderAdded => 'Provider added';
+
+  @override
+  String get modelsProviderRemoved => 'Provider removed';
+
+  @override
+  String get modelsPresetLabel => 'Preset';
+
+  @override
+  String get modelsPresetHint =>
+      '选择常用厂商，或用「自定义 OpenAI 兼容 / Anthropic 兼容」接入其他端点。';
+
+  @override
+  String get modelsCustomId => 'Provider id';
+
+  @override
+  String get modelsBaseUrl => 'Base URL';
+
+  @override
+  String get modelsModelId => 'Model id';
+
+  @override
+  String get modelsModelCustom => '自定义模型 id';
+
+  @override
+  String get modelsLabelField => 'Label';
+
+  @override
+  String get modelsVision => '视觉';
+
+  @override
+  String get modelsNeedsApiKey => '此提供商需要 API 密钥。';
+
+  @override
+  String get modelsApiKeyOptional => 'API 密钥（可选）';
+
+  @override
+  String get modelsAddNeedId => '请填写提供商 id。';
+
+  @override
+  String get modelsAddNeedModel => '请填写模型 id。';
+
+  @override
+  String get modelsAddNeedBaseUrl => '请填写 Base URL。';
+
+  @override
+  String get modelsStrata => 'Strata';
+
+  @override
+  String get modelsStrataHint =>
+      'Large packs on the home GPU. Install packs on desktop; Start / Use here once ready.';
+
+  @override
+  String get modelsStrataNotReady =>
+      'Not installed or no pack yet — use desktop Local Model → Strata first.';
+
+  @override
+  String get modelsStrataStart => 'Start';
+
+  @override
+  String get modelsStrataStop => 'Stop';
+
+  @override
+  String get modelsStrataUse => 'Use for chat';
+
+  @override
+  String modelsRoutingNow(String filter) {
+    return 'Routing now: $filter';
+  }
+
+  @override
+  String get modelsOpenRouting => 'Change in Routing tab';
+
+  @override
+  String modelsOfferLocalOnlyBody(String engine) {
+    return '$engine is ready. Switch Routing to Local only for every profile? Cloud soft-fallback still covers a down local when on.';
+  }
+
+  @override
+  String get modelsTestFailed => 'Test failed';
+
+  @override
+  String modelsTestOkResult(String ms) {
+    return 'Test OK · $ms ms';
+  }
+
+  @override
   String get modelsResponding => '响应中';
 
   @override
@@ -1736,7 +1904,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get modelsDisable => '禁用';
 
   @override
-  String get modelsLocalOnly => '账号仅本地';
+  String get modelsLocalOnly => '仅本地（全部档案）';
 
   @override
   String get modelsThisAccount => '此账号';

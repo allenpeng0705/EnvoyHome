@@ -2042,7 +2042,8 @@ ${lines.join("\n")}
     if (localCloudFallback || forceLocal || routing.placementFilter === "local") {
       await this.refreshLocalProviderHealth();
     }
-    let emitted = false;
+    let lastEmittedProviderId: string | undefined;
+    let lastEmittedReason: string | undefined;
     return new ProviderHandle({
       router: this.providers.getRouter(),
       mode: this.providers.modeForAccount(accountId),
@@ -2058,9 +2059,16 @@ ${lines.join("\n")}
         : {}),
       text,
       onPicked: (decision) => {
-        // Allow a second emit when mid-turn soft-fallback upgrades the pick.
-        if (emitted && decision.reason !== "local_fallback") return;
-        emitted = true;
+        // Emit on first pick and whenever provider or reason changes (auto-switch /
+        // local_fallback). Sticky mid-turn resolves must not spam the same event.
+        if (
+          lastEmittedProviderId === decision.provider.id &&
+          lastEmittedReason === decision.reason
+        ) {
+          return;
+        }
+        lastEmittedProviderId = decision.provider.id;
+        lastEmittedReason = decision.reason;
         this.emit("home:route-decided", {
           turnId,
           accountId,
@@ -2666,12 +2674,16 @@ ${lines.join("\n")}
     );
     // Resolve route for inject profile + §8 session pressure. Prefer a real pick;
     // if the pool is empty (some completionText stubs), fall back to Routing sources.
+    // Pick-time local_fallback already selects the cloud provider id so inject /
+    // contextTokens match the model that will answer (V-LLM-12). Mid-turn sticky
+    // cloud (ProviderHandle) keeps later rounds on that pick without re-inject.
     try {
       provider.ensurePicked(input.text);
     } catch {
       /* no eligible provider — pressure may still use injectContextSources below */
     }
-    const pickedId = provider.lastPick()?.provider.id;
+    const picked = provider.lastPick();
+    const pickedId = picked?.provider.id;
     const sources = this.providers.injectContextSources(input.accountId);
     const contextTokens =
       (pickedId !== undefined
@@ -3577,6 +3589,19 @@ ${lines.join("\n")}
     // Abort only — `finishTurn` emits home:turn-finished exactly once (Design A.4).
     t.abort.abort();
     return true;
+  }
+
+  /** Tests: let background turns finish (or abort) before deleting stateDir. */
+  async drainForTests(ms = 4_000): Promise<void> {
+    const deadline = Date.now() + ms;
+    while (active.size > 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    for (const id of [...active.keys()]) this.cancelTurn(id);
+    const abortDeadline = Date.now() + 1_000;
+    while (active.size > 0 && Date.now() < abortDeadline) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
   }
 
   async listApprovals(accountId: string): Promise<Record<string, unknown>> {

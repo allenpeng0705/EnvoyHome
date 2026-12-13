@@ -441,6 +441,22 @@
       }
     }
   },
+  "chatUsingModel": "Utilise {name}",
+  "@chatUsingModel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatUsingFallback": "Utilise {name} (repli cloud)",
+  "@chatUsingFallback": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "chatStatus": "état : {status}",
   "@chatStatus": {
     "placeholders": {
@@ -487,7 +503,7 @@
   "modelsEnableLocal": "Activer Local",
   "modelsUseOllama": "Utiliser Ollama",
   "modelsDisable": "Désactiver",
-  "modelsLocalOnly": "Local uniquement pour le compte",
+  "modelsLocalOnly": "Local uniquement (tous les profils)",
   "modelsThisAccount": "Ce compte",
   "modelsNeedAccount": "Définissez accountId ci-dessus.",
   "modelsDefault": "Par défaut : {id}",

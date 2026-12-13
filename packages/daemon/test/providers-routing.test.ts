@@ -248,6 +248,26 @@ test("setSharedLocalOnly(false) is a no-op when Local only is already off", asyn
   });
 });
 
+test("leave Local only with afterDisable locks acting account in one step", async () => {
+  await withStore(async (store) => {
+    await store.setProvider({
+      id: "c1",
+      kind: "cloud_openai_compat",
+      baseUrl: "http://127.0.0.1:9",
+      enabled: true,
+    });
+    await store.setSharedLocalOnly(true, ["alice", "bob"]);
+    await store.setSharedLocalOnly(false, ["alice", "bob"], {
+      afterDisable: { accountId: "alice", filter: "any" },
+    });
+    assert.equal(store.listProviders("alice").localOnly, false);
+    assert.equal(store.listProviders("alice").placementFilter, "any");
+    assert.equal(store.listProviders("alice").placementPreference, "any");
+    // Bob returns to adaptive (cloud when a cloud provider exists).
+    assert.equal(store.listProviders("bob").placementFilter, "cloud");
+  });
+});
+
 test("per-account setPlacementFilter does not reset another profile's lock", async () => {
   await withStore(async (store) => {
     await store.setProvider({

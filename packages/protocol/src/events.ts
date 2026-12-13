@@ -452,6 +452,22 @@ export const EVENTS: Readonly<Record<string, EventSpec>> = {
       ["fileName", "status", "bytesReceived"],
     ),
   },
+  "home:strata-progress": {
+    summary: "Strata install/download/serve progress (Design §8.5.2)",
+    data: obj(
+      {
+        phase: str({ minLength: 1 }),
+        familyId: str(),
+        bytesReceived: int({ minimum: 0 }),
+        bytesTotal: int({ minimum: 0 }),
+        message: str(),
+        error: str(),
+        at: iso(),
+      },
+      ["phase"],
+      true,
+    ),
+  },
 };
 
 /** Every event name, sorted — the subscribable set. */

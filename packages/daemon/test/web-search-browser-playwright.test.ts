@@ -88,7 +88,7 @@ async function chromiumFetchUrl(url: string, timeoutMs: number): Promise<string>
 test("V-OUT-7 Chromium: probeBrowserRuntime reports ready or missing", async () => {
   const probe = await probeBrowserRuntime();
   assert.ok(probe.status === "ready" || probe.status === "missing");
-  assert.match(probe.installHint, /playwright install chromium/);
+  assert.match(probe.installHint, /install chromium/);
 });
 
 test("V-OUT-7 Chromium: launch + parse local Bing fixture", async (t) => {
@@ -227,7 +227,7 @@ test("V-OUT-7 Chromium: runtime_missing when fetchHtml omitted and Chromium gone
     // no fetchHtml → default Playwright path → runtime_missing
   });
   assert.equal(out.code, "runtime_missing");
-  assert.match(out.error ?? "", /playwright install chromium/i);
+  assert.match(out.error ?? "", /install chromium/i);
 });
 
 test("V-OUT-7 Chromium live Bing SERP (opt-in network)", async (t) => {

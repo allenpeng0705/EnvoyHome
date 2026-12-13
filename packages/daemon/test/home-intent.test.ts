@@ -44,10 +44,12 @@ async function boot() {
     daemon,
     stateDir,
     cleanup: async () => {
+      await daemon.turns.drainForTests().catch(() => undefined);
       await daemon.stop().catch(() => undefined);
       const idx = daemons.indexOf(daemon);
       if (idx >= 0) daemons.splice(idx, 1);
-      await rm(stateDir, { recursive: true, force: true });
+      // SQLite/WAL writers can still be flushing after stop (macOS ENOTEMPTY).
+      await rm(stateDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
     },
   };
 }
@@ -74,6 +76,66 @@ async function rpc(
     socket.on("open", () => socket.send(JSON.stringify({ id: 1, method, params })));
     socket.on("error", reject);
   });
+}
+
+/** sendMessage returns before the background turn writes the transcript. */
+async function waitTranscript(
+  daemon: RunningDaemon,
+  accountId: string,
+  sessionId: string,
+  re: RegExp,
+  ms = 8_000,
+): Promise<string> {
+  const deadline = Date.now() + ms;
+  let joined = "";
+  while (Date.now() < deadline) {
+    await flushLoop();
+    try {
+      joined = (await daemon.turns.getTranscript(accountId, sessionId))
+        .map((m) => String(m["text"] ?? ""))
+        .join("\n");
+    } catch {
+      joined = "";
+    }
+    if (re.test(joined)) return joined;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return joined;
+}
+
+async function waitSticky(
+  daemon: RunningDaemon,
+  accountId: string,
+  sessionId: string,
+  expected: number | undefined,
+  ms = 8_000,
+): Promise<number | undefined> {
+  const deadline = Date.now() + ms;
+  let remaining: number | undefined;
+  while (Date.now() < deadline) {
+    await flushLoop();
+    remaining = (await daemon.turns.sessions.get(accountId, sessionId))
+      ?.stickyHomeTurnsRemaining;
+    if (remaining === expected) return remaining;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return remaining;
+}
+
+async function waitPendingProposal(
+  daemon: RunningDaemon,
+  accountId: string,
+  sessionId: string,
+  ms = 8_000,
+) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    await flushLoop();
+    const meta = await daemon.turns.sessions.get(accountId, sessionId);
+    if (meta?.pendingHomeProposal) return meta;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return daemon.turns.sessions.get(accountId, sessionId);
 }
 
 function sampleObject(partial: Partial<ObjectRecord> & Pick<ObjectRecord, "sourceId">): ObjectRecord {
@@ -537,9 +599,12 @@ test("V-HA-21: general Chat refuses ha_* and mqtt_* when turn is non-home", asyn
       ],
       completionText: "ok",
     });
-    await flushLoop();
-    let transcript = await daemon.turns.getTranscript("alice", sessionId);
-    let joined = transcript.map((m) => String(m["text"] ?? "")).join("\n");
+    let joined = await waitTranscript(
+      daemon,
+      "alice",
+      sessionId,
+      /tool_unavailable|home tools not enabled/i,
+    );
     assert.match(joined, /tool_unavailable|home tools not enabled/i);
 
     await daemon.turns.sendMessage({
@@ -552,9 +617,12 @@ test("V-HA-21: general Chat refuses ha_* and mqtt_* when turn is non-home", asyn
       ],
       completionText: "ok",
     });
-    await flushLoop();
-    transcript = await daemon.turns.getTranscript("alice", sessionId);
-    joined = transcript.map((m) => String(m["text"] ?? "")).join("\n");
+    joined = await waitTranscript(
+      daemon,
+      "alice",
+      sessionId,
+      /home tools not enabled/i,
+    );
     assert.match(joined, /home tools not enabled/i);
   } finally {
     await cleanup();
@@ -580,9 +648,7 @@ test("V-HA-21 local hit: home phrase enables surface (sticky armed)", async () =
       callerKind: "loopback-owner",
       completionText: "I'll prepare a proposal.",
     });
-    await flushLoop();
-    const meta = await daemon.turns.sessions.get("alice", sessionId);
-    assert.equal(meta?.stickyHomeTurnsRemaining, 3);
+    assert.equal(await waitSticky(daemon, "alice", sessionId, 3), 3);
   } finally {
     await cleanup();
   }
@@ -608,8 +674,7 @@ test("V-HA-21 sticky: follow-up non-home text keeps tools; counter decrements to
       callerKind: "loopback-owner",
       completionText: "ok",
     });
-    await flushLoop();
-    assert.equal((await daemon.turns.sessions.get("alice", sessionId))?.stickyHomeTurnsRemaining, 3);
+    assert.equal(await waitSticky(daemon, "alice", sessionId, 3), 3);
 
     // Sticky turn: non-home phrase but tools still allowed (ha_get_state is read).
     await daemon.turns.sendMessage({
@@ -622,9 +687,7 @@ test("V-HA-21 sticky: follow-up non-home text keeps tools; counter decrements to
       ],
       completionText: "checked",
     });
-    await flushLoop();
-    const afterSticky = await daemon.turns.sessions.get("alice", sessionId);
-    assert.equal(afterSticky?.stickyHomeTurnsRemaining, 2);
+    assert.equal(await waitSticky(daemon, "alice", sessionId, 2), 2);
     const mid = (await daemon.turns.getTranscript("alice", sessionId))
       .map((m) => String(m["text"] ?? ""))
       .join("\n");
@@ -632,6 +695,7 @@ test("V-HA-21 sticky: follow-up non-home text keeps tools; counter decrements to
 
     // Burn remaining sticky with non-home turns.
     for (let i = 0; i < 2; i++) {
+      await waitSticky(daemon, "alice", sessionId, 2 - i);
       await daemon.turns.sendMessage({
         accountId: "alice",
         sessionId,
@@ -639,12 +703,8 @@ test("V-HA-21 sticky: follow-up non-home text keeps tools; counter decrements to
         callerKind: "loopback-owner",
         completionText: "sure",
       });
-      await flushLoop();
     }
-    assert.equal(
-      (await daemon.turns.sessions.get("alice", sessionId))?.stickyHomeTurnsRemaining,
-      undefined,
-    );
+    assert.equal(await waitSticky(daemon, "alice", sessionId, undefined), undefined);
 
     // Cleared: ha_* refused again.
     await daemon.turns.sendMessage({
@@ -657,10 +717,12 @@ test("V-HA-21 sticky: follow-up non-home text keeps tools; counter decrements to
       ],
       completionText: "nope",
     });
-    await flushLoop();
-    const end = (await daemon.turns.getTranscript("alice", sessionId))
-      .map((m) => String(m["text"] ?? ""))
-      .join("\n");
+    const end = await waitTranscript(
+      daemon,
+      "alice",
+      sessionId,
+      /home tools not enabled/i,
+    );
     assert.match(end, /home tools not enabled/);
   } finally {
     await cleanup();
@@ -704,12 +766,8 @@ test("V-HA-21 bound displayName hit enables home surface", async () => {
       ],
       completionText: "looking",
     });
-    await flushLoop();
-    const meta = await daemon.turns.sessions.get("alice", sessionId);
-    assert.equal(meta?.stickyHomeTurnsRemaining, 3);
-    const joined = (await daemon.turns.getTranscript("alice", sessionId))
-      .map((m) => String(m["text"] ?? ""))
-      .join("\n");
+    assert.equal(await waitSticky(daemon, "alice", sessionId, 3), 3);
+    const joined = await waitTranscript(daemon, "alice", sessionId, /looking|Den Lamp/);
     assert.doesNotMatch(joined, /home tools not enabled/);
   } finally {
     await cleanup();
@@ -918,10 +976,7 @@ test("V-HA-22 e2e: home-surface inject mentions bound device, not unbound peers"
       callerKind: "loopback-owner",
       completionText: card.includes("MyBoundLamp") ? "I see MyBoundLamp" : "missing",
     });
-    await flushLoop();
-    const joined = (await daemon.turns.getTranscript("alice", sessionId))
-      .map((m) => String(m["text"] ?? ""))
-      .join("\n");
+    const joined = await waitTranscript(daemon, "alice", sessionId, /MyBoundLamp/);
     assert.match(joined, /MyBoundLamp/);
   } finally {
     await cleanup();
@@ -964,8 +1019,7 @@ test("§5.7.8 multi-round: offer stashes pending; 是的 files Approvals", async
       callerKind: "loopback-owner",
       completionText: "需要我把 Hallway thermostat 的目标温度设置为 24℃ 吗？",
     });
-    await flushLoop();
-    const meta1 = await daemon.turns.sessions.get("alice", sessionId);
+    const meta1 = await waitPendingProposal(daemon, "alice", sessionId);
     assert.ok(meta1?.pendingHomeProposal);
     assert.equal(meta1!.pendingHomeProposal!.args["temperature"], 24);
 

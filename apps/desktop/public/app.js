@@ -552,16 +552,11 @@ function drainPendingLocalOnlyOffer(status, reason = "idle") {
     pendingLocalOnlyOfferSuccess = false;
     return;
   }
-  if (reason === "abort") {
+  if (reason === "abort" || status?.phase === "error") {
     clearPendingLocalOnlyOffer();
     return;
   }
   const selected = status?.providerSelected === true;
-  const errored = status?.phase === "error";
-  if (errored || reason === "abort") {
-    clearPendingLocalOnlyOffer();
-    return;
-  }
   const success =
     reason === "success" || pendingLocalOnlyOfferSuccess === true;
   if (!success) {
@@ -4784,9 +4779,9 @@ function connect() {
           } else if (
             data?.status === "done" &&
             pendingLocalOnlyOfferLabel &&
-            data?.stage === "use-now"
+            (data?.stage === "use-now" || data?.stage === "engine")
           ) {
-            // Only Use Strata now — never arm success from install/download/start done.
+            // Use Strata now or Start (engine) — not install/download alone.
             pendingLocalOnlyOfferSuccess = true;
           }
         }
@@ -11195,10 +11190,16 @@ async function showView(id) {
                       : ""
                   }
                   ${
+                    // Keep Use visible after select — re-select refreshes the provider
+                    // row and re-offers Local only when Routing is still Cloud (V-LLM-13).
                     !strataStatus.operationInProgress &&
                     strataStatus.packReady &&
-                    !strataStatus.providerSelected
-                      ? `<button type="button" id="le-strata-use">${escapeHtml(t("models.strataUseNow"))}</button>`
+                    !strataStatus.borrowed
+                      ? `<button type="button" id="le-strata-use">${escapeHtml(
+                          strataStatus.providerSelected
+                            ? t("models.strataUseForChat")
+                            : t("models.strataUseNow"),
+                        )}</button>`
                       : ""
                   }
                   ${
@@ -12004,21 +12005,27 @@ async function showView(id) {
                 showToast(t("models.strataUninstallDone"), "ok");
               }
             } else if (detached) {
-              if (method === "home.useStrataNow") {
-                // Offer after select succeeds (sync ready or when detached job finishes).
+              if (
+                method === "home.useStrataNow" ||
+                method === "home.startStrata"
+              ) {
+                // Start and Use both imply want-to-chat — offer Local only (V-LLM-13).
                 pendingLocalOnlyOfferLabel = t("models.engineStrataShort");
                 pendingLocalOnlyOfferSuccess = false;
               }
               ensureStrataJobPoll();
               // One refresh so Cancel + installing pill appear; later ticks patch in place.
               refreshLocalForStrata();
-              if (method === "home.useStrataNow") {
+              if (
+                method === "home.useStrataNow" ||
+                method === "home.startStrata"
+              ) {
                 try {
                   const st = await rpc("home.getStrataStatus", {});
-                  // Blip / missing result — keep pending for WS use-now done + poll.
+                  // Blip / missing result — keep pending for WS done + poll.
                   if (!st.error && st.result && !st.result.operationInProgress) {
                     if (st.result.providerSelected === true) {
-                      // Already serving — sync select path.
+                      // Sync path: already selected (Start selects; Use no-op when warm).
                       pendingLocalOnlyOfferSuccess = true;
                       drainPendingLocalOnlyOffer(st.result, "success");
                     } else {
@@ -12197,10 +12204,17 @@ async function showView(id) {
         const cards = providers
           .map((p) => {
             const isCloud = String(p.kind || "").startsWith("cloud_");
+            // Managed locals use a daemon-minted key (Strata) or no key (llama/Ollama) —
+            // never show "Update API key" on those cards.
+            const isManagedLocal =
+              p.id === "envoyhome-strata" ||
+              p.id === "envoyhome-local" ||
+              p.id === "ollama";
             const canEditSecret =
-              isCloud ||
-              String(p.kind || "") === "local_openai_compat" ||
-              p.hasSecret === true;
+              !isManagedLocal &&
+              (isCloud ||
+                String(p.kind || "") === "local_openai_compat" ||
+                p.hasSecret === true);
             const place = p.placement || (isCloud ? "cloud" : "local");
             const props = providerRoutingSummaryText(p);
             const isDefault = isCloud && p.id === defaultId;
@@ -12210,7 +12224,6 @@ async function showView(id) {
             const secretActionLabel = p.hasSecret
               ? t("models.updateApiKey")
               : t("models.addApiKey");
-            // Only key-bearing kinds show secret status — llama/ollama locals are not "missing" a key.
             const secretStatusHtml = canEditSecret
               ? ` · ${escapeHtml(secretLabel)} · <button type="button" class="linkish" data-edit-secret="${escapeHtml(p.id)}">${escapeHtml(secretActionLabel)}</button>`
               : "";
@@ -12218,7 +12231,11 @@ async function showView(id) {
               <div class="prov-card-head">
                 <strong>${escapeHtml(p.label || p.id)}</strong>
                 ${isDefault ? `<span class="status-pill ok">${escapeHtml(t("channels.default"))}</span>` : ""}
-                ${!isCloud && p.enabled ? `<span class="muted">· ${escapeHtml(t("models.localSingleton"))}</span>` : ""}
+                ${
+                  !isCloud && p.enabled
+                    ? `<span class="status-pill ok">${escapeHtml(t("models.localUsed"))}</span>`
+                    : ""
+                }
                 ${p.enabled ? "" : `<span class="muted">· ${escapeHtml(t("channels.disabled"))}</span>`}
               </div>
               <div class="muted${canEditSecret ? " prov-secret-line" : ""}">${escapeHtml(p.kind)} · ${escapeHtml(place)}${secretStatusHtml}</div>
@@ -13057,21 +13074,13 @@ async function showView(id) {
           // would wipe other profiles' locked pools.
           try {
             let ans;
-            if (filter === "local") {
+            if (filter === "local" || leavingLocalOnly) {
+              // One RPC: enter or leave daemon-wide Local only (resume filter on leave).
               ans = await rpc("home.setPlacementFilter", {
                 accountId: aid,
-                filter: "local",
+                filter,
                 shared: true,
               });
-            } else if (leavingLocalOnly) {
-              ans = await rpc("home.setPlacementFilter", {
-                accountId: aid,
-                filter: "cloud",
-                shared: true,
-              });
-              if (!ans.error) {
-                ans = await rpc("home.setPlacementFilter", { accountId: aid, filter });
-              }
             } else {
               ans = await rpc("home.setPlacementFilter", { accountId: aid, filter });
             }

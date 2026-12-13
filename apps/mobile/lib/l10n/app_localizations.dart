@@ -83,8 +83,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -92,9 +91,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
     delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
+    ...GlobalMaterialLocalizations.delegates,
   ];
 
   /// A list of this localizations delegate's supported locales.
@@ -1368,16 +1365,10 @@ abstract class AppLocalizations {
   /// **'Memory'**
   String get llmTabMemory;
 
-  /// No description provided for @llmLocalDownloadHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Search Hugging Face and download GGUF files onto the home machine.'**
-  String get llmLocalDownloadHint;
-
   /// No description provided for @llmHfSearchHint.
   ///
   /// In en, this message translates to:
-  /// **'Search models…'**
+  /// **'Search Hugging Face…'**
   String get llmHfSearchHint;
 
   /// No description provided for @llmSearch.
@@ -1407,14 +1398,20 @@ abstract class AppLocalizations {
   /// No description provided for @llmRoutingHint.
   ///
   /// In en, this message translates to:
-  /// **'Choose where turns may run for this profile.'**
+  /// **'Where chat may run. Same setting on desktop — changes apply to every device.'**
   String get llmRoutingHint;
 
   /// No description provided for @llmFilterAny.
   ///
   /// In en, this message translates to:
-  /// **'Smart / any'**
+  /// **'Smart Routing'**
   String get llmFilterAny;
+
+  /// No description provided for @llmFilterAnyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud and local are both eligible. Auto-switch picks when enabled.'**
+  String get llmFilterAnyHint;
 
   /// No description provided for @llmFilterCloud.
   ///
@@ -1422,17 +1419,59 @@ abstract class AppLocalizations {
   /// **'Cloud only'**
   String get llmFilterCloud;
 
+  /// No description provided for @llmFilterCloudHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Only cloud providers. Local engines stay available for later.'**
+  String get llmFilterCloudHint;
+
   /// No description provided for @llmFilterLocal.
   ///
   /// In en, this message translates to:
   /// **'Local only'**
   String get llmFilterLocal;
 
+  /// No description provided for @llmFilterLocalHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Every profile uses the home local model. Applies household-wide.'**
+  String get llmFilterLocalHint;
+
   /// No description provided for @llmAutoSwitch.
   ///
   /// In en, this message translates to:
   /// **'Auto model switch'**
   String get llmAutoSwitch;
+
+  /// No description provided for @llmAutoSwitchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'When Smart Routing is on, pick a model per task (quality then cost).'**
+  String get llmAutoSwitchHint;
+
+  /// No description provided for @llmSoftFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'If local is down, use cloud'**
+  String get llmSoftFallback;
+
+  /// No description provided for @llmSoftFallbackHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Under Local only: one soft-fallback to the cloud default when local is unavailable or fails. Privacy Mode never falls back.'**
+  String get llmSoftFallbackHint;
+
+  /// No description provided for @llmSoftFallbackOwnerOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the household Owner can change soft-fallback.'**
+  String get llmSoftFallbackOwnerOnly;
+
+  /// No description provided for @llmLocalDownloadHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Download GGUF files onto the home machine for llama.cpp. Strata packs are set up on desktop, then appear under Models.'**
+  String get llmLocalDownloadHint;
 
   /// No description provided for @privacyModeTitle.
   ///
@@ -3240,6 +3279,18 @@ abstract class AppLocalizations {
   /// **'subscribe failed: {error}'**
   String chatSubscribeFailed(String error);
 
+  /// No description provided for @chatUsingModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Using {name}'**
+  String chatUsingModel(String name);
+
+  /// No description provided for @chatUsingFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Using {name} (cloud fallback)'**
+  String chatUsingFallback(String name);
+
   /// No description provided for @chatStatus.
   ///
   /// In en, this message translates to:
@@ -3327,13 +3378,13 @@ abstract class AppLocalizations {
   /// No description provided for @modelsOwnerHint.
   ///
   /// In en, this message translates to:
-  /// **'Enable Local or Ollama on the home machine. Prefer Desktop for first setup.'**
+  /// **'Providers and local engines live on the home machine. Changes sync with desktop automatically.'**
   String get modelsOwnerHint;
 
   /// No description provided for @modelsReadonlyHint.
   ///
   /// In en, this message translates to:
-  /// **'Read-only on this device. Use Desktop Settings → Models (or an owner-trusted phone) to enable Local.'**
+  /// **'You can see the pool for this profile. Owner devices can add keys and start local engines.'**
   String get modelsReadonlyHint;
 
   /// No description provided for @modelsLocal.
@@ -3345,8 +3396,248 @@ abstract class AppLocalizations {
   /// No description provided for @modelsOwnerTrusted.
   ///
   /// In en, this message translates to:
-  /// **'Local engine status needs an owner-trusted device.'**
+  /// **'Local engine controls need an Owner-bound device.'**
   String get modelsOwnerTrusted;
+
+  /// No description provided for @modelsSectionProviders.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud providers'**
+  String get modelsSectionProviders;
+
+  /// No description provided for @modelsSectionProvidersHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add API keys and set the cloud default. Chat still follows Routing.'**
+  String get modelsSectionProvidersHint;
+
+  /// No description provided for @modelsSectionLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Local on this home'**
+  String get modelsSectionLocal;
+
+  /// No description provided for @modelsSectionLocalHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One local engine at a time. Enable, then set Routing to Local only if you want chat to use it.'**
+  String get modelsSectionLocalHint;
+
+  /// No description provided for @modelsAddProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Add cloud provider'**
+  String get modelsAddProvider;
+
+  /// No description provided for @modelsApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'API key'**
+  String get modelsApiKey;
+
+  /// No description provided for @modelsUpdateApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Update API key'**
+  String get modelsUpdateApiKey;
+
+  /// No description provided for @modelsAddApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Add API key'**
+  String get modelsAddApiKey;
+
+  /// No description provided for @modelsSaveKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Save key'**
+  String get modelsSaveKey;
+
+  /// No description provided for @modelsRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get modelsRemove;
+
+  /// No description provided for @modelsUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Used'**
+  String get modelsUsed;
+
+  /// No description provided for @modelsHasKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Key on file'**
+  String get modelsHasKey;
+
+  /// No description provided for @modelsMissingKey.
+  ///
+  /// In en, this message translates to:
+  /// **'No API key'**
+  String get modelsMissingKey;
+
+  /// No description provided for @modelsKeySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'API key saved'**
+  String get modelsKeySaved;
+
+  /// No description provided for @modelsProviderAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider added'**
+  String get modelsProviderAdded;
+
+  /// No description provided for @modelsProviderRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider removed'**
+  String get modelsProviderRemoved;
+
+  /// No description provided for @modelsPresetLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Preset'**
+  String get modelsPresetLabel;
+
+  /// No description provided for @modelsPresetHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a popular provider, or Custom OpenAI-compatible / Anthropic-compatible for any other endpoint.'**
+  String get modelsPresetHint;
+
+  /// No description provided for @modelsCustomId.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider id'**
+  String get modelsCustomId;
+
+  /// No description provided for @modelsBaseUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Base URL'**
+  String get modelsBaseUrl;
+
+  /// No description provided for @modelsModelId.
+  ///
+  /// In en, this message translates to:
+  /// **'Model id'**
+  String get modelsModelId;
+
+  /// No description provided for @modelsModelCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom model id'**
+  String get modelsModelCustom;
+
+  /// No description provided for @modelsLabelField.
+  ///
+  /// In en, this message translates to:
+  /// **'Label'**
+  String get modelsLabelField;
+
+  /// No description provided for @modelsVision.
+  ///
+  /// In en, this message translates to:
+  /// **'Vision'**
+  String get modelsVision;
+
+  /// No description provided for @modelsNeedsApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'This provider needs an API key.'**
+  String get modelsNeedsApiKey;
+
+  /// No description provided for @modelsApiKeyOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'API key (optional)'**
+  String get modelsApiKeyOptional;
+
+  /// No description provided for @modelsAddNeedId.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a provider id.'**
+  String get modelsAddNeedId;
+
+  /// No description provided for @modelsAddNeedModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a model id.'**
+  String get modelsAddNeedModel;
+
+  /// No description provided for @modelsAddNeedBaseUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a base URL.'**
+  String get modelsAddNeedBaseUrl;
+
+  /// No description provided for @modelsStrata.
+  ///
+  /// In en, this message translates to:
+  /// **'Strata'**
+  String get modelsStrata;
+
+  /// No description provided for @modelsStrataHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Large packs on the home GPU. Install packs on desktop; Start / Use here once ready.'**
+  String get modelsStrataHint;
+
+  /// No description provided for @modelsStrataNotReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Not installed or no pack yet — use desktop Local Model → Strata first.'**
+  String get modelsStrataNotReady;
+
+  /// No description provided for @modelsStrataStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get modelsStrataStart;
+
+  /// No description provided for @modelsStrataStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get modelsStrataStop;
+
+  /// No description provided for @modelsStrataUse.
+  ///
+  /// In en, this message translates to:
+  /// **'Use for chat'**
+  String get modelsStrataUse;
+
+  /// No description provided for @modelsRoutingNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Routing now: {filter}'**
+  String modelsRoutingNow(String filter);
+
+  /// No description provided for @modelsOpenRouting.
+  ///
+  /// In en, this message translates to:
+  /// **'Change in Routing tab'**
+  String get modelsOpenRouting;
+
+  /// No description provided for @modelsOfferLocalOnlyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{engine} is ready. Switch Routing to Local only for every profile? Cloud soft-fallback still covers a down local when on.'**
+  String modelsOfferLocalOnlyBody(String engine);
+
+  /// No description provided for @modelsTestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Test failed'**
+  String get modelsTestFailed;
+
+  /// No description provided for @modelsTestOkResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Test OK · {ms} ms'**
+  String modelsTestOkResult(String ms);
 
   /// No description provided for @modelsResponding.
   ///
@@ -3393,7 +3684,7 @@ abstract class AppLocalizations {
   /// No description provided for @modelsLocalOnly.
   ///
   /// In en, this message translates to:
-  /// **'Local-only for account'**
+  /// **'Local only (every profile)'**
   String get modelsLocalOnly;
 
   /// No description provided for @modelsThisAccount.

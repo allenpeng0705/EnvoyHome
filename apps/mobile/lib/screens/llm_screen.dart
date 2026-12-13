@@ -310,6 +310,8 @@ class _RoutingTab extends StatefulWidget {
 class _RoutingTabState extends State<_RoutingTab> {
   String _filter = 'any';
   bool _auto = false;
+  bool _softFallback = true;
+  bool _softFallbackOwner = false;
   bool _privacyEnabled = false;
   bool _privacyBlockEgress = true;
   bool _privacyReadable = false;
@@ -319,7 +321,18 @@ class _RoutingTabState extends State<_RoutingTab> {
   @override
   void initState() {
     super.initState();
+    widget.session.addListener(_onSession);
     unawaited(_reload());
+  }
+
+  @override
+  void dispose() {
+    widget.session.removeListener(_onSession);
+    super.dispose();
+  }
+
+  void _onSession() {
+    if (mounted) unawaited(_reload());
   }
 
   Future<void> _reload() async {
@@ -339,15 +352,27 @@ class _RoutingTabState extends State<_RoutingTab> {
       } catch (_) {
         privacyReadable = false;
       }
+      // Soft-fallback is owner-writable; listProviders still returns the value.
+      final soft = p['localCloudFallback'] != false;
+      var softOwner = false;
+      try {
+        await home.getLocalEngineStatus();
+        softOwner = true;
+      } catch (_) {
+        softOwner = false;
+      }
       if (!mounted) return;
       setState(() {
         _filter = p['placementFilter']?.toString() ?? 'any';
         final auto = p['autoModelSwitch'];
         _auto = auto == true ||
             (auto is Map && auto['enabled'] == true);
+        _softFallback = soft;
+        _softFallbackOwner = softOwner;
         _privacyReadable = privacyReadable;
         _privacyEnabled = privacyEnabled;
         _privacyBlockEgress = privacyBlockEgress;
+        _error = null;
       });
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -360,7 +385,14 @@ class _RoutingTabState extends State<_RoutingTab> {
     if (home == null || accountId == null) return;
     setState(() => _busy = true);
     try {
-      await home.setPlacementFilter(accountId: accountId, filter: filter);
+      final leavingLocal = _filter == 'local' && filter != 'local';
+      // Local only is daemon-wide; leave also uses shared:true (one RPC).
+      final shared = filter == 'local' || leavingLocal;
+      await home.setPlacementFilter(
+        accountId: accountId,
+        filter: filter,
+        shared: shared ? true : null,
+      );
       if (mounted) setState(() => _filter = filter);
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -407,65 +439,132 @@ class _RoutingTabState extends State<_RoutingTab> {
     }
   }
 
+  Future<void> _setSoftFallback(bool v) async {
+    final home = widget.session.session;
+    if (home == null) return;
+    setState(() => _busy = true);
+    try {
+      await home.setLocalCloudFallback(enabled: v);
+      if (mounted) setState(() => _softFallback = v);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(l10n.llmRoutingHint),
-        const SizedBox(height: 12),
-        if (_error != null)
-          Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-        RadioListTile<String>(
-          title: Text(l10n.llmFilterAny),
-          value: 'any',
-          groupValue: _filter,
-          onChanged: _busy ? null : (v) => _setFilter(v!),
-        ),
-        RadioListTile<String>(
-          title: Text(l10n.llmFilterCloud),
-          value: 'cloud',
-          groupValue: _filter,
-          onChanged: _busy ? null : (v) => _setFilter(v!),
-        ),
-        RadioListTile<String>(
-          title: Text(l10n.llmFilterLocal),
-          value: 'local',
-          groupValue: _filter,
-          onChanged: _busy ? null : (v) => _setFilter(v!),
-        ),
-        SwitchListTile(
-          title: Text(l10n.llmAutoSwitch),
-          value: _auto,
-          onChanged: _busy ? null : _setAuto,
-        ),
-        const Divider(),
-        Text(l10n.privacyModeTitle, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 4),
-        Text(l10n.privacyModeHint),
-        if (!_privacyReadable)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(l10n.privacyModeOwnerOnly),
-          )
-        else ...[
-          SwitchListTile(
-            title: Text(l10n.privacyModeEnabled),
-            value: _privacyEnabled,
-            onChanged: _busy
-                ? null
-                : (v) => _setPrivacy(enabled: v, blockEgress: _privacyBlockEgress),
+    final theme = Theme.of(context);
+    return RefreshIndicator(
+      onRefresh: _reload,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        children: [
+          Text(l10n.llmRoutingHint, style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 16),
+          if (_error != null) ...[
+            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+            const SizedBox(height: 8),
+          ],
+          Text(l10n.llmTabRouting, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          RadioListTile<String>(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.llmFilterAny),
+            subtitle: Text(l10n.llmFilterAnyHint),
+            value: 'any',
+            groupValue: _filter,
+            onChanged: _busy ? null : (v) => _setFilter(v!),
           ),
-          SwitchListTile(
-            title: Text(l10n.privacyModeBlockEgress),
-            value: _privacyBlockEgress,
-            onChanged: !_privacyEnabled || _busy
-                ? null
-                : (v) => _setPrivacy(enabled: _privacyEnabled, blockEgress: v),
+          RadioListTile<String>(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.llmFilterCloud),
+            subtitle: Text(l10n.llmFilterCloudHint),
+            value: 'cloud',
+            groupValue: _filter,
+            onChanged: _busy ? null : (v) => _setFilter(v!),
           ),
+          RadioListTile<String>(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.llmFilterLocal),
+            subtitle: Text(l10n.llmFilterLocalHint),
+            value: 'local',
+            groupValue: _filter,
+            onChanged: _busy ? null : (v) => _setFilter(v!),
+          ),
+          const SizedBox(height: 8),
+          if (_filter == 'any')
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.llmAutoSwitch),
+              subtitle: Text(l10n.llmAutoSwitchHint),
+              value: _auto,
+              onChanged: _busy ? null : _setAuto,
+            ),
+          if (_filter == 'local') ...[
+            if (_softFallbackOwner)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.llmSoftFallback),
+                subtitle: Text(l10n.llmSoftFallbackHint),
+                value: _softFallback,
+                onChanged: _busy ? null : _setSoftFallback,
+              )
+            else ...[
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.llmSoftFallback),
+                subtitle: Text(l10n.llmSoftFallbackHint),
+                value: _softFallback,
+                onChanged: null,
+              ),
+              Text(
+                l10n.llmSoftFallbackOwnerOnly,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+          const Divider(height: 32),
+          Text(l10n.privacyModeTitle, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+            l10n.privacyModeHint,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (!_privacyReadable)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(l10n.privacyModeOwnerOnly),
+            )
+          else ...[
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.privacyModeEnabled),
+              value: _privacyEnabled,
+              onChanged: _busy
+                  ? null
+                  : (v) =>
+                      _setPrivacy(enabled: v, blockEgress: _privacyBlockEgress),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.privacyModeBlockEgress),
+              value: _privacyBlockEgress,
+              onChanged: !_privacyEnabled || _busy
+                  ? null
+                  : (v) =>
+                      _setPrivacy(enabled: _privacyEnabled, blockEgress: v),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

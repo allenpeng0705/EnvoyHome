@@ -441,6 +441,22 @@
       }
     }
   },
+  "chatUsingModel": "Nutzt {name}",
+  "@chatUsingModel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatUsingFallback": "Nutzt {name} (Cloud-Fallback)",
+  "@chatUsingFallback": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "chatStatus": "Status: {status}",
   "@chatStatus": {
     "placeholders": {
@@ -487,7 +503,7 @@
   "modelsEnableLocal": "Local aktivieren",
   "modelsUseOllama": "Ollama nutzen",
   "modelsDisable": "Deaktivieren",
-  "modelsLocalOnly": "Nur lokal für Konto",
+  "modelsLocalOnly": "Nur lokal (alle Profile)",
   "modelsThisAccount": "Dieses Konto",
   "modelsNeedAccount": "accountId oben setzen.",
   "modelsDefault": "Standard: {id}",

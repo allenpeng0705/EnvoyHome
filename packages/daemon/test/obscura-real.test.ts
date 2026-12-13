@@ -36,6 +36,20 @@ const stagedDesktop = join(
 );
 
 const dirs: string[] = [];
+
+/** Heavy Chromium binary — not part of `pnpm test`. Opt in via test:obscura-real. */
+function testReal(
+  name: string,
+  fn: (t: import("node:test").TestContext) => Promise<void>,
+): void {
+  test(name, async (t) => {
+    if (process.env.ENVOYHOME_OBSCURA_REAL !== "1") {
+      t.skip("real Obscura is opt-in (pnpm --filter @envoyhome/daemon test:obscura-real)");
+      return;
+    }
+    await fn(t);
+  });
+}
 const serveStops: Array<() => Promise<void>> = [];
 
 after(async () => {
@@ -124,7 +138,7 @@ async function resolveTestBinary(): Promise<string | null> {
   return null;
 }
 
-test("V-OUT-33 real: probe finds staged/installed Obscura (or skip)", async (t) => {
+testReal("V-OUT-33 real: probe finds staged/installed Obscura (or skip)", async (t) => {
   const binary = await resolveTestBinary();
   if (!binary) {
     t.skip(
@@ -138,7 +152,7 @@ test("V-OUT-33 real: probe finds staged/installed Obscura (or skip)", async (t) 
   assert.match(probe.installHint, /Obscura|auto-install|ENVOYHOME_OBSCURA/i);
 });
 
-test("V-OUT-30 real: obscura fetch --dump markdown on local fixture", async (t) => {
+testReal("V-OUT-30 real: obscura fetch --dump markdown on local fixture", async (t) => {
   const binary = await resolveTestBinary();
   if (!binary) {
     t.skip("Obscura not installed — pnpm obscura:fetch");
@@ -163,7 +177,7 @@ test("V-OUT-30 real: obscura fetch --dump markdown on local fixture", async (t) 
   }
 });
 
-test("V-OUT-30 real: obscura truncate + captcha/block soft-fail", async (t) => {
+testReal("V-OUT-30 real: obscura truncate + captcha/block soft-fail", async (t) => {
   const binary = await resolveTestBinary();
   if (!binary) {
     t.skip("Obscura not installed — pnpm obscura:fetch");
@@ -203,7 +217,7 @@ test("V-OUT-30 real: obscura truncate + captcha/block soft-fail", async (t) => {
   }
 });
 
-test("V-OUT-31 real: obscura fetch --dump html + Bing parse", async (t) => {
+testReal("V-OUT-31 real: obscura fetch --dump html + Bing parse", async (t) => {
   const binary = await resolveTestBinary();
   if (!binary) {
     t.skip("Obscura not installed — pnpm obscura:fetch");
@@ -224,7 +238,7 @@ test("V-OUT-31 real: obscura fetch --dump html + Bing parse", async (t) => {
   }
 });
 
-test("V-OUT-31 real: runBrowserSerpFallback uses real Obscura HTML fetch", async (t) => {
+testReal("V-OUT-31 real: runBrowserSerpFallback uses real Obscura HTML fetch", async (t) => {
   const binary = await resolveTestBinary();
   if (!binary) {
     t.skip("Obscura not installed — pnpm obscura:fetch");
@@ -254,7 +268,7 @@ test("V-OUT-31 real: runBrowserSerpFallback uses real Obscura HTML fetch", async
   }
 });
 
-test("V-OUT-31 real: WebSearchService browser fallback via Obscura HTML", async (t) => {
+testReal("V-OUT-31 real: WebSearchService browser fallback via Obscura HTML", async (t) => {
   const binary = await resolveTestBinary();
   if (!binary) {
     t.skip("Obscura not installed — pnpm obscura:fetch");
@@ -306,7 +320,7 @@ test("V-OUT-31 real: WebSearchService browser fallback via Obscura HTML", async 
   }
 });
 
-test("V-OUT-32 real: obscura serve + Playwright connectOverCDP", async (t) => {
+testReal("V-OUT-32 real: obscura serve + Playwright connectOverCDP", async (t) => {
   const binary = await resolveTestBinary();
   if (!binary) {
     t.skip("Obscura not installed — pnpm obscura:fetch");
@@ -356,7 +370,7 @@ test("V-OUT-32 real: obscura serve + Playwright connectOverCDP", async (t) => {
   }
 });
 
-test("V-OUT-32 real: BrowserControlService managed Obscura open+status", async (t) => {
+testReal("V-OUT-32 real: BrowserControlService managed Obscura open+status", async (t) => {
   const binary = await resolveTestBinary();
   if (!binary) {
     t.skip("Obscura not installed — pnpm obscura:fetch");
@@ -433,7 +447,7 @@ test("V-OUT-32 real: BrowserControlService managed Obscura open+status", async (
   });
 });
 
-test("V-OUT-33 real: resolve prefers ENVOYHOME_OBSCURA over staged bundle", async (t) => {
+testReal("V-OUT-33 real: resolve prefers ENVOYHOME_OBSCURA over staged bundle", async (t) => {
   const binary = await resolveTestBinary();
   if (!binary) {
     t.skip("Obscura not installed — pnpm obscura:fetch");
@@ -469,7 +483,7 @@ test("V-OUT-33 real: resolve prefers ENVOYHOME_OBSCURA over staged bundle", asyn
   }
 });
 
-test("V-OUT-30/31 real live network (opt-in ENVOYHOME_LIVE_OBSCURA=1)", async (t) => {
+testReal("V-OUT-30/31 real live network (opt-in ENVOYHOME_LIVE_OBSCURA=1)", async (t) => {
   if ((process.env.ENVOYHOME_LIVE_OBSCURA ?? "").trim() !== "1") {
     t.skip("set ENVOYHOME_LIVE_OBSCURA=1 to hit example.com + Bing via Obscura");
     return;

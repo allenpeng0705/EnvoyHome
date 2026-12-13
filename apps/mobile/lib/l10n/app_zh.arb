@@ -440,6 +440,22 @@
   "chatDeleteMessage": "删除消息",
   "chatCancel": "取消",
   "chatSubscribeFailed": "订阅失败：{error}",
+  "chatUsingModel": "正在使用 {name}",
+  "@chatUsingModel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatUsingFallback": "正在使用 {name}（云端回退）",
+  "@chatUsingFallback": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "@chatSubscribeFailed": {
     "placeholders": {
       "error": {
@@ -493,7 +509,7 @@
   "modelsEnableLocal": "启用本地",
   "modelsUseOllama": "使用 Ollama",
   "modelsDisable": "禁用",
-  "modelsLocalOnly": "账号仅本地",
+  "modelsLocalOnly": "仅本地（全部档案）",
   "modelsThisAccount": "此账号",
   "modelsNeedAccount": "请先在上方设置 accountId。",
   "modelsDefault": "默认：{id}",
@@ -543,6 +559,14 @@
       }
     }
   },
+  "modelsPresetHint": "选择常用厂商，或用「自定义 OpenAI 兼容 / Anthropic 兼容」接入其他端点。",
+  "modelsModelCustom": "自定义模型 id",
+  "modelsVision": "视觉",
+  "modelsNeedsApiKey": "此提供商需要 API 密钥。",
+  "modelsApiKeyOptional": "API 密钥（可选）",
+  "modelsAddNeedId": "请填写提供商 id。",
+  "modelsAddNeedModel": "请填写模型 id。",
+  "modelsAddNeedBaseUrl": "请填写 Base URL。",
   "artifactsTitle": "文件",
   "artifactsHint": "浏览此资料可访问的文件夹。可在应用内打开、分享/保存，或在有签名链接时用浏览器打开。",
   "artifactsNeedAccount": "请先选择账户以浏览文件。",

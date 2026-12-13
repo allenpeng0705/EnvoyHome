@@ -399,7 +399,9 @@ export function createHomeMeshSubmitter(
         `Capability tag: ${input.capabilityTag}`,
         `Objective: ${input.objective}`,
         `Allowed tools only: ${allowTools.join(", ") || "(none — answer from the objective)"}.`,
-        "Never call task, spawn_helper, exec, ha_*, mqtt_*, mcp__*, or browser.",
+        allowTools.some((t) => t.startsWith("mcp__"))
+          ? "Never call task, spawn_helper, exec, ha_*, mqtt_*, or browser."
+          : "Never call task, spawn_helper, exec, ha_*, mqtt_*, mcp__*, or browser.",
         "When you need a tool, emit a ```envoyhome-tools fence with JSON [{tool,args}].",
         "Prefer answering without tools when possible.",
       ]

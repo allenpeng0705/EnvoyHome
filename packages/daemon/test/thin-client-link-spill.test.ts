@@ -84,7 +84,8 @@ test("thin-client long reply → link + artifactPath; getArtifactContent returns
     assert.equal(body.text, long);
     assert.equal(body.mimeType, "text/markdown");
   } finally {
-    await rm(stateDir, { recursive: true, force: true });
+    await daemon.stop().catch(() => undefined);
+    await rm(stateDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   }
 });
 
@@ -126,6 +127,7 @@ test("channel turn does not spill (keeps markdown body for IM)", async () => {
     assert.equal(assistant.artifactPath, undefined);
     assert.equal(assistant.text, long);
   } finally {
-    await rm(stateDir, { recursive: true, force: true });
+    await daemon.stop().catch(() => undefined);
+    await rm(stateDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   }
 });

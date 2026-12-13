@@ -30,7 +30,7 @@ async function boot() {
       await daemon.stop().catch(() => undefined);
       const idx = daemons.indexOf(daemon);
       if (idx >= 0) daemons.splice(idx, 1);
-      await rm(stateDir, { recursive: true, force: true });
+      await rm(stateDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
     },
   };
 }

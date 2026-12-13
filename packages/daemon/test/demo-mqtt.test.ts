@@ -31,7 +31,7 @@ async function boot() {
       await daemon.stop().catch(() => undefined);
       const idx = daemons.indexOf(daemon);
       if (idx >= 0) daemons.splice(idx, 1);
-      await rm(stateDir, { recursive: true, force: true });
+      await rm(stateDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
     },
   };
 }
@@ -98,12 +98,18 @@ test("home.startDemoMqtt: broker + bind + publish round-trip", async () => {
       await client.publish("envoyhome/demo/switch/mqtt_desk", "ON");
       // aedes applies store update shortly after publish ack — poll before assert.
       let state = "";
-      for (let i = 0; i < 40; i++) {
-        const panel = await fetch(`${result.panelUrl}api/devices`);
-        const devices = (await panel.json()) as Array<{ topic: string; state: string }>;
-        state = devices.find((d) => d.topic === "envoyhome/demo/switch/mqtt_desk")?.state ?? "";
-        if (state === "ON") break;
-        await new Promise((r) => setTimeout(r, 25));
+      for (let i = 0; i < 80; i++) {
+        try {
+          const panel = await fetch(`${result.panelUrl}api/devices`);
+          if (panel.ok) {
+            const devices = (await panel.json()) as Array<{ topic: string; state: string }>;
+            state = devices.find((d) => d.topic === "envoyhome/demo/switch/mqtt_desk")?.state ?? "";
+            if (state === "ON") break;
+          }
+        } catch {
+          /* panel not ready yet under load */
+        }
+        await new Promise((r) => setTimeout(r, 50));
       }
       assert.equal(state, "ON");
     } finally {

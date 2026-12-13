@@ -441,6 +441,22 @@
       }
     }
   },
+  "chatUsingModel": "{name} を使用中",
+  "@chatUsingModel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatUsingFallback": "{name} を使用中（クラウドフォールバック）",
+  "@chatUsingFallback": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "chatStatus": "状態: {status}",
   "@chatStatus": {
     "placeholders": {
@@ -487,7 +503,7 @@
   "modelsEnableLocal": "Local を有効化",
   "modelsUseOllama": "Ollama を使う",
   "modelsDisable": "無効化",
-  "modelsLocalOnly": "アカウントをローカルのみに",
+  "modelsLocalOnly": "ローカルのみ（全プロファイル）",
   "modelsThisAccount": "このアカウント",
   "modelsNeedAccount": "上で accountId を設定してください。",
   "modelsDefault": "既定: {id}",

@@ -156,12 +156,14 @@ test("V-CH-2/9: unknown sender pairingRequired; setChannelConfig secrets not ech
 });
 
 test("V-CH-6: hatch POST /v1/inbound with API key", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "envoy-ch-hatch-"));
   const daemon = await startDaemon({
-    config: { wsPort: 0, httpPort: 0, hatchApiKey: "hatch-key-6" },
+    config: { wsPort: 0, httpPort: 0, hatchApiKey: "hatch-key-6", stateDir },
     hatchBoundAccounts: ["alice"],
     packageVersion: "0.0.0-test",
   });
   daemons.push(daemon);
+  await daemon.accounts.create({ accountId: "alice", displayName: "Alice" });
   const addr = daemon.http.address();
   assert.ok(addr && typeof addr === "object");
   const port = addr.port;
@@ -177,6 +179,11 @@ test("V-CH-6: hatch POST /v1/inbound with API key", async () => {
   const body = (await res.json()) as { turnId: string; format: string };
   assert.ok(body.turnId);
   assert.equal(body.format, "markdown");
+  await daemon.turns.drainForTests().catch(() => undefined);
+  await daemon.stop().catch(() => undefined);
+  const idx = daemons.indexOf(daemon);
+  if (idx >= 0) daemons.splice(idx, 1);
+  await rm(stateDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
 });
 
 test("V-CH-4: persisted channels.json survives config write", async () => {

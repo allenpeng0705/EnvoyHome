@@ -342,8 +342,7 @@
   "llmTabLocal": "Local",
   "llmTabRouting": "Routing",
   "llmTabMemory": "Memory",
-  "llmLocalDownloadHint": "Search Hugging Face and download GGUF files onto the home machine.",
-  "llmHfSearchHint": "Search models…",
+  "llmHfSearchHint": "Search Hugging Face…",
   "llmSearch": "Search",
   "llmCancelDownload": "Cancel",
   "llmResumeDownload": "Resume",
@@ -355,11 +354,19 @@
       }
     }
   },
-  "llmRoutingHint": "Choose where turns may run for this profile.",
-  "llmFilterAny": "Smart / any",
+  "llmRoutingHint": "Where chat may run. Same setting on desktop — changes apply to every device.",
+  "llmFilterAny": "Smart Routing",
+  "llmFilterAnyHint": "Cloud and local are both eligible. Auto-switch picks when enabled.",
   "llmFilterCloud": "Cloud only",
+  "llmFilterCloudHint": "Only cloud providers. Local engines stay available for later.",
   "llmFilterLocal": "Local only",
+  "llmFilterLocalHint": "Every profile uses the home local model. Applies household-wide.",
   "llmAutoSwitch": "Auto model switch",
+  "llmAutoSwitchHint": "When Smart Routing is on, pick a model per task (quality then cost).",
+  "llmSoftFallback": "If local is down, use cloud",
+  "llmSoftFallbackHint": "Under Local only: one soft-fallback to the cloud default when local is unavailable or fails. Privacy Mode never falls back.",
+  "llmSoftFallbackOwnerOnly": "Only the household Owner can change soft-fallback.",
+  "llmLocalDownloadHint": "Download GGUF files onto the home machine for llama.cpp. Strata packs are set up on desktop, then appear under Models.",
   "privacyModeTitle": "Privacy Mode",
   "privacyModeHint": "Forces local inference and blocks cloud tools. Owner-scope.",
   "privacyModeEnabled": "Enable Privacy Mode",
@@ -718,6 +725,22 @@
       }
     }
   },
+  "chatUsingModel": "Using {name}",
+  "@chatUsingModel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatUsingFallback": "Using {name} (cloud fallback)",
+  "@chatUsingFallback": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "chatStatus": "status: {status}",
   "@chatStatus": {
     "placeholders": {
@@ -753,10 +776,65 @@
     }
   },
   "modelsTitle": "Models",
-  "modelsOwnerHint": "Enable Local or Ollama on the home machine. Prefer Desktop for first setup.",
-  "modelsReadonlyHint": "Read-only on this device. Use Desktop Settings → Models (or an owner-trusted phone) to enable Local.",
+  "modelsOwnerHint": "Providers and local engines live on the home machine. Changes sync with desktop automatically.",
+  "modelsReadonlyHint": "You can see the pool for this profile. Owner devices can add keys and start local engines.",
   "modelsLocal": "Local model",
-  "modelsOwnerTrusted": "Local engine status needs an owner-trusted device.",
+  "modelsOwnerTrusted": "Local engine controls need an Owner-bound device.",
+  "modelsSectionProviders": "Cloud providers",
+  "modelsSectionProvidersHint": "Add API keys and set the cloud default. Chat still follows Routing.",
+  "modelsSectionLocal": "Local on this home",
+  "modelsSectionLocalHint": "One local engine at a time. Enable, then set Routing to Local only if you want chat to use it.",
+  "modelsAddProvider": "Add cloud provider",
+  "modelsApiKey": "API key",
+  "modelsUpdateApiKey": "Update API key",
+  "modelsAddApiKey": "Add API key",
+  "modelsSaveKey": "Save key",
+  "modelsRemove": "Remove",
+  "modelsUsed": "Used",
+  "modelsHasKey": "Key on file",
+  "modelsMissingKey": "No API key",
+  "modelsKeySaved": "API key saved",
+  "modelsProviderAdded": "Provider added",
+  "modelsProviderRemoved": "Provider removed",
+  "modelsPresetLabel": "Preset",
+  "modelsPresetHint": "Pick a popular provider, or Custom OpenAI-compatible / Anthropic-compatible for any other endpoint.",
+  "modelsCustomId": "Provider id",
+  "modelsBaseUrl": "Base URL",
+  "modelsModelId": "Model id",
+  "modelsModelCustom": "Custom model id",
+  "modelsLabelField": "Label",
+  "modelsVision": "Vision",
+  "modelsNeedsApiKey": "This provider needs an API key.",
+  "modelsApiKeyOptional": "API key (optional)",
+  "modelsAddNeedId": "Enter a provider id.",
+  "modelsAddNeedModel": "Enter a model id.",
+  "modelsAddNeedBaseUrl": "Enter a base URL.",
+  "modelsStrata": "Strata",
+  "modelsStrataHint": "Large packs on the home GPU. Install packs on desktop; Start / Use here once ready.",
+  "modelsStrataNotReady": "Not installed or no pack yet — use desktop Local Model → Strata first.",
+  "modelsStrataStart": "Start",
+  "modelsStrataStop": "Stop",
+  "modelsStrataUse": "Use for chat",
+  "modelsRoutingNow": "Routing now: {filter}",
+  "@modelsRoutingNow": {
+    "placeholders": {
+      "filter": { "type": "String" }
+    }
+  },
+  "modelsOpenRouting": "Change in Routing tab",
+  "modelsOfferLocalOnlyBody": "{engine} is ready. Switch Routing to Local only for every profile? Cloud soft-fallback still covers a down local when on.",
+  "@modelsOfferLocalOnlyBody": {
+    "placeholders": {
+      "engine": { "type": "String" }
+    }
+  },
+  "modelsTestFailed": "Test failed",
+  "modelsTestOkResult": "Test OK · {ms} ms",
+  "@modelsTestOkResult": {
+    "placeholders": {
+      "ms": { "type": "String" }
+    }
+  },
   "modelsResponding": "responding",
   "modelsNotResponding": "not responding",
   "modelsDisabled": "disabled",
@@ -764,7 +842,7 @@
   "modelsEnableLocal": "Enable Local",
   "modelsUseOllama": "Use Ollama",
   "modelsDisable": "Disable",
-  "modelsLocalOnly": "Local-only for account",
+  "modelsLocalOnly": "Local only (every profile)",
   "modelsThisAccount": "This account",
   "modelsNeedAccount": "Set accountId above.",
   "modelsDefault": "Default: {id}",

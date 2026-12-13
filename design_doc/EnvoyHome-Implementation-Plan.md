@@ -603,7 +603,7 @@ Every verification ID from Design §3.6, §3.7, §4.5, §5.6, **§5.7.6**, §6.4
 | V-LLM-10 | **B6** | hardware probe recommends curated GGUF; `home.downloadLocalModel` installs under `local-engine/models/` |
 | V-LLM-11 | **B6** | Spawn downloads GPU llama.cpp when NVIDIA present (Win CUDA / Linux Vulkan / Mac Metal); missing accel marker on NVIDIA re-downloads; `-ngl -1` when GPU offload |
 | V-LLM-12 | **B6** | Local only + `localCloudFallback` (default on): prefer healthy local; pick-time / one mid-turn cloud soft-fallback; `forceLocal` never falls back |
-| V-LLM-13 | **B12** | After select-as-local (enableLocal / enableOllama / useStrataNow / switch), if not already Local only → Desktop confirm offer; Yes → `setPlacementFilter(local, shared)`; Start/Stop/download/boot never prompt; no silent flip |
+| V-LLM-13 | **B12** | After select-as-local (enableLocal / enableOllama / useStrataNow / Strata Start / switch), if not already Local only → Desktop confirm offer; Yes → `setPlacementFilter(local, shared)`; Strata Start selects + offers; Stop/download/boot never prompt; no silent flip |
 | V-STRATA-1 | **P2-T1** | Install downloads pinned `strata-control`; GitHub/proxy sha256 fail-closed; operator CDN may be HTTPS+size trusted (Adapt Mesh); never executes upstream install scripts |
 | V-STRATA-2 | **P2-T1** | CLI JSON adapter treats upstream exit-0-with-error as failure |
 | V-STRATA-3 | **P2-T2** | Serve on `:18794` only; refuse Mesh ports; loopback `--access local` |
@@ -995,6 +995,10 @@ If you need to change the answer to "in what order we build," edit this doc and 
 
 | Date | Change |
 |------|--------|
+| 2026-12-13r | **Protocol catalogue hygiene:** `home:strata-progress` + §4.3.1 for `repairStrataAccess` / `putUnattendedGrants`. Aligns Design `2026-12-13r`. |
+| 2026-12-13q | **Mobile LLM Settings:** Models provider CRUD/keys + Strata Start/Use; Routing soft-fallback UX. Aligns Design `2026-12-13q`. |
+| 2026-12-13p | **V-LLM-12/13 hygiene:** sticky mid-turn fallback, route-decided on change, shared Local only, single leave RPC, Smart Routing health probe, Used badge, mobile offer. Aligns Design `2026-12-13p`. |
+| 2026-12-13o | **V-LLM-13:** Owner Strata Start selects as local + offers Local only. Aligns Design `2026-12-13o`. |
 | 2026-12-13m | **§8.5 / §8.2:** Desktop Local-only offer after select-as-local + **V-LLM-13** (B12). Aligns Design `2026-12-13m`. |
 | 2026-12-13k | **§8.2 preset catalog refresh** (MiniMax M4, OpenAI 6.3 Astra, GLM 5.4, Qwen4, Kimi K3.1 Pro, …). Aligns Design `2026-12-13k`. |
 | 2026-12-13j | **§8.3 / V-LLM-12 hygiene:** vision hard-filters always-on + explicit capability; Chat chip session/recovery; listProviders local health probe; Strata WS fallback. Aligns Design `2026-12-13j`. |

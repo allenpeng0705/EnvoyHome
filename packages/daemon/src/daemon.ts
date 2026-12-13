@@ -605,6 +605,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   }
 
   await localEngine.restoreOnBoot();
+  stoppers.push(() => turns.drainForTests().catch(() => undefined));
   stoppers.push(() => localEngine.stop());
   await strata.restoreOnBoot();
   stoppers.push(() => strata.haltIfWeStarted());

@@ -441,6 +441,22 @@
       }
     }
   },
+  "chatUsingModel": "{name} 사용 중",
+  "@chatUsingModel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatUsingFallback": "{name} 사용 중 (클라우드 폴백)",
+  "@chatUsingFallback": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "chatStatus": "상태: {status}",
   "@chatStatus": {
     "placeholders": {
@@ -487,7 +503,7 @@
   "modelsEnableLocal": "Local 사용",
   "modelsUseOllama": "Ollama 사용",
   "modelsDisable": "사용 안 함",
-  "modelsLocalOnly": "계정 로컬 전용",
+  "modelsLocalOnly": "로컬만 (모든 프로필)",
   "modelsThisAccount": "이 계정",
   "modelsNeedAccount": "위에서 accountId를 설정하세요.",
   "modelsDefault": "기본: {id}",

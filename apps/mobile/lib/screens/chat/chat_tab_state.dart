@@ -73,6 +73,10 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
   bool _needsYouExpanded = true;
   int _lastNeedsYouOpenGen = 0;
 
+  /// Last model route for this chat (home:route-decided + predicted seed).
+  _ChatRouteChip? _routeChip;
+  final Map<String, Map<String, dynamic>> _providerMetaCache = {};
+
   int get _needsYouCount =>
       _pending.length +
       _pendingChoices.length +
@@ -141,6 +145,7 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
         unawaited(_refreshApprovals());
         unawaited(_refreshChoices());
         if (_isHome) unawaited(_loadBoundSources());
+        unawaited(_seedRouteChip());
         _reportNeedsYouToShell();
       }
     });
@@ -194,11 +199,13 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
       _pendingSchedule = null;
       _pendingScheduleExpiry?.cancel();
       _pendingScheduleExpiry = null;
+      _routeChip = null;
       _ensureSubscribed();
       unawaited(_restoreSession());
       unawaited(_refreshApprovals());
       unawaited(_refreshChoices());
       if (_isHome) unawaited(_loadBoundSources());
+      unawaited(_seedRouteChip(force: true));
     }
     if (widget.embedInSchedulesHub &&
         widget.schedulesPaneOverride != oldWidget.schedulesPaneOverride) {
@@ -258,6 +265,8 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
       _pendingNewChatTitle = '';
       _bubbles.clear();
       _assistantDraft = null;
+      _routeChip = null;
+      _providerMetaCache.clear();
       _scheduleDismissed = [];
       _scheduleReceipts = [];
       _pendingSchedule = null;
@@ -273,6 +282,7 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
       if (_isSchedules && _effectiveSchedulesPane == 'histories') {
         unawaited(_refreshScheduleHistories());
       }
+      unawaited(_seedRouteChip(force: true));
     } else if (connected && !_wasConnected) {
       // SessionController is the same object — compare connected edge, not
       // oldWidget.session.session (already updated when didUpdateWidget runs).
@@ -281,6 +291,7 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
       } else {
         unawaited(_loadSessionList());
       }
+      unawaited(_seedRouteChip(force: true));
     } else if (!connected && _wasConnected) {
       _armPendingScheduleExpiry(null);
       if (mounted) setState(() => _pendingSchedule = null);
@@ -319,6 +330,7 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
     if (id != null && id.isNotEmpty) {
       if (!mounted) return;
       setState(() => _sessionId = id);
+      unawaited(_seedRouteChip(force: true));
       try {
         await _reloadTranscript(id);
         unawaited(_refreshChoices());
@@ -351,6 +363,7 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
             await _persistSession(sid);
             if (!mounted) return;
             setState(() => _sessionId = sid);
+            unawaited(_seedRouteChip(force: true));
             await _reloadTranscript(sid);
             unawaited(_refreshChoices());
             if (_isSchedules) unawaited(_refreshPendingSchedule());
@@ -428,6 +441,237 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
     _unsubs.clear();
   }
 
+  String _routeProviderLabel(String providerId, Map<String, dynamic>? meta) {
+    final label = meta?['label']?.toString();
+    if (label != null && label.isNotEmpty) return label;
+    if (providerId == 'envoyhome-local') return 'llama.cpp';
+    if (providerId == 'envoyhome-strata') return 'Strata';
+    if (providerId == 'ollama') return 'Ollama';
+    return providerId;
+  }
+
+  void _rememberProvidersMeta(Iterable providers) {
+    _providerMetaCache.clear();
+    for (final raw in providers) {
+      if (raw is! Map) continue;
+      final p = Map<String, dynamic>.from(raw);
+      final id = p['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      _providerMetaCache[id] = p;
+    }
+  }
+
+  void _enrichRouteFromCache() {
+    final chip = _routeChip;
+    if (chip == null) return;
+    final meta = _providerMetaCache[chip.providerId];
+    if (meta == null) return;
+    final model = meta['model']?.toString();
+    _routeChip = chip.copyWith(
+      label: _routeProviderLabel(chip.providerId, meta),
+      model: (model != null && model.isNotEmpty) ? model : chip.model,
+    );
+  }
+
+  /// Seed “using …” from listProviders before the first turn (predicted).
+  Future<void> _seedRouteChip({bool force = false}) async {
+    final home = widget.session.session;
+    final aid = widget.session.accountId;
+    if (home == null || aid == null || aid.isEmpty) return;
+    try {
+      final result = await home.listProviders(accountId: aid);
+      if (!mounted) return;
+      final providersRaw = result['providers'];
+      final providers = providersRaw is List ? providersRaw : const [];
+      _rememberProvidersMeta(providers);
+      final openSid = _sessionId ?? '';
+      final chip = _routeChip;
+      final sessionMismatch = chip?.sessionId != null &&
+          chip!.sessionId!.isNotEmpty &&
+          openSid.isNotEmpty &&
+          chip.sessionId != openSid;
+      final keepLive = !force &&
+          !sessionMismatch &&
+          chip?.accountId == aid &&
+          (chip?.providerId.isNotEmpty ?? false) &&
+          chip?.predicted != true &&
+          chip?.reason != 'local_fallback';
+      if (keepLive) {
+        _enrichRouteFromCache();
+        if (mounted) setState(() {});
+        return;
+      }
+      final filter = result['placementFilter']?.toString() ?? 'any';
+      final softFb = result['localCloudFallback'] != false;
+      final defId = result['defaultProviderId']?.toString() ?? '';
+      Map<String, dynamic>? pick;
+      var reason = 'default';
+      Map<String, dynamic>? asMap(dynamic raw) =>
+          raw is Map ? Map<String, dynamic>.from(raw) : null;
+      bool enabled(Map<String, dynamic> p) => p['enabled'] == true;
+      bool healthy(Map<String, dynamic> p) => p['healthy'] == true;
+      String placement(Map<String, dynamic> p) =>
+          p['placement']?.toString() ?? '';
+      if (filter == 'local') {
+        for (final raw in providers) {
+          final p = asMap(raw);
+          if (p == null) continue;
+          if (placement(p) == 'local' && enabled(p) && healthy(p)) {
+            pick = p;
+            break;
+          }
+        }
+        if (pick == null && softFb) {
+          if (defId.isNotEmpty) {
+            for (final raw in providers) {
+              final p = asMap(raw);
+              if (p == null) continue;
+              if (p['id']?.toString() == defId &&
+                  placement(p) != 'local' &&
+                  enabled(p)) {
+                pick = p;
+                break;
+              }
+            }
+          }
+          if (pick == null) {
+            for (final raw in providers) {
+              final p = asMap(raw);
+              if (p == null) continue;
+              if (placement(p) == 'cloud' && enabled(p)) {
+                pick = p;
+                break;
+              }
+            }
+          }
+          if (pick != null) reason = 'local_fallback';
+        }
+        if (pick == null) {
+          for (final raw in providers) {
+            final p = asMap(raw);
+            if (p == null) continue;
+            if (placement(p) == 'local' && enabled(p)) {
+              pick = p;
+              break;
+            }
+          }
+          if (pick == null && defId.isNotEmpty) {
+            for (final raw in providers) {
+              final p = asMap(raw);
+              if (p == null) continue;
+              if (p['id']?.toString() == defId && enabled(p)) {
+                pick = p;
+                break;
+              }
+            }
+          }
+        }
+      } else {
+        if (defId.isNotEmpty) {
+          for (final raw in providers) {
+            final p = asMap(raw);
+            if (p == null) continue;
+            if (p['id']?.toString() == defId && enabled(p)) {
+              pick = p;
+              break;
+            }
+          }
+        }
+        if (pick == null) {
+          for (final raw in providers) {
+            final p = asMap(raw);
+            if (p == null) continue;
+            if (enabled(p)) {
+              pick = p;
+              break;
+            }
+          }
+        }
+      }
+      final pickId = pick?['id']?.toString();
+      if (pickId == null || pickId.isEmpty) return;
+      final model = pick?['model']?.toString();
+      if (!mounted) return;
+      setState(() {
+        _routeChip = _ChatRouteChip(
+          accountId: aid,
+          sessionId: openSid.isNotEmpty ? openSid : null,
+          providerId: pickId,
+          reason: reason,
+          label: _routeProviderLabel(pickId, pick),
+          model: (model != null && model.isNotEmpty) ? model : null,
+          predicted: true,
+        );
+      });
+    } catch (_) {
+      /* best-effort chip */
+    }
+  }
+
+  void _onRouteDecided(dynamic raw) {
+    if (raw is! Map) return;
+    final data = Map<String, dynamic>.from(raw);
+    unawaited(_applyRouteDecided(data));
+  }
+
+  Future<void> _applyRouteDecided(Map<String, dynamic> data) async {
+    final providerId = data['providerId']?.toString() ?? '';
+    final aid = data['accountId']?.toString() ?? '';
+    if (providerId.isEmpty || aid.isEmpty) return;
+    if (aid != widget.session.accountId) return;
+    final sessionId = data['sessionId']?.toString();
+    final openSid = _sessionId ?? '';
+    if (sessionId != null &&
+        sessionId.isNotEmpty &&
+        openSid.isNotEmpty &&
+        sessionId != openSid) {
+      return;
+    }
+    if (!_providerMetaCache.containsKey(providerId)) {
+      try {
+        final home = widget.session.session;
+        if (home != null) {
+          final result = await home.listProviders(accountId: aid);
+          if (!mounted) return;
+          final providersRaw = result['providers'];
+          if (providersRaw is List) _rememberProvidersMeta(providersRaw);
+        }
+      } catch (_) {
+        /* ignore */
+      }
+    }
+    if (!mounted) return;
+    final meta = _providerMetaCache[providerId];
+    final model = meta?['model']?.toString();
+    setState(() {
+      _routeChip = _ChatRouteChip(
+        accountId: aid,
+        sessionId: (sessionId != null && sessionId.isNotEmpty)
+            ? sessionId
+            : (openSid.isNotEmpty ? openSid : null),
+        providerId: providerId,
+        reason: data['reason']?.toString(),
+        label: _routeProviderLabel(providerId, meta),
+        model: (model != null && model.isNotEmpty) ? model : null,
+        predicted: false,
+      );
+    });
+  }
+
+  String? _routeChipText(AppLocalizations l10n) {
+    final chip = _routeChip;
+    if (chip == null || chip.providerId.isEmpty) return null;
+    final name = chip.label ?? _routeProviderLabel(chip.providerId, null);
+    final model = chip.model != null && chip.model!.isNotEmpty
+        ? ' · ${chip.model}'
+        : '';
+    final detail = '$name$model';
+    if (chip.reason == 'local_fallback') {
+      return l10n.chatUsingFallback(detail);
+    }
+    return l10n.chatUsingModel(detail);
+  }
+
   Future<void> _ensureSubscribed() async {
     final home = widget.session.session;
     if (home == null || _subscribed) return;
@@ -442,6 +686,7 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
         'home:session-plan',
         'home:schedule-proposed',
         'home:schedule-proposal-closed',
+        'home:route-decided',
       ]);
       // Redial may have replaced the session while subscribe awaited.
       if (!mounted || !identical(widget.session.session, home)) return;
@@ -456,7 +701,9 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
       _unsubs.add(
         home.onEvent('home:schedule-proposal-closed', _onScheduleProposalClosed),
       );
+      _unsubs.add(home.onEvent('home:route-decided', _onRouteDecided));
       _subscribed = true;
+      unawaited(_seedRouteChip());
     } catch (e) {
       if (!mounted || !identical(widget.session.session, home)) return;
       // Transport upgrade / brief drop retires the socket under this call —
@@ -833,6 +1080,8 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
     unawaited(_refreshApprovals());
     unawaited(_refreshChoices());
     if (_isSchedules) unawaited(_refreshPendingSchedule());
+    // Soft-fallback may recover; refresh predicted seed when live chip absent.
+    unawaited(_seedRouteChip());
     _scrollToEnd();
   }
 
@@ -1098,8 +1347,10 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
       _assistantDraft = null;
       _turnId = null;
       _showSessionList = false;
+      _routeChip = null;
     });
     unawaited(_pruneAndReloadSessions());
+    unawaited(_seedRouteChip(force: true));
   }
 
   /// Returns null on cancel; empty string = untitled (auto-title later).
@@ -1354,7 +1605,9 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
       _assistantDraft = null;
       _showSessionList = false;
       _showArchived = false;
+      _routeChip = null;
     });
+    unawaited(_seedRouteChip(force: true));
     try {
       await _reloadTranscript(sessionId);
     } catch (e) {
@@ -3675,7 +3928,42 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
     required bool hasNeedsYou,
     required int needsYouCount,
   }) {
+    final routeText = _routeChipText(l10n);
+    final chip = _routeChip;
+    final isFallback = chip?.reason == 'local_fallback';
+    final predicted = chip?.predicted == true;
     return [
+      if (routeText != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 2, 8, 0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => LlmScreen(session: widget.session),
+                  ),
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Text(
+                  routeText,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: (isFallback
+                            ? theme.colorScheme.tertiary
+                            : theme.colorScheme.onSurfaceVariant)
+                        .withValues(alpha: predicted ? 0.72 : 1),
+                    fontStyle:
+                        predicted ? FontStyle.italic : FontStyle.normal,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       if (!_isSchedules && _pendingFiles.isNotEmpty)
         SizedBox(
           height: 40,
@@ -4024,4 +4312,44 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
     }
   }
 
+}
+
+class _ChatRouteChip {
+  const _ChatRouteChip({
+    required this.accountId,
+    this.sessionId,
+    required this.providerId,
+    this.reason,
+    this.label,
+    this.model,
+    this.predicted = false,
+  });
+
+  final String accountId;
+  final String? sessionId;
+  final String providerId;
+  final String? reason;
+  final String? label;
+  final String? model;
+  final bool predicted;
+
+  _ChatRouteChip copyWith({
+    String? accountId,
+    String? sessionId,
+    String? providerId,
+    String? reason,
+    String? label,
+    String? model,
+    bool? predicted,
+  }) {
+    return _ChatRouteChip(
+      accountId: accountId ?? this.accountId,
+      sessionId: sessionId ?? this.sessionId,
+      providerId: providerId ?? this.providerId,
+      reason: reason ?? this.reason,
+      label: label ?? this.label,
+      model: model ?? this.model,
+      predicted: predicted ?? this.predicted,
+    );
+  }
 }

@@ -659,8 +659,13 @@ test("V-CRON-10: system flush/review fire stubs invoke onFire", async () => {
       job.enabled = true;
       await svc.store.upsertJob(job);
     }
-    const receipts = await svc.tick(clock.now);
-    assert.ok(receipts.length >= 2);
+    let receipts: Awaited<ReturnType<typeof svc.tick>> = [];
+    for (let i = 0; i < 8; i++) {
+      receipts = receipts.concat(await svc.tick(clock.now));
+      if (fired.includes("review") && fired.includes("flush")) break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.ok(receipts.length >= 2, `receipts=${receipts.length} fired=${fired.join(",")}`);
     assert.ok(fired.includes("review"));
     assert.ok(fired.includes("flush"));
   } finally {

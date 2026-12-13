@@ -545,6 +545,7 @@ exit 0
   await strata.load();
 
   // Boot restore must not download (V-STRATA-4); start is detached.
+  // Start now selects (2026-12-13o) — may clear the planted competing local.
   probeRunning = false;
   await strata.restoreOnBoot();
   for (let i = 0; i < 50; i++) {
@@ -553,6 +554,16 @@ exit 0
     await new Promise((r) => setTimeout(r, 20));
   }
   assert.equal((await strata.getStatus()).operationInProgress, false);
+
+  // Re-plant competing local for the borrowed-gate check (boot Start may have cleared it).
+  await providers.setProvider({
+    id: "envoyhome-local",
+    kind: "local_llama_cpp",
+    enabled: true,
+    placement: "local",
+    baseUrl: "http://127.0.0.1:18792/v1",
+    model: "test",
+  });
 
   // Borrowed before clearOtherLocals — use a fresh service so weStarted is false.
   const strataBorrowedGate = new StrataService(paths, providers, undefined, {
@@ -625,6 +636,22 @@ exit 0
   assert.ok(listHomeStrataCatalogWithFit({ effectiveMemoryBytes: 64 * 1024 ** 3 }).length >= 1);
 
   // Detached start: returns immediately; job drives readiness (Cancel-capable).
+  // Design 2026-12-13o: Start selects Strata even when another local was re-enabled.
+  await providers.setProvider({
+    id: HOME_STRATA_PROVIDER_ID,
+    kind: "local_openai_compat",
+    enabled: false,
+    placement: "local",
+  });
+  await providers.setProvider({
+    id: "envoyhome-local",
+    kind: "local_llama_cpp",
+    enabled: true,
+    placement: "local",
+    baseUrl: "http://127.0.0.1:18792/v1",
+    model: "test",
+  });
+  const clearsBeforeStart = clearOtherLocalsCalled;
   probeRunning = false;
   probeCount = 0;
   probeKeyAccepted = false;
@@ -638,6 +665,9 @@ exit 0
   const afterStart = await strata.getStatus();
   assert.equal(afterStart.operationInProgress, false);
   assert.equal(afterStart.running, true);
+  assert.equal(afterStart.providerSelected, true);
+  assert.ok(clearOtherLocalsCalled > clearsBeforeStart);
+  assert.equal(providers.getRecord("envoyhome-local")?.enabled, false);
 });
 
 test("V-STRATA-8: embed ports untouched by Strata module", async () => {

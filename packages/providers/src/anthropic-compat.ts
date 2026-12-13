@@ -60,9 +60,18 @@ function coalesceContent(
   a: string | AnthropicContentBlock[],
   b: string | AnthropicContentBlock[],
 ): string | AnthropicContentBlock[] {
+  // Same-role text turns → one string (Anthropic accepts string or blocks).
+  if (typeof a === "string" && typeof b === "string") {
+    return `${a}\n${b}`;
+  }
   const toBlocks = (c: string | AnthropicContentBlock[]): AnthropicContentBlock[] =>
     typeof c === "string" ? [{ type: "text", text: c }] : c;
-  return [...toBlocks(a), ...toBlocks(b)];
+  const blocks = [...toBlocks(a), ...toBlocks(b)];
+  // Pure-text block merges collapse to a string for a compact wire body.
+  if (blocks.length > 0 && blocks.every((x) => x.type === "text")) {
+    return blocks.map((x) => x.text).join("\n");
+  }
+  return blocks;
 }
 
 function toAnthropicBody(req: CompletionRequest, defaultModel: string): Record<string, unknown> {

@@ -723,11 +723,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get llmTabMemory => 'Memory';
 
   @override
-  String get llmLocalDownloadHint =>
-      'Search Hugging Face and download GGUF files onto the home machine.';
-
-  @override
-  String get llmHfSearchHint => 'Search models…';
+  String get llmHfSearchHint => 'Search Hugging Face…';
 
   @override
   String get llmSearch => 'Search';
@@ -744,19 +740,51 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get llmRoutingHint => 'Choose where turns may run for this profile.';
+  String get llmRoutingHint =>
+      'Where chat may run. Same setting on desktop — changes apply to every device.';
 
   @override
-  String get llmFilterAny => 'Smart / any';
+  String get llmFilterAny => 'Smart Routing';
+
+  @override
+  String get llmFilterAnyHint =>
+      'Cloud and local are both eligible. Auto-switch picks when enabled.';
 
   @override
   String get llmFilterCloud => 'Cloud only';
 
   @override
+  String get llmFilterCloudHint =>
+      'Only cloud providers. Local engines stay available for later.';
+
+  @override
   String get llmFilterLocal => 'Local only';
 
   @override
+  String get llmFilterLocalHint =>
+      'Every profile uses the home local model. Applies household-wide.';
+
+  @override
   String get llmAutoSwitch => 'Auto model switch';
+
+  @override
+  String get llmAutoSwitchHint =>
+      'When Smart Routing is on, pick a model per task (quality then cost).';
+
+  @override
+  String get llmSoftFallback => 'If local is down, use cloud';
+
+  @override
+  String get llmSoftFallbackHint =>
+      'Under Local only: one soft-fallback to the cloud default when local is unavailable or fails. Privacy Mode never falls back.';
+
+  @override
+  String get llmSoftFallbackOwnerOnly =>
+      'Only the household Owner can change soft-fallback.';
+
+  @override
+  String get llmLocalDownloadHint =>
+      'Download GGUF files onto the home machine for llama.cpp. Strata packs are set up on desktop, then appear under Models.';
 
   @override
   String get privacyModeTitle => 'Privacy Mode';
@@ -1725,6 +1753,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String chatUsingModel(String name) {
+    return 'Using $name';
+  }
+
+  @override
+  String chatUsingFallback(String name) {
+    return 'Using $name (cloud fallback)';
+  }
+
+  @override
   String chatStatus(String status) {
     return 'status: $status';
   }
@@ -1775,18 +1813,149 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelsOwnerHint =>
-      'Enable Local or Ollama on the home machine. Prefer Desktop for first setup.';
+      'Providers and local engines live on the home machine. Changes sync with desktop automatically.';
 
   @override
   String get modelsReadonlyHint =>
-      'Read-only on this device. Use Desktop Settings → Models (or an owner-trusted phone) to enable Local.';
+      'You can see the pool for this profile. Owner devices can add keys and start local engines.';
 
   @override
   String get modelsLocal => 'Local model';
 
   @override
   String get modelsOwnerTrusted =>
-      'Local engine status needs an owner-trusted device.';
+      'Local engine controls need an Owner-bound device.';
+
+  @override
+  String get modelsSectionProviders => 'Cloud providers';
+
+  @override
+  String get modelsSectionProvidersHint =>
+      'Add API keys and set the cloud default. Chat still follows Routing.';
+
+  @override
+  String get modelsSectionLocal => 'Local on this home';
+
+  @override
+  String get modelsSectionLocalHint =>
+      'One local engine at a time. Enable, then set Routing to Local only if you want chat to use it.';
+
+  @override
+  String get modelsAddProvider => 'Add cloud provider';
+
+  @override
+  String get modelsApiKey => 'API key';
+
+  @override
+  String get modelsUpdateApiKey => 'Update API key';
+
+  @override
+  String get modelsAddApiKey => 'Add API key';
+
+  @override
+  String get modelsSaveKey => 'Save key';
+
+  @override
+  String get modelsRemove => 'Remove';
+
+  @override
+  String get modelsUsed => 'Used';
+
+  @override
+  String get modelsHasKey => 'Key on file';
+
+  @override
+  String get modelsMissingKey => 'No API key';
+
+  @override
+  String get modelsKeySaved => 'API key saved';
+
+  @override
+  String get modelsProviderAdded => 'Provider added';
+
+  @override
+  String get modelsProviderRemoved => 'Provider removed';
+
+  @override
+  String get modelsPresetLabel => 'Preset';
+
+  @override
+  String get modelsPresetHint =>
+      'Pick a popular provider, or Custom OpenAI-compatible / Anthropic-compatible for any other endpoint.';
+
+  @override
+  String get modelsCustomId => 'Provider id';
+
+  @override
+  String get modelsBaseUrl => 'Base URL';
+
+  @override
+  String get modelsModelId => 'Model id';
+
+  @override
+  String get modelsModelCustom => 'Custom model id';
+
+  @override
+  String get modelsLabelField => 'Label';
+
+  @override
+  String get modelsVision => 'Vision';
+
+  @override
+  String get modelsNeedsApiKey => 'This provider needs an API key.';
+
+  @override
+  String get modelsApiKeyOptional => 'API key (optional)';
+
+  @override
+  String get modelsAddNeedId => 'Enter a provider id.';
+
+  @override
+  String get modelsAddNeedModel => 'Enter a model id.';
+
+  @override
+  String get modelsAddNeedBaseUrl => 'Enter a base URL.';
+
+  @override
+  String get modelsStrata => 'Strata';
+
+  @override
+  String get modelsStrataHint =>
+      'Large packs on the home GPU. Install packs on desktop; Start / Use here once ready.';
+
+  @override
+  String get modelsStrataNotReady =>
+      'Not installed or no pack yet — use desktop Local Model → Strata first.';
+
+  @override
+  String get modelsStrataStart => 'Start';
+
+  @override
+  String get modelsStrataStop => 'Stop';
+
+  @override
+  String get modelsStrataUse => 'Use for chat';
+
+  @override
+  String modelsRoutingNow(String filter) {
+    return 'Routing now: $filter';
+  }
+
+  @override
+  String get modelsOpenRouting => 'Change in Routing tab';
+
+  @override
+  String modelsOfferLocalOnlyBody(String engine) {
+    return '$engine is ready. Switch Routing to Local only for every profile? Cloud soft-fallback still covers a down local when on.';
+  }
+
+  @override
+  String get modelsTestFailed => 'Test failed';
+
+  @override
+  String modelsTestOkResult(String ms) {
+    return 'Test OK · $ms ms';
+  }
 
   @override
   String get modelsResponding => 'responding';
@@ -1810,7 +1979,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modelsDisable => 'Disable';
 
   @override
-  String get modelsLocalOnly => 'Local-only for account';
+  String get modelsLocalOnly => 'Local only (every profile)';
 
   @override
   String get modelsThisAccount => 'This account';

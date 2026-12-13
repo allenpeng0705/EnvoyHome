@@ -435,9 +435,21 @@ export class ProviderStore {
    * Local-only is one switch for every profile: the shared local model, or not.
    * `accountIds` is the full account list so profiles with no routing row yet are included.
    */
-  async setSharedLocalOnly(enabled: boolean, accountIds: string[]): Promise<void> {
+  async setSharedLocalOnly(
+    enabled: boolean,
+    accountIds: string[],
+    opts?: {
+      /** After leaving Local only, lock this account to filter (one RPC; no adaptive flash). */
+      afterDisable?: { accountId: string; filter: PlacementFilter };
+    },
+  ): Promise<void> {
     // Idempotent clear: do not rewrite per-profile locks when Local only is already off.
+    // Still apply afterDisable when callers leave via shared:true + cloud/any.
     if (!enabled && this.state.localOnly !== true) {
+      const resume = opts?.afterDisable;
+      if (resume?.accountId && resume.filter) {
+        await this.setPlacementFilter(resume.accountId, resume.filter);
+      }
       return;
     }
     this.state.localOnly = enabled;
@@ -465,6 +477,12 @@ export class ProviderStore {
         this.applyAdaptivePlacement(accountId);
         this.ensureDefaultProvider(accountId);
       }
+    }
+    const resume = opts?.afterDisable;
+    if (!enabled && resume?.accountId && resume.filter) {
+      // Lock the acting profile without a second client RPC (Design 2026-12-13p).
+      await this.setPlacementFilter(resume.accountId, resume.filter);
+      return;
     }
     await this.persist();
   }

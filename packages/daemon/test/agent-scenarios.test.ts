@@ -17,6 +17,8 @@ import {
   applyEditFile,
   applyUnifiedPatch,
   parseAssistantToolCalls,
+  registerToolSpec,
+  unregisterToolSpec,
 } from "@envoyhome/harness-host";
 import {
   HEARTBEAT_OK,
@@ -1236,7 +1238,8 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
           const webSearch = new WebSearchService(paths);
           await webSearch.load();
           if (tool.webSearchEnabled === false) {
-            await webSearch.setConfig({ provider: "brave" });
+            // Disabled policy — not "brave without a key" (browser fallback still counts as ready).
+            await webSearch.setConfig({ enabled: false });
           }
           const tools = await listWorkflowTools({ skills, channels, webSearch });
           const row = tools.find((t) => t.name === "web_search");
@@ -1467,6 +1470,10 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
           (t) => t.startsWith("ha_") || t.startsWith("mqtt_"),
         );
         const allowExec = allowTools.includes("exec");
+        const mcpAllow = allowTools.filter((t) => t.startsWith("mcp__") && t.length > "mcp__".length);
+        for (const name of mcpAllow) {
+          registerToolSpec({ name, risk: "network", grantable: true });
+        }
         const fenceModel = new HomeModelAdapter(
           async () => {
             const idx = round++;
@@ -1562,6 +1569,9 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
           );
         }
       } finally {
+        for (const name of allowTools.filter((t) => t.startsWith("mcp__"))) {
+          unregisterToolSpec(name);
+        }
         await cleanupExtra?.().catch(() => undefined);
         await cleanup();
       }

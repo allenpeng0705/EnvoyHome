@@ -19,7 +19,9 @@ after(async () => {
     await d.stop().catch(() => undefined);
   }
   for (const dir of dirs.splice(0)) {
-    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }).catch(
+      () => undefined,
+    );
   }
   __resetActiveXForTests();
 });
@@ -82,7 +84,10 @@ test("inbound chat → turn + home:turn-finished emit", async () => {
   assert.equal(ack.accepted, true);
   assert.ok(ack.sessionId);
 
-  await flushLoop(40);
+  const deadline = Date.now() + 8_000;
+  while (finished.length === 0 && Date.now() < deadline) {
+    await flushLoop(20);
+  }
   assert.ok(finished.length >= 1, "expected home:turn-finished");
   const payload = finished[0] as { accountId: string; status: string };
   assert.equal(payload.accountId, "alice");

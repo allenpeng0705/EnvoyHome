@@ -1190,7 +1190,8 @@ export class StrataService {
     if (!family) {
       throw Object.assign(new Error("unknown active family"), { code: "bad_params" });
     }
-    const probe = await this.deps.probeModels(HOME_STRATA_BASE, this.config.apiKey);
+    const apiKey = await this.ensureApiKey();
+    const probe = await this.deps.probeModels(HOME_STRATA_BASE, apiKey);
     if (probe.running && probe.keyAccepted && !this.weStarted) {
       this.weStarted = true;
     }
@@ -1200,25 +1201,45 @@ export class StrataService {
         { code: "bad_params" },
       );
     }
-    if (probe.running) return { ok: true };
+    if (probe.running) {
+      // Owner Start = want-to-use (Design 2026-12-13o) — select even when already warm.
+      if (this.deps.clearOtherLocals) {
+        await this.deps.clearOtherLocals();
+      }
+      this.config.enabled = true;
+      this.lastError = undefined;
+      await this.save();
+      await this.registerProviderRow(apiKey, true);
+      return { ok: true };
+    }
 
     await this.ensureStrataRuntimeWritable();
-    const apiKey = await this.ensureApiKey();
     const controller = new AbortController();
     const epoch = this.jobEpoch;
     this.job = controller;
     this.phase = "starting";
     this.lastError = undefined;
+    // Select as local before detach (same shape as useNow) so Desktop can offer Local only.
+    this.config.enabled = true;
+    await this.save();
     this.progress({ stage: "engine", status: "started", familyId: family.id });
     this.jobPromise = (async () => {
       try {
         await this.runLaunchAndWait(cliPath, family, apiKey, controller.signal);
+        if (this.jobStale(controller.signal, epoch) || !this.config.enabled) {
+          try {
+            await this.stop();
+          } catch {
+            // best effort
+          }
+          this.progress({ stage: "engine", status: "cancelled" });
+          return;
+        }
+        if (this.deps.clearOtherLocals) {
+          await this.deps.clearOtherLocals();
+        }
         if (this.jobStale(controller.signal, epoch)) throw new Error("cancelled");
-        // Refresh Model Provider row to the pack actually serving (probe / catalog).
-        // Preserve enabled — Start alone must not auto-select Strata (Use Strata now does).
-        const alreadyOn =
-          this.providers.getRecord(HOME_STRATA_PROVIDER_ID)?.enabled === true;
-        await this.registerProviderRow(apiKey, alreadyOn);
+        await this.registerProviderRow(apiKey, true);
         this.progress({ stage: "engine", status: "done", familyId: family.id });
       } catch (err) {
         const message = err instanceof Error ? err.message.slice(0, 300) : String(err);

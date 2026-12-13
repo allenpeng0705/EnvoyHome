@@ -693,10 +693,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get llmTabMemory => '메모리';
 
   @override
-  String get llmLocalDownloadHint =>
-      'Hugging Face에서 검색해 GGUF 파일을 가정 PC에 다운로드합니다.';
-
-  @override
   String get llmHfSearchHint => '모델 검색…';
 
   @override
@@ -720,13 +716,44 @@ class AppLocalizationsKo extends AppLocalizations {
   String get llmFilterAny => '스마트 / 모두';
 
   @override
+  String get llmFilterAnyHint =>
+      'Cloud and local are both eligible. Auto-switch picks when enabled.';
+
+  @override
   String get llmFilterCloud => '클라우드만';
+
+  @override
+  String get llmFilterCloudHint =>
+      'Only cloud providers. Local engines stay available for later.';
 
   @override
   String get llmFilterLocal => '로컬만';
 
   @override
+  String get llmFilterLocalHint =>
+      'Every profile uses the home local model. Applies household-wide.';
+
+  @override
   String get llmAutoSwitch => '자동 모델 전환';
+
+  @override
+  String get llmAutoSwitchHint =>
+      'When Smart Routing is on, pick a model per task (quality then cost).';
+
+  @override
+  String get llmSoftFallback => 'If local is down, use cloud';
+
+  @override
+  String get llmSoftFallbackHint =>
+      'Under Local only: one soft-fallback to the cloud default when local is unavailable or fails. Privacy Mode never falls back.';
+
+  @override
+  String get llmSoftFallbackOwnerOnly =>
+      'Only the household Owner can change soft-fallback.';
+
+  @override
+  String get llmLocalDownloadHint =>
+      'Hugging Face에서 검색해 GGUF 파일을 가정 PC에 다운로드합니다.';
 
   @override
   String get privacyModeTitle => '프라이버시 모드';
@@ -1675,6 +1702,16 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String chatUsingModel(String name) {
+    return '$name 사용 중';
+  }
+
+  @override
+  String chatUsingFallback(String name) {
+    return '$name 사용 중 (클라우드 폴백)';
+  }
+
+  @override
   String chatStatus(String status) {
     return '상태: $status';
   }
@@ -1737,6 +1774,137 @@ class AppLocalizationsKo extends AppLocalizations {
   String get modelsOwnerTrusted => '로컬 엔진 상태는 소유자 신뢰 기기가 필요합니다.';
 
   @override
+  String get modelsSectionProviders => 'Cloud providers';
+
+  @override
+  String get modelsSectionProvidersHint =>
+      'Add API keys and set the cloud default. Chat still follows Routing.';
+
+  @override
+  String get modelsSectionLocal => 'Local on this home';
+
+  @override
+  String get modelsSectionLocalHint =>
+      'One local engine at a time. Enable, then set Routing to Local only if you want chat to use it.';
+
+  @override
+  String get modelsAddProvider => 'Add cloud provider';
+
+  @override
+  String get modelsApiKey => 'API key';
+
+  @override
+  String get modelsUpdateApiKey => 'Update API key';
+
+  @override
+  String get modelsAddApiKey => 'Add API key';
+
+  @override
+  String get modelsSaveKey => 'Save key';
+
+  @override
+  String get modelsRemove => 'Remove';
+
+  @override
+  String get modelsUsed => 'Used';
+
+  @override
+  String get modelsHasKey => 'Key on file';
+
+  @override
+  String get modelsMissingKey => 'No API key';
+
+  @override
+  String get modelsKeySaved => 'API key saved';
+
+  @override
+  String get modelsProviderAdded => 'Provider added';
+
+  @override
+  String get modelsProviderRemoved => 'Provider removed';
+
+  @override
+  String get modelsPresetLabel => 'Preset';
+
+  @override
+  String get modelsPresetHint =>
+      'Pick a popular provider, or Custom OpenAI-compatible / Anthropic-compatible for any other endpoint.';
+
+  @override
+  String get modelsCustomId => 'Provider id';
+
+  @override
+  String get modelsBaseUrl => 'Base URL';
+
+  @override
+  String get modelsModelId => 'Model id';
+
+  @override
+  String get modelsModelCustom => 'Custom model id';
+
+  @override
+  String get modelsLabelField => 'Label';
+
+  @override
+  String get modelsVision => 'Vision';
+
+  @override
+  String get modelsNeedsApiKey => 'This provider needs an API key.';
+
+  @override
+  String get modelsApiKeyOptional => 'API key (optional)';
+
+  @override
+  String get modelsAddNeedId => 'Enter a provider id.';
+
+  @override
+  String get modelsAddNeedModel => 'Enter a model id.';
+
+  @override
+  String get modelsAddNeedBaseUrl => 'Enter a base URL.';
+
+  @override
+  String get modelsStrata => 'Strata';
+
+  @override
+  String get modelsStrataHint =>
+      'Large packs on the home GPU. Install packs on desktop; Start / Use here once ready.';
+
+  @override
+  String get modelsStrataNotReady =>
+      'Not installed or no pack yet — use desktop Local Model → Strata first.';
+
+  @override
+  String get modelsStrataStart => 'Start';
+
+  @override
+  String get modelsStrataStop => 'Stop';
+
+  @override
+  String get modelsStrataUse => 'Use for chat';
+
+  @override
+  String modelsRoutingNow(String filter) {
+    return 'Routing now: $filter';
+  }
+
+  @override
+  String get modelsOpenRouting => 'Change in Routing tab';
+
+  @override
+  String modelsOfferLocalOnlyBody(String engine) {
+    return '$engine is ready. Switch Routing to Local only for every profile? Cloud soft-fallback still covers a down local when on.';
+  }
+
+  @override
+  String get modelsTestFailed => 'Test failed';
+
+  @override
+  String modelsTestOkResult(String ms) {
+    return 'Test OK · $ms ms';
+  }
+
+  @override
   String get modelsResponding => '응답 중';
 
   @override
@@ -1758,7 +1926,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get modelsDisable => '사용 안 함';
 
   @override
-  String get modelsLocalOnly => '계정 로컬 전용';
+  String get modelsLocalOnly => '로컬만 (모든 프로필)';
 
   @override
   String get modelsThisAccount => '이 계정';

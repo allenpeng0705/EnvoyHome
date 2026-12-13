@@ -53,7 +53,14 @@ async function boot(extra: { hatchApiKey?: string; hatchBoundAccounts?: string[]
   assert.ok(addr && typeof addr === "object");
   daemon.config.httpPort = addr.port;
   daemons.push(daemon);
-  return { daemon, stateDir, cleanup: () => rm(stateDir, { recursive: true, force: true }) };
+  return {
+    daemon,
+    stateDir,
+    cleanup: async () => {
+      await daemon.turns.drainForTests().catch(() => undefined);
+      await rm(stateDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+    },
+  };
 }
 
 async function rpc(
@@ -177,6 +184,7 @@ test("GET /health on hatch port", async () => {
 
 test("V-SEC-12: hatch resolves account from binding; foreign accountId refused", async () => {
   const { daemon } = await boot({ hatchBoundAccounts: ["alice"] });
+  await daemon.accounts.create({ accountId: "alice", displayName: "Alice" });
   const port = daemon.config.httpPort;
 
   const bad = await fetch(`http://127.0.0.1:${port}/v1/inbound`, {
@@ -210,6 +218,7 @@ test("V-SEC-12: hatch resolves account from binding; foreign accountId refused",
     body: JSON.stringify({ accountId: "alice", text: "hi" }),
   });
   assert.equal(noAuth.status, 401);
+  await daemon.turns.drainForTests().catch(() => undefined);
 });
 
 test("resolveHatchAccount unit: omit accountId when singly bound", () => {

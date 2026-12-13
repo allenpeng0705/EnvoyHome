@@ -1918,12 +1918,15 @@ export function createDispatcher(deps: RouterDeps) {
             typeof params.accountId === "string" && params.accountId.length > 0
               ? requireBoundAccount(method, caller, params)
               : caller.accountIds[0] ?? "default";
-          // Probe local health under Local only so `providers[].healthy` is real (V-LLM-12).
+          // Probe local health under Local only or Smart Routing when a local is
+          // enabled so `providers[].healthy` is real (V-LLM-12 / chip prediction).
           const routing = deps.providers.routingForAccount(accountId);
-          if (
+          const needLocalProbe =
             routing.placementFilter === "local" ||
-            deps.providers.isSharedLocalOnly()
-          ) {
+            deps.providers.isSharedLocalOnly() ||
+            (routing.placementFilter === "any" &&
+              deps.providers.listEnabledLocalRecords().length > 0);
+          if (needLocalProbe) {
             await deps.turns.refreshLocalProviderHealth();
           }
           return deps.providers.listProviders(accountId);
@@ -2064,12 +2067,22 @@ export function createDispatcher(deps: RouterDeps) {
         try {
           const accountId = requireBoundAccount(method, caller, params);
           const filter = params.filter as "any" | "local" | "cloud";
-          // shared:true = enter/leave Local only for every profile (daemon-wide).
-          // Callers MUST NOT pass shared on ordinary per-profile Cloud / Smart saves.
-          if (params.shared === true) {
+          // Local only is daemon-wide (Design §8.2). filter:local always enters
+          // shared Local only — even if the caller omitted shared:true.
+          // shared:true + cloud|any = leave Local only for every profile, then
+          // lock the acting account to filter (single RPC; no adaptive flash).
+          // Callers MUST NOT pass shared on ordinary per-profile Cloud / Smart saves
+          // when Local only is already off.
+          if (filter === "local" || params.shared === true) {
             const ids = (await deps.accounts.list()).map((a) => a.accountId);
             if (!ids.includes(accountId)) ids.push(accountId);
-            await deps.providers.setSharedLocalOnly(filter === "local", ids);
+            if (filter === "local") {
+              await deps.providers.setSharedLocalOnly(true, ids);
+            } else {
+              await deps.providers.setSharedLocalOnly(false, ids, {
+                afterDisable: { accountId, filter },
+              });
+            }
             return { ok: true };
           }
           await deps.providers.setPlacementFilter(accountId, filter);

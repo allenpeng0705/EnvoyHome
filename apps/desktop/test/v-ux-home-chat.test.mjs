@@ -113,6 +113,9 @@ test("V-UX-8 e2e: Home chat hidden until HA ready; then opens purpose=home sessi
     const page = await browser.newPage();
     await page.addInitScript((url) => {
       localStorage.setItem("envoyhome.wsUrl", url);
+      // Same as V-UX smoke — first-run setup modal blocks #app clicks.
+      localStorage.setItem("envoyhome.onboarding.guide_completed", "1");
+      localStorage.setItem("envoyhome.onboarding.introduced", "1");
     }, wsUrl);
     await page.goto(staticSrv.url, { waitUntil: "networkidle" });
     await waitConnected(page);
