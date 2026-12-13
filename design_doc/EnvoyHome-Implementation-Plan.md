@@ -602,6 +602,8 @@ Every verification ID from Design §3.6, §3.7, §4.5, §5.6, **§5.7.6**, §6.4
 | V-LLM-9 | **B6** | Home spawn uses `:18792`; missing GGUF ⇒ `envoyhome.local_engine_no_model` |
 | V-LLM-10 | **B6** | hardware probe recommends curated GGUF; `home.downloadLocalModel` installs under `local-engine/models/` |
 | V-LLM-11 | **B6** | Spawn downloads GPU llama.cpp when NVIDIA present (Win CUDA / Linux Vulkan / Mac Metal); missing accel marker on NVIDIA re-downloads; `-ngl -1` when GPU offload |
+| V-LLM-12 | **B6** | Local only + `localCloudFallback` (default on): prefer healthy local; pick-time / one mid-turn cloud soft-fallback; `forceLocal` never falls back |
+| V-LLM-13 | **B12** | After select-as-local (enableLocal / enableOllama / useStrataNow / switch), if not already Local only → Desktop confirm offer; Yes → `setPlacementFilter(local, shared)`; Start/Stop/download/boot never prompt; no silent flip |
 | V-STRATA-1 | **P2-T1** | Install downloads pinned `strata-control`; GitHub/proxy sha256 fail-closed; operator CDN may be HTTPS+size trusted (Adapt Mesh); never executes upstream install scripts |
 | V-STRATA-2 | **P2-T1** | CLI JSON adapter treats upstream exit-0-with-error as failure |
 | V-STRATA-3 | **P2-T2** | Serve on `:18794` only; refuse Mesh ports; loopback `--access local` |
@@ -993,6 +995,11 @@ If you need to change the answer to "in what order we build," edit this doc and 
 
 | Date | Change |
 |------|--------|
+| 2026-12-13m | **§8.5 / §8.2:** Desktop Local-only offer after select-as-local + **V-LLM-13** (B12). Aligns Design `2026-12-13m`. |
+| 2026-12-13k | **§8.2 preset catalog refresh** (MiniMax M4, OpenAI 6.3 Astra, GLM 5.4, Qwen4, Kimi K3.1 Pro, …). Aligns Design `2026-12-13k`. |
+| 2026-12-13j | **§8.3 / V-LLM-12 hygiene:** vision hard-filters always-on + explicit capability; Chat chip session/recovery; listProviders local health probe; Strata WS fallback. Aligns Design `2026-12-13j`. |
+| 2026-12-13i | **§8.2:** Local-only cloud soft-fallback (default on) + V-LLM-12. Aligns Design `2026-12-13i`. |
+| 2026-12-13h | **§8.5.2 Hygiene:** Strata pack source failover (cn ModelScope→hf-mirror→HF; global HF→hf-mirror→ModelScope). Aligns Design `2026-12-13h`. |
 | 2026-12-13c | **§8.5 llama Hygiene:** watchdog, detached enable, CUDA→CPU fallback, ModelScope curated URLs, engine-chat.lock. Aligns Design `2026-12-13c`. |
 | 2026-12-13b | **§8.5 llama Hygiene:** Mesh Phase 54 pins + CN mirrors + GGUF verify + borrowed `:18792` + size-scaled ready timeout. Aligns Design `2026-12-13b`. |
 | 2026-12-13a | **V-STRATA-1 Hygiene:** CDN control archives `cdn-trusted` (HTTPS+size; Adapt Mesh); GitHub/proxy remain sha256 fail-closed. Aligns Design `2026-12-13a`. |

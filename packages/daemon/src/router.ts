@@ -1918,6 +1918,14 @@ export function createDispatcher(deps: RouterDeps) {
             typeof params.accountId === "string" && params.accountId.length > 0
               ? requireBoundAccount(method, caller, params)
               : caller.accountIds[0] ?? "default";
+          // Probe local health under Local only so `providers[].healthy` is real (V-LLM-12).
+          const routing = deps.providers.routingForAccount(accountId);
+          if (
+            routing.placementFilter === "local" ||
+            deps.providers.isSharedLocalOnly()
+          ) {
+            await deps.turns.refreshLocalProviderHealth();
+          }
           return deps.providers.listProviders(accountId);
         } catch (err) {
           mapStoreError(err);
@@ -2079,6 +2087,14 @@ export function createDispatcher(deps: RouterDeps) {
           mapStoreError(err);
         }
       }
+      case "home.setLocalCloudFallback": {
+        try {
+          await deps.providers.setLocalCloudFallback(params.enabled === true);
+          return { ok: true };
+        } catch (err) {
+          mapStoreError(err);
+        }
+      }
       case "home.getLocalEngineStatus": {
         // owner-scope enforced by assertScope / METHODS.scope
         return await deps.localEngine.status();
@@ -2216,6 +2232,14 @@ export function createDispatcher(deps: RouterDeps) {
           return await deps.strata.uninstall({
             deleteModels: params.deleteModels === true,
           });
+        } catch (err) {
+          mapStoreError(err);
+        }
+      }
+      case "home.repairStrataAccess": {
+        if (!deps.strata) throw new Error("envoyhome.unavailable: strata");
+        try {
+          return await deps.strata.repairAccess();
         } catch (err) {
           mapStoreError(err);
         }

@@ -16,7 +16,9 @@ export type RouteReason =
   | "default"
   | "config"
   | "auto_switch"
-  | "mode";
+  | "mode"
+  /** Local only soft-fallback to cloud (Design §8.2 / V-LLM-12). */
+  | "local_fallback";
 
 export type { NeedClass, NeedClassRule, ModelProfile };
 
@@ -35,6 +37,11 @@ export interface MixPolicy {
   placementFilter?: PlacementFilter;
   /** Privacy-tagged / sensitive turns must stay on local placement. */
   forceLocal?: boolean;
+  /**
+   * Under `placementFilter: local` only: if no healthy local, pick cloud default
+   * (`reason: local_fallback`). Ignored when `forceLocal` (Design §8.2 / V-LLM-12).
+   */
+  localCloudFallback?: boolean;
   defaultProviderId?: string;
   /** When true and ≥2 eligible, score by needClass (requires text for classification). */
   autoModelSwitch?: boolean;
@@ -42,7 +49,11 @@ export interface MixPolicy {
   text?: string;
   /** Account rules prepended to the bundled needClass pack. */
   needClassRules?: NeedClassRule[];
-  /** Hard filters when auto-switch scores (missing property = allow). */
+  /**
+   * Hard capability filters (applied whenever set — not only under auto-switch).
+   * `requiresVision` / `requiresTools` need an explicit `true` on the profile
+   * (missing ≠ capable) so Local-only vision can soft-fallback (V-LLM-12).
+   */
   requiresTools?: boolean;
   requiresVision?: boolean;
   minContextTokens?: number;
@@ -71,13 +82,22 @@ function profileOf(slot: ProviderSlot): ModelProfile {
   );
 }
 
+function policyHasHardFilters(policy: MixPolicy): boolean {
+  return (
+    policy.requiresTools === true ||
+    policy.requiresVision === true ||
+    policy.minContextTokens !== undefined
+  );
+}
+
 function passesHardFilters(profile: ModelProfile, policy: MixPolicy): boolean {
-  if (policy.requiresTools && profile.supportsTools === false) return false;
-  if (policy.requiresVision && profile.supportsVision === false) return false;
+  // Explicit true required — unset means not declared capable (visionDescribe).
+  if (policy.requiresTools === true && profile.supportsTools !== true) return false;
+  if (policy.requiresVision === true && profile.supportsVision !== true) return false;
   if (
     policy.minContextTokens !== undefined &&
-    typeof profile.contextTokens === "number" &&
-    profile.contextTokens < policy.minContextTokens
+    (typeof profile.contextTokens !== "number" ||
+      profile.contextTokens < policy.minContextTokens)
   ) {
     return false;
   }
@@ -123,6 +143,40 @@ export class MixRouter {
       if (placementFilter === "any") return true;
       return s.placement === placementFilter;
     });
+
+    // Capability gates before soft-fallback / pick (visionDescribe + auto-switch).
+    if (policyHasHardFilters(policy)) {
+      eligible = eligible.filter((s) => passesHardFilters(profileOf(s), policy));
+    }
+
+    // Local only + cloud soft-fallback (not Smart Routing; never under forceLocal).
+    if (
+      placementFilter === "local" &&
+      policy.localCloudFallback === true &&
+      !policy.forceLocal &&
+      eligible.length === 0
+    ) {
+      let cloud = this.slots.filter(
+        (s) => s.placement === "cloud" && s.healthy !== false,
+      );
+      if (policyHasHardFilters(policy)) {
+        cloud = cloud.filter((s) => passesHardFilters(profileOf(s), policy));
+      }
+      if (cloud.length === 0) {
+        throw new Error("no provider configured");
+      }
+      const defaultId = policy.defaultProviderId;
+      const byDefault = defaultId
+        ? cloud.find((s) => s.provider.id === defaultId)
+        : undefined;
+      return {
+        provider: (byDefault ?? cloud[0]!).provider,
+        reason: "local_fallback",
+        placementFilter,
+        autoModelSwitch,
+        eligibleCount: cloud.length,
+      };
+    }
 
     if (eligible.length === 0) {
       if (policy.forceLocal || placementFilter === "local") {

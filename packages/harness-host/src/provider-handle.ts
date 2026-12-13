@@ -3,6 +3,7 @@
 import {
   MixRouter,
   chatContentToText,
+  isFailoverableProviderError,
   type MixPolicy,
   type ModelMode,
   type PlacementFilter,
@@ -20,6 +21,11 @@ export interface ProviderHandleOptions {
   autoModelSwitch?: boolean;
   /** Privacy-tagged / sensitive tool output forces local (V-SEC-9). */
   forceLocal?: boolean;
+  /**
+   * Local only soft-fallback to cloud (Design §8.2 / V-LLM-12).
+   * Mid-turn: one retry on cloud after a failoverable local complete() error.
+   */
+  localCloudFallback?: boolean;
   /** Turn text for needClass when auto-switch is on (optional pre-hint). */
   text?: string;
   /** Account needClass rules prepended to the bundled pack. */
@@ -61,8 +67,8 @@ export class ProviderHandle {
     return this.lastDecision!;
   }
 
-  private resolve(text?: string): ModelProvider {
-    const policy: MixPolicy = {
+  private buildPolicy(text?: string): MixPolicy {
+    return {
       mode: this.opts.mode,
       ...(this.opts.placementFilter !== undefined
         ? { placementFilter: this.opts.placementFilter }
@@ -72,6 +78,7 @@ export class ProviderHandle {
         : {}),
       ...(this.opts.autoModelSwitch ? { autoModelSwitch: true } : {}),
       ...(this.opts.forceLocal ? { forceLocal: true } : {}),
+      ...(this.opts.localCloudFallback ? { localCloudFallback: true } : {}),
       ...(this.opts.needClassRules !== undefined
         ? { needClassRules: this.opts.needClassRules }
         : {}),
@@ -90,7 +97,10 @@ export class ProviderHandle {
           ? { text: this.opts.text }
           : {}),
     };
-    const decision = this.opts.router.pickDetailed(policy);
+  }
+
+  private resolve(text?: string): ModelProvider {
+    const decision = this.opts.router.pickDetailed(this.buildPolicy(text));
     this.lastDecision = decision;
     this.opts.onPicked?.(decision);
     return decision.provider;
@@ -107,12 +117,68 @@ export class ProviderHandle {
         ? this.opts.text ?? lastUserText(req.messages)
         : this.opts.text;
     const provider = this.resolve(text);
-    const result = await provider.complete(req);
-    return {
-      text: result.text,
-      model: result.model,
-      providerId: provider.id,
-      ...(result.usage !== undefined ? { usage: result.usage } : {}),
-    };
+    try {
+      const result = await provider.complete(req);
+      return {
+        text: result.text,
+        model: result.model,
+        providerId: provider.id,
+        ...(result.usage !== undefined ? { usage: result.usage } : {}),
+      };
+    } catch (err) {
+      // Mid-turn: one cloud soft-fallback after failoverable local failure (V-LLM-12).
+      const first = this.lastDecision;
+      const canFallback =
+        this.opts.localCloudFallback === true &&
+        !this.opts.forceLocal &&
+        (this.opts.placementFilter === "local" || this.opts.mode === "local") &&
+        first !== undefined &&
+        first.reason !== "local_fallback" &&
+        first.reason !== "privacy" &&
+        isFailoverableProviderError(err);
+      if (!canFallback) throw err;
+
+      let cloudDecision: PickDecision;
+      try {
+        // Keep hard filters — visionDescribe mid-turn must not land on a
+        // non-vision cloud default after a failoverable local error (V-LLM-12).
+        cloudDecision = this.opts.router.pickDetailed({
+          placementFilter: "cloud",
+          ...(this.opts.defaultProviderId !== undefined
+            ? { defaultProviderId: this.opts.defaultProviderId }
+            : {}),
+          autoModelSwitch: false,
+          ...(this.opts.requiresTools !== undefined
+            ? { requiresTools: this.opts.requiresTools }
+            : {}),
+          ...(this.opts.requiresVision !== undefined
+            ? { requiresVision: this.opts.requiresVision }
+            : {}),
+          ...(this.opts.minContextTokens !== undefined
+            ? { minContextTokens: this.opts.minContextTokens }
+            : {}),
+        });
+      } catch {
+        throw err;
+      }
+      if (cloudDecision.provider.id === provider.id) throw err;
+
+      const fallback: PickDecision = {
+        ...cloudDecision,
+        reason: "local_fallback",
+        placementFilter: first.placementFilter,
+        autoModelSwitch: false,
+      };
+      this.lastDecision = fallback;
+      this.opts.onPicked?.(fallback);
+
+      const result = await cloudDecision.provider.complete(req);
+      return {
+        text: result.text,
+        model: result.model,
+        providerId: cloudDecision.provider.id,
+        ...(result.usage !== undefined ? { usage: result.usage } : {}),
+      };
+    }
   }
 }

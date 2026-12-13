@@ -185,6 +185,77 @@ export function resolveHomeStrataDownloadRegion(opts?: {
   return "global";
 }
 
+/**
+ * Pack download source attempts for `strata launch` (env allowlist).
+ * - cn: ModelScope → hf-mirror → Hugging Face
+ * - global: Hugging Face → hf-mirror → ModelScope (CN mirrors as soft failover)
+ * Upstream Strata does **not** auto-switch sources — Home retries the next
+ * attempt on network/host failure (Design §8.5.2).
+ */
+export type HomeStrataPackSourceId = "modelscope" | "hf-mirror" | "huggingface";
+
+export interface HomeStrataPackSourceAttempt {
+  id: HomeStrataPackSourceId;
+  /** Short UI label (ModelScope / hf-mirror / Hugging Face). */
+  label: string;
+  /** Merged into strata CLI env (overrides region default). */
+  env: Record<string, string>;
+}
+
+/** Ordered pack-source attempts for the effective download region. */
+export function resolveHomeStrataPackSourceAttempts(
+  region: HomeStrataEffectiveRegion,
+): HomeStrataPackSourceAttempt[] {
+  const modelscope: HomeStrataPackSourceAttempt = {
+    id: "modelscope",
+    label: "ModelScope",
+    env: { STRATA_SOURCE: "modelscope" },
+  };
+  const hfMirror: HomeStrataPackSourceAttempt = {
+    id: "hf-mirror",
+    label: "hf-mirror",
+    env: {
+      STRATA_SOURCE: "huggingface",
+      HF_ENDPOINT: "https://hf-mirror.com",
+    },
+  };
+  const huggingface: HomeStrataPackSourceAttempt = {
+    id: "huggingface",
+    label: "Hugging Face",
+    env: {
+      STRATA_SOURCE: "huggingface",
+      HF_ENDPOINT: "https://huggingface.co",
+    },
+  };
+  if (region === "cn") {
+    return [modelscope, hfMirror, huggingface];
+  }
+  return [huggingface, hfMirror, modelscope];
+}
+
+/**
+ * Whether a pack plan/launch failure should try the next mirror.
+ * Fail closed on cancel, disk, permissions, borrowed, and engine-fit errors.
+ */
+export function isHomeStrataPackSourceFailoverable(
+  message: string,
+  kind?: string,
+): boolean {
+  if (kind === "aborted") return false;
+  const m = message.toLowerCase();
+  if (
+    /cancelled|disk_insufficient|borrowed|bad_params|not_writable|unknown strata|no-engine|no engine for this computer|sha256/.test(
+      m,
+    )
+  ) {
+    return false;
+  }
+  if (kind === "timeout") return true;
+  return /timeout|timed out|econn|enotfound|eai_again|network|unreachable|modelscope|huggingface|hf-mirror|connection|ssl|tls|\b429\b|\b502\b|\b503\b|\b504\b|download|fetch|dns|refused|reset|http\s*[45]\d\d|unable to connect|failed to connect|could not connect|name or service not known|temporary failure|i\/o timeout|broken pipe|eof|host/.test(
+    m,
+  );
+}
+
 /** Public GitHub-release proxies commonly reachable from China (Adapt Mesh). */
 export const HOME_STRATA_GITHUB_RELEASE_PROXIES = [
   "https://ghfast.top",

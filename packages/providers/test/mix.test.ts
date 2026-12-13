@@ -205,6 +205,97 @@ test("healthy=false excludes provider from eligible pool", () => {
   assert.equal(d.eligibleCount, 1);
 });
 
+test("V-LLM-12: Local only + localCloudFallback prefers healthy local", () => {
+  const router = new MixRouter();
+  router.setPool([
+    { provider: fakeProvider("local"), placement: "local", healthy: true },
+    { provider: fakeProvider("cloud"), placement: "cloud", healthy: true },
+  ]);
+  const d = router.pickDetailed({
+    placementFilter: "local",
+    localCloudFallback: true,
+    defaultProviderId: "cloud",
+  });
+  assert.equal(d.provider.id, "local");
+  assert.notEqual(d.reason, "local_fallback");
+});
+
+test("V-LLM-12: Local only + unhealthy local soft-falls back to cloud", () => {
+  const router = new MixRouter();
+  router.setPool([
+    { provider: fakeProvider("local"), placement: "local", healthy: false },
+    { provider: fakeProvider("cloud"), placement: "cloud", healthy: true },
+  ]);
+  const d = router.pickDetailed({
+    placementFilter: "local",
+    localCloudFallback: true,
+    defaultProviderId: "cloud",
+  });
+  assert.equal(d.provider.id, "cloud");
+  assert.equal(d.reason, "local_fallback");
+});
+
+test("V-LLM-12: forceLocal never soft-falls back to cloud", () => {
+  const router = new MixRouter();
+  router.setPool([
+    { provider: fakeProvider("local"), placement: "local", healthy: false },
+    { provider: fakeProvider("cloud"), placement: "cloud", healthy: true },
+  ]);
+  assert.throws(
+    () =>
+      router.pickDetailed({
+        placementFilter: "local",
+        localCloudFallback: true,
+        forceLocal: true,
+        defaultProviderId: "cloud",
+      }),
+    /privacy_local_unavailable/,
+  );
+});
+
+test("V-LLM-12: requiresVision excludes non-vision local → cloud soft-fallback", () => {
+  const router = new MixRouter();
+  router.setPool([
+    {
+      provider: fakeProvider("local"),
+      placement: "local",
+      healthy: true,
+      profile: { placement: "local" },
+    },
+    {
+      provider: fakeProvider("cloud-vision"),
+      placement: "cloud",
+      healthy: true,
+      profile: { placement: "cloud", supportsVision: true, cloudKind: true },
+    },
+  ]);
+  const d = router.pickDetailed({
+    placementFilter: "local",
+    localCloudFallback: true,
+    requiresVision: true,
+    defaultProviderId: "cloud-vision",
+  });
+  assert.equal(d.provider.id, "cloud-vision");
+  assert.equal(d.reason, "local_fallback");
+});
+
+test("V-LLM-12: Local only with fallback off does not use cloud", () => {
+  const router = new MixRouter();
+  router.setPool([
+    { provider: fakeProvider("local"), placement: "local", healthy: false },
+    { provider: fakeProvider("cloud"), placement: "cloud", healthy: true },
+  ]);
+  assert.throws(
+    () =>
+      router.pickDetailed({
+        placementFilter: "local",
+        localCloudFallback: false,
+        defaultProviderId: "cloud",
+      }),
+    /privacy_local_unavailable/,
+  );
+});
+
 test("account needClassRules prepend (first match wins)", () => {
   assert.equal(
     classifyNeedClass("hello", [{ needClass: "hard", keywords: ["hello"] }]),

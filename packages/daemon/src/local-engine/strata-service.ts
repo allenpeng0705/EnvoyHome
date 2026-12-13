@@ -34,6 +34,7 @@ import {
   type HomeStrataCatalogEntry,
 } from "./strata-catalog.js";
 import {
+  isStrataAccessError,
   resolveStrataCliPath,
   runStrataCli,
   runStrataCliStreaming,
@@ -46,9 +47,11 @@ import {
   assertHomeStrataSha256,
   homeStrataControlCdnArchiveName,
   isHomeStrataCdnUrl,
+  isHomeStrataPackSourceFailoverable,
   resolveHomeStrataControlAsset,
   resolveHomeStrataControlDownloadUrls,
   resolveHomeStrataDownloadRegion,
+  resolveHomeStrataPackSourceAttempts,
   type HomeStrataEffectiveRegion,
 } from "./strata-manifest.js";
 import { sha256File } from "./integrity.js";
@@ -106,7 +109,15 @@ export interface HomeStrataStatus {
   downloadRegionEffective: HomeStrataEffectiveRegion;
   operationInProgress: boolean;
   /** Byte-progress while downloading a pack (dir-size poll; Mesh pattern). */
-  download?: { phase: string; label?: string; fraction?: number };
+  download?: {
+    phase: string;
+    label?: string;
+    fraction?: number;
+    /** Catalog family id while a pack download/start is in flight. */
+    familyId?: string;
+    /** Active pack mirror label (ModelScope / hf-mirror / Hugging Face). */
+    source?: string;
+  };
   hardwareSummary?: string;
   lastError?: { kind: string; message: string };
   catalog?: HomeStrataCatalogEntry[];
@@ -313,6 +324,11 @@ export class StrataService {
   private lastError: HomeStrataStatus["lastError"];
   private job: AbortController | null = null;
   private jobPromise: Promise<void> | null = null;
+  /**
+   * Bumped on uninstall (and clear-as-local) so a late install/download/start
+   * cannot re-plant the CLI or re-register after wipe.
+   */
+  private jobEpoch = 0;
   private weStarted = false;
   private downloadProgress: HomeStrataStatus["download"];
   private emit: StrataProgressEmit | null = null;
@@ -484,26 +500,171 @@ export class StrataService {
     return undefined;
   }
 
-  private startDownloadDirPoll(dataDir: string, approxBytes: number, label: string): () => void {
+  /**
+   * Ensure Strata runtime dirs exist and are writable by this process.
+   * Fail closed before spawn so we never hit a root-owned `~/.local/share`.
+   */
+  private async ensureStrataRuntimeWritable(): Promise<{
+    xdgHome: string;
+    strataHome: string;
+    tmpDir: string;
+    configHome: string;
+    stateHome: string;
+    cacheHome: string;
+  }> {
+    const xdgHome = this.paths.localEngineStrataXdgHome;
+    const configHome = join(xdgHome, "config");
+    const stateHome = join(xdgHome, "state");
+    const cacheHome = join(xdgHome, "cache");
+    const tmpDir = join(xdgHome, "tmp");
+    const strataHome = join(xdgHome, "strata-home");
+    const roots = [
+      xdgHome,
+      configHome,
+      stateHome,
+      cacheHome,
+      tmpDir,
+      strataHome,
+      this.paths.localEngineStrataDataDir,
+      this.paths.localEngineStrataArchivesDir,
+      // Pre-create the components root Strata expects under XDG_DATA_HOME.
+      join(xdgHome, "strata"),
+      join(xdgHome, "strata", "components"),
+    ];
+    for (const dir of roots) {
+      try {
+        await mkdir(dir, { recursive: true });
+        const probe = join(dir, ".envoyhome-write-probe");
+        await writeFile(probe, "ok\n", { flag: "w" });
+        await rm(probe, { force: true });
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        throw Object.assign(
+          new Error(
+            `envoyhome.strata_not_writable: cannot write ${dir} (${detail}). ` +
+              `Fix ownership of the Home state directory, or run: sudo chown -R "$(whoami)" ~/.local/share`,
+          ),
+          { code: "bad_params" },
+        );
+      }
+    }
+    return { xdgHome, strataHome, tmpDir, configHome, stateHome, cacheHome };
+  }
+
+  /**
+   * Env for every strata-control spawn: isolate XDG + STRATA_HOME + TMPDIR under
+   * Home state so a root-owned `~/.local/share` cannot fail launch/download.
+   */
+  private async strataProcessEnv(
+    extra?: Record<string, string>,
+  ): Promise<Record<string, string>> {
+    const dirs = await this.ensureStrataRuntimeWritable();
+    return {
+      XDG_DATA_HOME: dirs.xdgHome,
+      XDG_CONFIG_HOME: dirs.configHome,
+      XDG_STATE_HOME: dirs.stateHome,
+      XDG_CACHE_HOME: dirs.cacheHome,
+      STRATA_HOME: dirs.strataHome,
+      TMPDIR: dirs.tmpDir,
+      ...(this.modelscopeEnv() ?? {}),
+      ...extra,
+    };
+  }
+
+  private friendlyCliError(message: string): string {
+    if (!isStrataAccessError(message)) return message;
+    return (
+      "Strata could not write its engine files. EnvoyHome isolates them under " +
+      "local-engine/strata-xdg — tap Repair access, then Download again. " +
+      "If you still see ~/.local/share/strata, run: sudo chown \"$(whoami)\" ~/.local/share"
+    );
+  }
+
+  /**
+   * Re-create writable runtime dirs and best-effort `strata repair-access`
+   * under Home's XDG (never requires touching a root-owned ~/.local/share).
+   */
+  async repairAccess(): Promise<{ ok: true; message: string }> {
+    await this.ensureStrataRuntimeWritable();
+    const cliPath = resolveStrataCliPath(this.paths.localEngineStrataDir);
+    let cliNote = "runtime dirs ready";
+    if (cliPath) {
+      const result = await runStrataCli(cliPath, ["repair-access"], {
+        timeoutMs: 60_000,
+        env: await this.strataProcessEnv(),
+      });
+      if (result.ok) {
+        cliNote = "runtime dirs ready; strata repair-access ok";
+      } else if (result.kind === "cli-error") {
+        // Older CLI pins may lack the verb — dirs alone are enough for Home.
+        cliNote = `runtime dirs ready; repair-access: ${result.message.slice(0, 120)}`;
+      } else {
+        cliNote = `runtime dirs ready; repair-access skipped (${result.kind})`;
+      }
+    }
+    this.lastError = undefined;
+    if (!this.jobPromise) {
+      const cli = resolveStrataCliPath(this.paths.localEngineStrataDir);
+      if (!cli) this.phase = "disabled";
+      else this.phase = this.config.packReady ? "installed" : "idle";
+    }
+    return { ok: true, message: cliNote };
+  }
+
+  private startDownloadDirPoll(
+    dataDir: string,
+    /** Expected pack bytes (prefer `strata --plan` size over catalog approx). */
+    expectedBytes: number,
+    label: string,
+    familyId?: string,
+    /** Bytes already on disk before this pack — progress = growth only. */
+    baselineBytes = 0,
+    source?: string,
+  ): () => void {
     this.downloadProgress = {
       phase: "downloading-model",
       label,
       fraction: 0,
+      ...(familyId ? { familyId } : {}),
+      ...(source ? { source } : {}),
     };
     let stopped = false;
     const timer = setInterval(() => {
       void (async () => {
-        if (stopped || approxBytes <= 0) return;
+        if (stopped || expectedBytes <= 0) return;
         const size = await dirSizeBytes(dataDir);
         if (stopped || !this.downloadProgress) return;
+        const grown = Math.max(0, size - baselineBytes);
+        const raw = grown / expectedBytes;
+        // Cap never reaches 100% while CLI still runs (extract / load / serve).
+        // Once disk ≈ expected size, drop % and show "finalizing" so UI does not
+        // look stuck at 99% for minutes.
+        if (raw >= 0.99) {
+          this.downloadProgress = {
+            phase: "finalizing",
+            label: "Finishing pack…",
+            ...(familyId ? { familyId } : {}),
+            ...(source ? { source } : {}),
+          };
+          this.progress({
+            stage: "model",
+            status: "finalizing",
+            ...(familyId ? { familyId } : {}),
+          });
+          return;
+        }
         this.downloadProgress = {
           ...this.downloadProgress,
-          fraction: Math.min(0.99, size / approxBytes),
+          phase: "downloading-model",
+          label,
+          fraction: Math.min(0.98, raw),
+          ...(source ? { source } : {}),
         };
         this.progress({
           stage: "model",
           status: "progress",
           fraction: this.downloadProgress.fraction,
+          ...(familyId ? { familyId } : {}),
         });
       })();
     }, DOWNLOAD_PROGRESS_POLL_MS);
@@ -525,7 +686,10 @@ export class StrataService {
         code: "bad_params",
       });
     }
+    // Fail closed on a non-writable Home state tree before detaching the job.
+    await this.ensureStrataRuntimeWritable();
     const controller = new AbortController();
+    const epoch = this.jobEpoch;
     this.job = controller;
     this.phase = "installing-cli";
     this.lastError = undefined;
@@ -533,7 +697,7 @@ export class StrataService {
     await this.save();
     this.progress({ stage: "cli", status: "started" });
 
-    this.jobPromise = this.runInstall(controller.signal).finally(() => {
+    this.jobPromise = this.runInstall(controller.signal, epoch).finally(() => {
       this.job = null;
       this.jobPromise = null;
     });
@@ -542,7 +706,12 @@ export class StrataService {
     return { ok: true };
   }
 
-  private async runInstall(signal: AbortSignal): Promise<void> {
+  /** True when the job was cancelled or invalidated by uninstall/clear. */
+  private jobStale(signal: AbortSignal, epoch: number): boolean {
+    return signal.aborted || epoch !== this.jobEpoch;
+  }
+
+  private async runInstall(signal: AbortSignal, epoch: number): Promise<void> {
     try {
       const platform = detectLocalPlatform();
       const asset = resolveHomeStrataControlAsset(platform);
@@ -588,7 +757,7 @@ export class StrataService {
         let lastErr: unknown;
         let downloadedFrom: string | undefined;
         for (const url of urls) {
-          if (signal.aborted) throw new Error("cancelled");
+          if (this.jobStale(signal, epoch)) throw new Error("cancelled");
           try {
             // Cross-mirror resume is unsafe when CDN bytes can diverge from the pin.
             await rm(archivePath, { force: true });
@@ -635,21 +804,35 @@ export class StrataService {
         });
       }
 
-      if (signal.aborted) throw new Error("cancelled");
+      if (this.jobStale(signal, epoch)) throw new Error("cancelled");
       this.progress({ stage: "cli", status: "extracting" });
       const incoming = `${this.paths.localEngineStrataDir}.incoming`;
       await this.deps.extractArchive(archivePath, incoming, asset.archiveKind);
+      // Extract may ignore abort — refuse to plant if cancelled/uninstalled mid-extract.
+      if (this.jobStale(signal, epoch)) {
+        await rm(incoming, { recursive: true, force: true }).catch(() => undefined);
+        throw new Error("cancelled");
+      }
       const cli = resolveStrataCliPath(incoming);
       if (!cli) {
         throw new Error("envoyhome.strata_extract_failed: strata binary missing");
       }
       await rm(this.paths.localEngineStrataDir, { recursive: true, force: true });
       await rename(incoming, this.paths.localEngineStrataDir);
+      if (this.jobStale(signal, epoch)) {
+        // Uninstall raced the rename — remove what we just planted.
+        await rm(this.paths.localEngineStrataDir, { recursive: true, force: true }).catch(
+          () => undefined,
+        );
+        throw new Error("cancelled");
+      }
       const finalCli = resolveStrataCliPath(this.paths.localEngineStrataDir);
       if (!finalCli) {
         throw new Error("envoyhome.strata_extract_failed: strata binary missing after move");
       }
-      const ver = await strataCliVersion(finalCli);
+      const ver = await strataCliVersion(finalCli, {
+        env: await this.strataProcessEnv(),
+      });
       this.config.cliVersion = ver ?? asset.controlVersion;
       this.config.enabled = true;
       await this.save();
@@ -657,10 +840,17 @@ export class StrataService {
       this.progress({ stage: "cli", status: "done", cliVersion: this.config.cliVersion });
       this.logger?.info(`strata-control installed ${this.config.cliVersion}`);
     } catch (err) {
+      const message = err instanceof Error ? err.message.slice(0, 300) : String(err);
+      const cancelled = message === "cancelled" || signal.aborted || epoch !== this.jobEpoch;
+      if (cancelled) {
+        this.phase = this.config.enabled ? "idle" : "disabled";
+        this.progress({ stage: "cli", status: "cancelled" });
+        return;
+      }
       this.phase = "error";
       this.lastError = {
         kind: "install-failed",
-        message: err instanceof Error ? err.message.slice(0, 300) : String(err),
+        message,
       };
       this.progress({ stage: "cli", status: "failed", error: this.lastError.message });
     }
@@ -672,6 +862,7 @@ export class StrataService {
         code: "bad_params",
       });
     }
+    await this.ensureStrataRuntimeWritable();
     const family = getHomeStrataCatalogFamily(familyId);
     if (!family) {
       throw Object.assign(new Error(`unknown strata family ${familyId}`), {
@@ -695,13 +886,33 @@ export class StrataService {
     }
     const apiKey = await this.ensureApiKey();
     const controller = new AbortController();
+    const epoch = this.jobEpoch;
     this.job = controller;
     this.phase = "downloading-model";
     this.lastError = undefined;
     this.config.activeFamilyId = familyId;
-    if (family.model) this.config.activeModelId = family.model;
-    else delete this.config.activeModelId;
+    // Drop prior pack's served id immediately (Model Provider card must not keep Qwen
+    // after the operator picks Inkling).
+    this.config.activeModelId = family.family;
     await this.save();
+    try {
+      const existing = this.providers.getRecord(HOME_STRATA_PROVIDER_ID);
+      if (existing) {
+        await this.providers.setProvider({
+          id: HOME_STRATA_PROVIDER_ID,
+          kind: "local_openai_compat",
+          label: `Strata · ${family.label}`,
+          baseUrl: HOME_STRATA_BASE,
+          model: family.family,
+          // Keep enabled state until Use Strata now / download finish re-registers.
+          enabled: existing.enabled === true,
+          placement: "local",
+          supportsTools: true,
+        });
+      }
+    } catch {
+      // best effort — download continues even if the row update fails
+    }
     this.progress({ stage: "model", status: "started", familyId });
 
     this.jobPromise = this.runDownloadModel(
@@ -709,6 +920,7 @@ export class StrataService {
       family,
       apiKey,
       controller.signal,
+      epoch,
     ).finally(() => {
       this.job = null;
       this.jobPromise = null;
@@ -728,10 +940,14 @@ export class StrataService {
     },
     apiKey: string,
     signal: AbortSignal,
+    epoch: number,
   ): Promise<void> {
     let stopPoll: (() => void) | undefined;
     try {
+      if (this.jobStale(signal, epoch)) throw new Error("cancelled");
       await mkdir(this.paths.localEngineStrataDataDir, { recursive: true });
+
+      const familyLabel = family.label ?? family.family;
       const planArgs = buildStrataLaunchArgs({
         family: family.family,
         ...(family.model ? { model: family.model } : {}),
@@ -739,24 +955,6 @@ export class StrataService {
         apiKey,
         plan: true,
       });
-      const planResult = await runStrataCli(cliPath, planArgs, { timeoutMs: 120_000 });
-      if (!planResult.ok) {
-        throw new Error(
-          planResult.kind === "cli-error"
-            ? planResult.message
-            : `strata plan failed (${planResult.kind})`,
-        );
-      }
-      const need =
-        parseStrataPlanBytes(planResult.data) ??
-        Math.round(family.approxBytes * 1.15);
-      const free = await this.deps.freeBytes(this.paths.localEngineStrataDataDir);
-      if (free !== undefined && free < need) {
-        throw new Error(
-          `envoyhome.strata_disk_insufficient: need ~${need} bytes free`,
-        );
-      }
-
       const launchArgs = buildStrataLaunchArgs({
         family: family.family,
         ...(family.model ? { model: family.model } : {}),
@@ -772,32 +970,118 @@ export class StrataService {
         throw new Error("envoyhome.strata_bad_params: Mesh ports refused");
       }
 
-      stopPoll = this.startDownloadDirPoll(
-        this.paths.localEngineStrataDataDir,
-        family.approxBytes,
-        `Downloading ${family.label ?? family.family}`,
-      );
-      this.phase = "downloading-model";
-      const streamOpts: Parameters<typeof runStrataCliStreaming>[2] = {
-        signal,
-        timeoutMs: 6 * 60 * 60 * 1000,
-      };
-      const cnEnv = this.modelscopeEnv();
-      if (cnEnv) streamOpts.env = cnEnv;
-      const result = await runStrataCliStreaming(cliPath, launchArgs, streamOpts);
-      stopPoll();
-      stopPoll = undefined;
-      if (!result.ok) {
-        throw new Error(
-          result.kind === "cli-error"
-            ? result.message
-            : result.kind === "aborted"
-              ? "cancelled"
-              : `strata launch failed (${result.kind})`,
+      const region = resolveHomeStrataDownloadRegion({
+        preference: this.config.downloadRegion,
+      });
+      const attempts = resolveHomeStrataPackSourceAttempts(region);
+      let lastFailMessage = "";
+      let launched = false;
+
+      for (let i = 0; i < attempts.length; i++) {
+        const attempt = attempts[i]!;
+        if (this.jobStale(signal, epoch)) throw new Error("cancelled");
+
+        const isRetry = i > 0;
+        this.downloadProgress = {
+          phase: isRetry ? "fallback" : "preparing",
+          label: isRetry
+            ? `Falling back to ${attempt.label}`
+            : `Preparing ${familyLabel}`,
+          familyId: family.id,
+          source: attempt.label,
+        };
+        this.progress({
+          stage: "model",
+          status: isRetry ? "fallback" : "preparing",
+          familyId: family.id,
+          // Human label (matches downloadProgress.source) — UI shows this live.
+          source: attempt.label,
+        });
+
+        // Explicit STRATA_SOURCE / HF_ENDPOINT override region ModelScope default.
+        const cliEnv = await this.strataProcessEnv(attempt.env);
+        const planResult = await runStrataCli(cliPath, planArgs, {
+          timeoutMs: 120_000,
+          env: cliEnv,
+        });
+        if (this.jobStale(signal, epoch)) throw new Error("cancelled");
+        if (!planResult.ok) {
+          const msg =
+            planResult.kind === "cli-error"
+              ? this.friendlyCliError(planResult.message)
+              : `strata plan failed (${planResult.kind})`;
+          lastFailMessage = msg;
+          if (
+            i + 1 < attempts.length &&
+            isHomeStrataPackSourceFailoverable(msg, planResult.kind)
+          ) {
+            continue;
+          }
+          throw new Error(msg);
+        }
+        const need =
+          parseStrataPlanBytes(planResult.data) ??
+          Math.round(family.approxBytes * 1.15);
+        const free = await this.deps.freeBytes(this.paths.localEngineStrataDataDir);
+        if (free !== undefined && free < need) {
+          throw new Error(
+            `envoyhome.strata_disk_insufficient: need ~${need} bytes free`,
+          );
+        }
+
+        // Growth-only progress — existing packs in strata-data must not inflate %.
+        // Prefer plan `need` so the bar does not hit 99% long before bytes finish.
+        stopPoll?.();
+        stopPoll = undefined;
+        const baselineBytes = await dirSizeBytes(this.paths.localEngineStrataDataDir);
+        stopPoll = this.startDownloadDirPoll(
+          this.paths.localEngineStrataDataDir,
+          need,
+          `Downloading ${familyLabel}`,
+          family.id,
+          baselineBytes,
+          attempt.label,
         );
+        this.phase = "downloading-model";
+        const result = await runStrataCliStreaming(cliPath, launchArgs, {
+          signal,
+          timeoutMs: 6 * 60 * 60 * 1000,
+          env: cliEnv,
+        });
+        stopPoll();
+        stopPoll = undefined;
+        if (this.jobStale(signal, epoch)) throw new Error("cancelled");
+        if (!result.ok) {
+          const msg =
+            result.kind === "cli-error"
+              ? this.friendlyCliError(result.message)
+              : result.kind === "aborted"
+                ? "cancelled"
+                : `strata launch failed (${result.kind})`;
+          lastFailMessage = msg;
+          if (msg === "cancelled") throw new Error("cancelled");
+          if (
+            i + 1 < attempts.length &&
+            isHomeStrataPackSourceFailoverable(msg, result.kind)
+          ) {
+            continue;
+          }
+          throw new Error(msg);
+        }
+        launched = true;
+        break;
       }
+
+      if (!launched) {
+        throw new Error(lastFailMessage || "strata download failed");
+      }
+
       this.phase = "starting";
-      this.downloadProgress = { phase: "starting", label: `Starting ${family.label ?? family.family}` };
+      this.downloadProgress = {
+        phase: "starting",
+        label: `Starting ${familyLabel}`,
+        familyId: family.id,
+      };
       this.progress({ stage: "model", status: "starting", familyId: family.id });
       await this.deps.waitForReady({
         baseUrl: HOME_STRATA_BASE,
@@ -805,21 +1089,33 @@ export class StrataService {
         deadlineMs: this.deps.readyDeadlineMs,
         signal,
       });
+      if (this.jobStale(signal, epoch)) throw new Error("cancelled");
       this.weStarted = true;
       this.config.packReady = true;
       this.config.enabled = true;
       await this.save();
-      await this.registerProviderRow(apiKey, false);
+      // Preserve selection if Use Strata now was already on — do not silently
+      // deselect under Local only (would soft-fallback to cloud).
+      const alreadyOn =
+        this.providers.getRecord(HOME_STRATA_PROVIDER_ID)?.enabled === true;
+      await this.registerProviderRow(apiKey, alreadyOn);
       this.downloadProgress = undefined;
       this.phase = "serving";
       this.progress({ stage: "model", status: "done", familyId: family.id });
     } catch (err) {
       stopPoll?.();
       this.downloadProgress = undefined;
+      const message = err instanceof Error ? err.message.slice(0, 300) : String(err);
+      const cancelled = message === "cancelled" || signal.aborted || epoch !== this.jobEpoch;
+      if (cancelled) {
+        this.phase = this.config.packReady ? "installed" : "idle";
+        this.progress({ stage: "model", status: "cancelled" });
+        return;
+      }
       this.phase = "error";
       this.lastError = {
         kind: "download-failed",
-        message: err instanceof Error ? err.message.slice(0, 300) : String(err),
+        message: this.friendlyCliError(message),
       };
       this.progress({
         stage: "model",
@@ -856,14 +1152,13 @@ export class StrataService {
     const streamOpts: Parameters<typeof runStrataCliStreaming>[2] = {
       signal,
       timeoutMs: opts?.timeoutMs ?? 30 * 60 * 1000,
+      env: await this.strataProcessEnv(),
     };
-    const cnEnv = this.modelscopeEnv();
-    if (cnEnv) streamOpts.env = cnEnv;
     const result = await runStrataCliStreaming(cliPath, args, streamOpts);
     if (!result.ok) {
       throw new Error(
         result.kind === "cli-error"
-          ? result.message
+          ? this.friendlyCliError(result.message)
           : result.kind === "aborted"
             ? "cancelled"
             : `strata launch failed (${result.kind})`,
@@ -876,6 +1171,7 @@ export class StrataService {
       deadlineMs: this.deps.readyDeadlineMs,
       signal,
     });
+    if (signal.aborted) throw new Error("cancelled");
     this.weStarted = true;
     this.phase = "serving";
   }
@@ -906,8 +1202,10 @@ export class StrataService {
     }
     if (probe.running) return { ok: true };
 
+    await this.ensureStrataRuntimeWritable();
     const apiKey = await this.ensureApiKey();
     const controller = new AbortController();
+    const epoch = this.jobEpoch;
     this.job = controller;
     this.phase = "starting";
     this.lastError = undefined;
@@ -915,12 +1213,26 @@ export class StrataService {
     this.jobPromise = (async () => {
       try {
         await this.runLaunchAndWait(cliPath, family, apiKey, controller.signal);
+        if (this.jobStale(controller.signal, epoch)) throw new Error("cancelled");
+        // Refresh Model Provider row to the pack actually serving (probe / catalog).
+        // Preserve enabled — Start alone must not auto-select Strata (Use Strata now does).
+        const alreadyOn =
+          this.providers.getRecord(HOME_STRATA_PROVIDER_ID)?.enabled === true;
+        await this.registerProviderRow(apiKey, alreadyOn);
         this.progress({ stage: "engine", status: "done", familyId: family.id });
       } catch (err) {
+        const message = err instanceof Error ? err.message.slice(0, 300) : String(err);
+        const cancelled =
+          message === "cancelled" || controller.signal.aborted || epoch !== this.jobEpoch;
+        if (cancelled) {
+          this.phase = this.config.packReady ? "installed" : "idle";
+          this.progress({ stage: "engine", status: "cancelled" });
+          return;
+        }
         this.phase = "error";
         this.lastError = {
           kind: "start-failed",
-          message: err instanceof Error ? err.message.slice(0, 300) : String(err),
+          message: this.friendlyCliError(message),
         };
         this.progress({
           stage: "engine",
@@ -946,7 +1258,16 @@ export class StrataService {
       );
     }
     const cliPath = resolveStrataCliPath(this.paths.localEngineStrataDir);
-    if (!cliPath) return { ok: true };
+    if (!cliPath) {
+      this.weStarted = false;
+      this.phase = this.config.packReady ? "installed" : "idle";
+      return { ok: true };
+    }
+    // Idle CLI — do not spawn `--stop` (can hang ~60s and starve uninstall RPCs).
+    if (!status.running && !this.weStarted) {
+      this.phase = this.config.packReady ? "installed" : "idle";
+      return { ok: true };
+    }
     this.phase = "stopping";
     const args = buildStrataLaunchArgs({
       family: "x",
@@ -954,7 +1275,10 @@ export class StrataService {
       apiKey: this.config.apiKey ?? "x",
       stop: true,
     });
-    await runStrataCli(cliPath, args, { timeoutMs: 60_000 });
+    await runStrataCli(cliPath, args, {
+      timeoutMs: 60_000,
+      env: await this.strataProcessEnv(),
+    });
     this.weStarted = false;
     this.phase = this.config.packReady ? "installed" : "idle";
     return { ok: true };
@@ -1004,6 +1328,7 @@ export class StrataService {
       throw Object.assign(new Error("strata pack not ready"), { code: "bad_params" });
     }
     const controller = new AbortController();
+    const epoch = this.jobEpoch;
     this.job = controller;
     this.phase = "starting";
     this.lastError = undefined;
@@ -1013,26 +1338,35 @@ export class StrataService {
     this.jobPromise = (async () => {
       try {
         await this.runLaunchAndWait(cliPath, family, apiKey, controller.signal);
-        if (controller.signal.aborted || !this.config.enabled) {
-          // Switched away (clearAsLocalEngine) mid-launch — do not undo their choice.
+        if (this.jobStale(controller.signal, epoch) || !this.config.enabled) {
+          // Switched away (clearAsLocalEngine) or uninstalled mid-launch.
           try {
             await this.stop();
           } catch {
             // best effort
           }
-          this.progress({ stage: "use-now", status: "failed", error: "cancelled" });
+          this.progress({ stage: "use-now", status: "cancelled" });
           return;
         }
         if (this.deps.clearOtherLocals) {
           await this.deps.clearOtherLocals();
         }
+        if (this.jobStale(controller.signal, epoch)) throw new Error("cancelled");
         await this.registerProviderRow(apiKey, true);
         this.progress({ stage: "use-now", status: "done", familyId: family.id });
       } catch (err) {
+        const message = err instanceof Error ? err.message.slice(0, 300) : String(err);
+        const cancelled =
+          message === "cancelled" || controller.signal.aborted || epoch !== this.jobEpoch;
+        if (cancelled) {
+          this.phase = this.config.packReady ? "installed" : "idle";
+          this.progress({ stage: "use-now", status: "cancelled" });
+          return;
+        }
         this.phase = "error";
         this.lastError = {
           kind: "start-failed",
-          message: err instanceof Error ? err.message.slice(0, 300) : String(err),
+          message,
         };
         this.progress({
           stage: "use-now",
@@ -1049,21 +1383,77 @@ export class StrataService {
   }
 
   async uninstall(opts?: { deleteModels?: boolean }): Promise<{ ok: true }> {
-    try {
-      await this.stop();
-    } catch {
-      // ignore borrowed / already stopped
+    // Invalidate in-flight jobs first so a late extract/rename cannot re-plant.
+    this.jobEpoch += 1;
+    this.job?.abort();
+    const pending = this.jobPromise;
+    this.downloadProgress = undefined;
+    if (pending) {
+      try {
+        // Prefer full settle; backup cap so a stuck extract cannot block forever.
+        await Promise.race([
+          pending,
+          new Promise<void>((resolve) => {
+            const t = setTimeout(resolve, 60_000);
+            t.unref?.();
+          }),
+        ]);
+      } catch {
+        // ignore cancel / job errors
+      }
     }
+    this.job = null;
+    this.jobPromise = null;
+
+    const probe = await this.deps.probeModels(HOME_STRATA_BASE, this.config.apiKey);
+    if (probe.running && probe.keyAccepted && !this.weStarted) {
+      this.weStarted = true;
+    }
+    // Mesh parity: refuse while a foreign listener owns :18794 (V-STRATA-7).
+    if (probe.running && !this.weStarted) {
+      throw Object.assign(
+        new Error("envoyhome.strata_borrowed: refuse uninstall while foreign server holds :18794"),
+        { code: "bad_params" },
+      );
+    }
+
+    // Stop only when we own a running engine — avoid idle `--stop` hangs (UI 60s timeout).
+    if (this.weStarted || probe.running) {
+      try {
+        await this.stop();
+      } catch {
+        // best effort — still remove our install dir below
+      }
+    }
+    this.weStarted = false;
+
     try {
       await this.providers.removeProvider(HOME_STRATA_PROVIDER_ID);
     } catch {
       // may not exist
     }
     await rm(this.paths.localEngineStrataDir, { recursive: true, force: true });
+    await rm(`${this.paths.localEngineStrataDir}.incoming`, {
+      recursive: true,
+      force: true,
+    }).catch(() => undefined);
     if (opts?.deleteModels) {
       await rm(this.paths.localEngineStrataDataDir, { recursive: true, force: true });
     }
+    // Wipe cached archives so a later Install re-fetches (Adapt Mesh lifecycle).
+    await rm(this.paths.localEngineStrataArchivesDir, {
+      recursive: true,
+      force: true,
+    }).catch(() => undefined);
+    // Isolated XDG / STRATA_HOME / TMPDIR tree (engine components).
+    await rm(this.paths.localEngineStrataXdgHome, {
+      recursive: true,
+      force: true,
+    }).catch(() => undefined);
+
     this.config = defaultConfig();
+    this.lastError = undefined;
+    this.downloadProgress = undefined;
     await this.save();
     this.phase = "disabled";
     this.weStarted = false;
@@ -1115,6 +1505,7 @@ export class StrataService {
   /** Called when switching to llama/Ollama or Disable — stop ours + deselect without deleting packs. */
   async clearAsLocalEngine(): Promise<void> {
     // Abort detached useNow/start so a late success cannot clearOtherLocals / re-register.
+    this.jobEpoch += 1;
     this.job?.abort();
     this.config.enabled = false;
     await this.save();
@@ -1154,21 +1545,32 @@ export class StrataService {
     const family = this.config.activeFamilyId
       ? getHomeStrataCatalogFamily(this.config.activeFamilyId)
       : undefined;
-    // Prefer the id the engine actually serves (Mesh Use-now); catalog is fallback.
-    let model =
-      this.config.activeModelId?.trim() ||
-      family?.model ||
-      family?.family ||
-      "strata";
+    // Catalog baseline from the active pack — never keep a prior pack's served id
+    // as the fallback (e.g. qwen3.8-flash-next-q2_0 after switching to Inkling).
+    const catalogModel =
+      family?.family?.trim() || family?.model?.trim() || undefined;
+    let model = catalogModel || this.config.activeModelId?.trim() || "strata";
     try {
       const probe = await this.deps.probeModels(HOME_STRATA_BASE, apiKey);
-      if (probe.firstModelId) {
-        model = probe.firstModelId;
-        this.config.activeModelId = probe.firstModelId;
+      const probed =
+        typeof probe.firstModelId === "string" ? probe.firstModelId.trim() : "";
+      if (probed) {
+        // Prefer the served id only when it belongs to the active family.
+        // A stale /v1/models first entry from a previous pack must not stick.
+        if (!family || modelMatchesStrataFamily(probed, family)) {
+          model = probed;
+        } else if (catalogModel) {
+          model = catalogModel;
+        }
+        this.config.activeModelId = model;
+        await this.save();
+      } else if (catalogModel && this.config.activeModelId !== catalogModel) {
+        this.config.activeModelId = catalogModel;
         await this.save();
       }
     } catch {
       // fall through to catalog / persisted selection
+      if (catalogModel) model = catalogModel;
     }
     await this.providers.setProvider({
       id: HOME_STRATA_PROVIDER_ID,
@@ -1182,6 +1584,29 @@ export class StrataService {
     });
     await this.providers.setProviderSecret(HOME_STRATA_PROVIDER_ID, apiKey);
   }
+}
+
+/**
+ * True when a probed /v1/models id belongs to the curated Strata family.
+ * Require the full compact family/id (or a long distinctive slug) — never a
+ * short shared token like "flash" / "qwen3" (Hy4↔Qwen / Qwen3.6↔Qwen3.8).
+ */
+export function modelMatchesStrataFamily(
+  modelId: string,
+  family: { family: string; model?: string; id?: string },
+): boolean {
+  const idCompact = modelId.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  if (!idCompact) return false;
+  const candidates = [family.family, family.id, family.model].filter(
+    (x): x is string => typeof x === "string" && x.trim().length > 0,
+  );
+  for (const raw of candidates) {
+    const famCompact = raw.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    // Distinctive slug only — avoid matching on tiny shared fragments.
+    if (famCompact.length < 6) continue;
+    if (idCompact.includes(famCompact) || famCompact.includes(idCompact)) return true;
+  }
+  return false;
 }
 
 function hostOf(url: string): string {

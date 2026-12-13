@@ -2,7 +2,7 @@
  * Curated Settings → LLM → Model Provider presets.
  * Adapt EnvoyMesh `packages/api/src/model-provider-presets.ts`.
  *
- * Model ids + routing profiles verified against vendor docs (2026-10-12).
+ * Model ids + routing profiles verified against vendor docs (2026-12-13).
  * Refresh periodically: bump PRESET_CATALOG_ASOF and re-check context / params / vision.
  * Lists cover the current chat/text catalog across price tiers (not only flagships).
  * Free-text model id is always allowed in the UI (Other).
@@ -58,7 +58,7 @@
  */
 
 /** ISO date of last catalog / property pass — bump when refreshing. */
-export const PRESET_CATALOG_ASOF = "2026-10-12e";
+export const PRESET_CATALOG_ASOF = "2026-12-13";
 
 /**
  * Named cost levels → costRank (0 cheap … 100 expensive).
@@ -136,11 +136,24 @@ export function costTierForRank(raw) {
 
 /**
  * Shared MiniMax chat catalog (CN + intl).
- * Docs: M3 / M3.1-Flash = 1M + multimodal; M2.x = 204,800 text/tools only.
- * Params: M2 = 230B MoE (HF); M3 = ~428B MoE (HF). M3.1-Flash unpublished → M3-class.
+ * platform.minimax.io: M4 / M3.1-Flash / M3 = 1M + multimodal; M2.x = 204,800 text/tools.
+ * Params: M4 = 2.74T MoE (66B active); M3 ≈ 428B; M2 = 230B.
  */
 const MINIMAX_MODELS = [
-  // Default pick = M3 (generally available). M3.1-Flash-Preview is M Plan / MiniMax Code only.
+  m("MiniMax-M4", {
+    label: "MiniMax-M4 (1M, multimodal)",
+    paramCountB: 2740,
+    costRank: COST_SUBSCRIPTION,
+    contextTokens: CTX_1M,
+    supportsVision: true,
+  }),
+  m("MiniMax-M3.1-Flash", {
+    label: "MiniMax-M3.1-Flash (1M, multimodal)",
+    paramCountB: 428,
+    costRank: COST_SUBSCRIPTION,
+    contextTokens: CTX_1M,
+    supportsVision: true,
+  }),
   m("MiniMax-M3", {
     label: "MiniMax-M3 (1M, multimodal)",
     paramCountB: 428,
@@ -148,8 +161,9 @@ const MINIMAX_MODELS = [
     contextTokens: CTX_1M,
     supportsVision: true,
   }),
+  // Legacy Preview id still accepted by some gateways.
   m("MiniMax-M3.1-Flash-Preview", {
-    label: "MiniMax-M3.1-Flash-Preview (1M, multimodal, M Plan)",
+    label: "MiniMax-M3.1-Flash-Preview → M3.1-Flash (legacy)",
     paramCountB: 428,
     costRank: COST_SUBSCRIPTION,
     contextTokens: CTX_1M,
@@ -166,10 +180,23 @@ const MINIMAX_MODELS = [
 
 /**
  * Shared Kimi / Moonshot chat catalog (CN + intl).
- * platform.kimi.ai: kimi-k3 = 1M + vision; k2.6 / k2.7-code* = 256K + vision.
- * Params: K3 2.8T (HF); K2.6 / K2.7-code ≈ 1T class.
+ * platform.kimi.ai: K3.1 Pro = current flagship; K3 = previous; K2.x retiring late Dec 2026.
  */
 const MOONSHOT_MODELS = [
+  m("kimi-k3.1-pro", {
+    label: "Kimi K3.1 Pro (kimi-k3.1-pro)",
+    paramCountB: 3000,
+    costRank: COST_SUBSCRIPTION,
+    contextTokens: CTX_1M,
+    supportsVision: true,
+  }),
+  m("kimi-k3.1-pro-highspeed", {
+    label: "Kimi K3.1 Pro Highspeed",
+    paramCountB: 3000,
+    costRank: COST_SUBSCRIPTION,
+    contextTokens: CTX_1M,
+    supportsVision: true,
+  }),
   m("kimi-k3", {
     label: "Kimi K3 (kimi-k3)",
     paramCountB: 2800,
@@ -178,21 +205,21 @@ const MOONSHOT_MODELS = [
     supportsVision: true,
   }),
   m("kimi-k2.6", {
-    label: "Kimi K2.6 (kimi-k2.6)",
+    label: "Kimi K2.6 (legacy / retiring)",
     paramCountB: 1000,
     costRank: COST_SUBSCRIPTION,
     contextTokens: CTX_256K,
     supportsVision: true,
   }),
   m("kimi-k2.7-code", {
-    label: "Kimi K2.7 Code (kimi-k2.7-code)",
+    label: "Kimi K2.7 Code (legacy / retiring)",
     paramCountB: 1000,
     costRank: COST_SUBSCRIPTION,
     contextTokens: CTX_256K,
     supportsVision: true,
   }),
   m("kimi-k2.7-code-highspeed", {
-    label: "Kimi K2.7 Code Highspeed",
+    label: "Kimi K2.7 Code Highspeed (legacy / retiring)",
     paramCountB: 1000,
     costRank: COST_SUBSCRIPTION,
     contextTokens: CTX_256K,
@@ -212,7 +239,7 @@ export const PROVIDER_PRESETS = [
     needsSecret: true,
     endpointEditable: true,
     endpointPlaceholder: "https://api.minimaxi.com/v1",
-    hint: "M3.1-Flash-Preview is M Plan / MiniMax Code only. M2.x are text/tools (no vision).",
+    hint: "Default = MiniMax-M4 (1M multimodal). M3.1-Flash / M3 remain. M2.x are text/tools (no vision).",
   },
   {
     id: "minimax",
@@ -224,7 +251,7 @@ export const PROVIDER_PRESETS = [
     needsSecret: true,
     endpointEditable: true,
     endpointPlaceholder: "https://api.minimax.io/v1",
-    hint: "M3.1-Flash-Preview is M Plan / MiniMax Code only. M2.x are text/tools (no vision).",
+    hint: "Default = MiniMax-M4 (1M multimodal). M3.1-Flash / M3 remain. M2.x are text/tools (no vision).",
   },
   {
     id: "anthropic",
@@ -233,19 +260,18 @@ export const PROVIDER_PRESETS = [
     defaultProviderId: "anthropic",
     baseUrl: "https://api.anthropic.com",
     models: [
-      // Context: 5.x + Opus/Sonnet 4.6+ = 1M; Opus/Sonnet/Haiku 4.5 = 200K. All: text+image.
+      // platform.claude.com models overview (2026-12): Fable 5.2 / Opus·Sonnet·Haiku 5.5 = 1M.
       // paramCountB = capability proxy (Anthropic does not publish sizes).
-      // Current lineup first (platform.claude.com models overview), then legacy.
-      m("claude-opus-5-5", {
-        label: "Claude Opus 5.5",
-        paramCountB: 200,
+      m("claude-fable-5-2", {
+        label: "Claude Fable 5.2",
+        paramCountB: 280,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M,
         supportsVision: true,
       }),
-      m("claude-fable-5-1", {
-        label: "Claude Fable 5.1",
-        paramCountB: 250,
+      m("claude-opus-5-5", {
+        label: "Claude Opus 5.5",
+        paramCountB: 200,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M,
         supportsVision: true,
@@ -264,20 +290,81 @@ export const PROVIDER_PRESETS = [
         contextTokens: CTX_1M,
         supportsVision: true,
       }),
-      m("claude-fable-5", { label: "Claude Fable 5 (legacy)", paramCountB: 250, costRank: COST_SUBSCRIPTION, contextTokens: CTX_1M, supportsVision: true }),
-      m("claude-opus-5", { label: "Claude Opus 5 (legacy)", paramCountB: 200, costRank: COST_SUBSCRIPTION, contextTokens: CTX_1M, supportsVision: true }),
-      m("claude-sonnet-5", { label: "Claude Sonnet 5 (legacy)", paramCountB: 100, costRank: COST_SUBSCRIPTION, contextTokens: CTX_1M, supportsVision: true }),
-      m("claude-opus-4-8", { label: "Claude Opus 4.8 (legacy)", paramCountB: 200, costRank: COST_SUBSCRIPTION, contextTokens: CTX_1M, supportsVision: true }),
-      m("claude-opus-4-7", { label: "Claude Opus 4.7 (legacy)", paramCountB: 200, costRank: COST_SUBSCRIPTION, contextTokens: CTX_1M, supportsVision: true }),
-      m("claude-opus-4-6", { label: "Claude Opus 4.6 (legacy)", paramCountB: 200, costRank: COST_SUBSCRIPTION, contextTokens: CTX_1M, supportsVision: true }),
-      m("claude-sonnet-4-6", { label: "Claude Sonnet 4.6 (legacy)", paramCountB: 100, costRank: COST_SUBSCRIPTION, contextTokens: CTX_1M, supportsVision: true }),
-      m("claude-opus-4-5", { label: "Claude Opus 4.5 (200K)", paramCountB: 200, costRank: COST_SUBSCRIPTION, contextTokens: CTX_200K, supportsVision: true }),
-      m("claude-haiku-4-5", { label: "Claude Haiku 4.5 (200K)", paramCountB: 20, costRank: COST_SUBSCRIPTION, contextTokens: CTX_200K, supportsVision: true }),
+      m("claude-fable-5-1", {
+        label: "Claude Fable 5.1 (legacy)",
+        paramCountB: 250,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_1M,
+        supportsVision: true,
+      }),
+      m("claude-fable-5", {
+        label: "Claude Fable 5 (legacy)",
+        paramCountB: 250,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_1M,
+        supportsVision: true,
+      }),
+      m("claude-opus-5", {
+        label: "Claude Opus 5 (legacy)",
+        paramCountB: 200,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_1M,
+        supportsVision: true,
+      }),
+      m("claude-sonnet-5", {
+        label: "Claude Sonnet 5 (legacy)",
+        paramCountB: 100,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_1M,
+        supportsVision: true,
+      }),
+      m("claude-opus-4-8", {
+        label: "Claude Opus 4.8 (legacy)",
+        paramCountB: 200,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_1M,
+        supportsVision: true,
+      }),
+      m("claude-opus-4-7", {
+        label: "Claude Opus 4.7 (legacy)",
+        paramCountB: 200,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_1M,
+        supportsVision: true,
+      }),
+      m("claude-opus-4-6", {
+        label: "Claude Opus 4.6 (legacy)",
+        paramCountB: 200,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_1M,
+        supportsVision: true,
+      }),
+      m("claude-sonnet-4-6", {
+        label: "Claude Sonnet 4.6 (legacy)",
+        paramCountB: 100,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_1M,
+        supportsVision: true,
+      }),
+      m("claude-opus-4-5", {
+        label: "Claude Opus 4.5 (200K)",
+        paramCountB: 200,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_200K,
+        supportsVision: true,
+      }),
+      m("claude-haiku-4-5", {
+        label: "Claude Haiku 4.5 (200K)",
+        paramCountB: 20,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_200K,
+        supportsVision: true,
+      }),
     ],
     needsSecret: true,
     endpointEditable: true,
     endpointPlaceholder: "https://api.anthropic.com",
-    hint: "Anthropic Messages API. Current: Opus/Fable/Sonnet/Haiku 5.x = 1M. Legacy = Anthropic “still available” list. Sonnet 4.5 is deprecated (retires 2026-11-30) — use Other if needed.",
+    hint: "Current: Fable 5.2 (hardest) · Opus 5.5 (default most work) · Sonnet/Haiku 5.5. All = 1M + vision. Use Other for retired ids.",
   },
   {
     id: "openai",
@@ -286,144 +373,128 @@ export const PROVIDER_PRESETS = [
     defaultProviderId: "openai",
     baseUrl: "https://api.openai.com/v1",
     models: [
-      // Context from OpenAI model pages: GPT-6 / 5.5 / 5.4 / 5.4-pro = 1.05M;
-      // GPT-5.4-mini/nano + GPT-5 family = 400K; GPT-4.1 = ~1.05M; GPT-4o = 128K.
-      // All listed: text+image. paramCountB = capability proxy (sizes unpublished).
-      m("gpt-6-astra", {
-        label: "GPT-6 Astra (1.05M)",
-        paramCountB: 260,
+      // developers.openai.com/api/docs/models (2026-12): 6.3 Astra / 6.2 Sol / Luna = 1.05M + vision.
+      m("gpt-6.3-astra", {
+        label: "GPT-6.3 Astra (1.05M)",
+        paramCountB: 320,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M05,
         supportsVision: true,
       }),
-      m("gpt-6.1-sol", {
-        label: "GPT-6.1 Sol (1.05M)",
+      m("gpt-6.2-astra", {
+        label: "GPT-6.2 Astra (1.05M)",
         paramCountB: 300,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_1M05,
+        supportsVision: true,
+      }),
+      m("gpt-6.2-sol", {
+        label: "GPT-6.2 Sol (1.05M)",
+        paramCountB: 200,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M05,
         supportsVision: true,
       }),
       m("gpt-6-luna", {
         label: "GPT-6 Luna (1.05M)",
-        paramCountB: 280,
-        costRank: COST_SUBSCRIPTION,
-        contextTokens: CTX_1M05,
-        supportsVision: true,
-      }),
-      m("gpt-5.6-luna", {
-        label: "GPT-5.6 Luna (1.05M)",
-        paramCountB: 220,
-        costRank: COST_SUBSCRIPTION,
-        contextTokens: CTX_1M05,
-        supportsVision: true,
-      }),
-      m("gpt-5.6-sol", {
-        label: "GPT-5.6 Sol (1.05M)",
-        paramCountB: 200,
-        costRank: COST_SUBSCRIPTION,
-        contextTokens: CTX_1M05,
-        supportsVision: true,
-      }),
-      m("gpt-5.6-terra", {
-        label: "GPT-5.6 Terra (1.05M)",
-        paramCountB: 180,
+        paramCountB: 80,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M05,
         supportsVision: true,
       }),
       m("gpt-5.5", {
-        label: "GPT-5.5 (1.05M)",
+        label: "GPT-5.5 (1.05M, legacy)",
         paramCountB: 200,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M05,
         supportsVision: true,
       }),
       m("gpt-5.4", {
-        label: "GPT-5.4 (1.05M)",
+        label: "GPT-5.4 (1.05M, legacy)",
         paramCountB: 150,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M05,
         supportsVision: true,
       }),
       m("gpt-5.4-pro", {
-        label: "GPT-5.4 Pro (1.05M)",
+        label: "GPT-5.4 Pro (1.05M, legacy)",
         paramCountB: 300,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M05,
         supportsVision: true,
       }),
       m("gpt-5.4-mini", {
-        label: "GPT-5.4 Mini (400K)",
+        label: "GPT-5.4 Mini (400K, legacy)",
         paramCountB: 20,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_400K,
         supportsVision: true,
       }),
       m("gpt-5.4-nano", {
-        label: "GPT-5.4 nano (400K)",
+        label: "GPT-5.4 nano (400K, legacy)",
         paramCountB: 4,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_400K,
         supportsVision: true,
       }),
       m("gpt-5", {
-        label: "GPT-5 (400K)",
+        label: "GPT-5 (400K, legacy)",
         paramCountB: 120,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_400K,
         supportsVision: true,
       }),
       m("gpt-5-mini", {
-        label: "GPT-5 Mini (400K)",
+        label: "GPT-5 Mini (400K, legacy)",
         paramCountB: 16,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_400K,
         supportsVision: true,
       }),
       m("gpt-5-nano", {
-        label: "GPT-5 nano (400K)",
+        label: "GPT-5 nano (400K, legacy)",
         paramCountB: 3,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_400K,
         supportsVision: true,
       }),
       m("gpt-5-chat", {
-        label: "GPT-5 Chat (400K)",
+        label: "GPT-5 Chat (400K, legacy)",
         paramCountB: 100,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_400K,
         supportsVision: true,
       }),
       m("gpt-4.1", {
-        label: "GPT-4.1 (1.05M)",
+        label: "GPT-4.1 (1.05M, legacy)",
         paramCountB: 80,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M05,
         supportsVision: true,
       }),
       m("gpt-4.1-mini", {
-        label: "GPT-4.1 Mini (1.05M)",
+        label: "GPT-4.1 Mini (1.05M, legacy)",
         paramCountB: 12,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M05,
         supportsVision: true,
       }),
       m("gpt-4.1-nano", {
-        label: "GPT-4.1 nano (1.05M)",
+        label: "GPT-4.1 nano (1.05M, legacy)",
         paramCountB: 3,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M05,
         supportsVision: true,
       }),
       m("gpt-4o", {
-        label: "GPT-4o (128K)",
+        label: "GPT-4o (128K, legacy)",
         paramCountB: 70,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_128K,
         supportsVision: true,
       }),
       m("gpt-4o-mini", {
-        label: "GPT-4o Mini (128K)",
+        label: "GPT-4o Mini (128K, legacy)",
         paramCountB: 8,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_128K,
@@ -433,7 +504,7 @@ export const PROVIDER_PRESETS = [
     needsSecret: true,
     endpointEditable: true,
     endpointPlaceholder: "https://api.openai.com/v1",
-    hint: "EnvoyHome dials Chat Completions. OpenAI recommends Responses (/v1/responses) for GPT-6 tool calling.",
+    hint: "Default = gpt-6.3-astra. Everyday = gpt-6.2-sol; volume = gpt-6-luna. EnvoyHome uses Chat Completions; OpenAI prefers Responses for newest tool calling.",
   },
   {
     id: "gemini",
@@ -449,6 +520,13 @@ export const PROVIDER_PRESETS = [
       m("gemini-3.8-flash", {
         label: "Gemini 3.8 Flash (1M)",
         paramCountB: 80,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_1M,
+        supportsVision: true,
+      }),
+      m("gemini-3.7-flash", {
+        label: "Gemini 3.7 Flash (1M)",
+        paramCountB: 70,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M,
         supportsVision: true,
@@ -513,7 +591,7 @@ export const PROVIDER_PRESETS = [
     needsSecret: true,
     endpointEditable: true,
     endpointPlaceholder: "https://generativelanguage.googleapis.com/v1beta/openai",
-    hint: "Gemini API via OpenAI Chat Completions. Key from Google AI Studio. New projects: prefer 3.8 Flash / 3.5 Flash-Lite (2.5 family is legacy / restricted).",
+    hint: "Gemini API via OpenAI Chat Completions. Key from Google AI Studio. Prefer gemini-3.8-flash (3.7/3.6 also current; 2.5 is legacy).",
   },
   {
     id: "deepseek",
@@ -522,17 +600,18 @@ export const PROVIDER_PRESETS = [
     defaultProviderId: "deepseek",
     baseUrl: "https://api.deepseek.com/v1",
     models: [
-      // Official API ids (api-docs.deepseek.com): deepseek-flash serves DeepSeek-V4.1-Flash.
-      // V4.1-Pro is not released yet — deepseek-v4-pro is still V4-Pro-0813.
+      // api-docs.deepseek.com (2026-12): deepseek-flash = V4.1-Flash-1017; deepseek-v4-pro = V4-Pro.
+      // Official API (api-docs.deepseek.com): only two live ids. V4.1-Pro is not released yet
+      // — deepseek-v4-pro still serves DeepSeek-V4-Pro-0813 (text). Use Other if a gateway adds V4.1-Pro later.
       m("deepseek-flash", {
-        label: "DeepSeek-V4.1-Flash (deepseek-flash)",
+        label: "DeepSeek-V4.1-Flash (deepseek-flash) · vision",
         paramCountB: 552,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M,
         supportsVision: true,
       }),
       m("deepseek-v4-pro", {
-        label: "DeepSeek-V4-Pro (deepseek-v4-pro)",
+        label: "DeepSeek-V4-Pro (deepseek-v4-pro) · text · not V4.1-Pro",
         paramCountB: 1600,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M,
@@ -555,7 +634,7 @@ export const PROVIDER_PRESETS = [
     needsSecret: true,
     endpointEditable: true,
     endpointPlaceholder: "https://api.deepseek.com/v1",
-    hint: "Current: deepseek-flash = DeepSeek-V4.1-Flash (552B, 1M, vision). deepseek-v4-pro = V4-Pro (no vision). V4.1-Pro not released yet. Legacy flash ids route to V4.1-Flash.",
+    hint: "Pick Flash or Pro in Model. deepseek-flash = V4.1-Flash (vision). deepseek-v4-pro = V4-Pro (text). DeepSeek has not shipped an API id for V4.1-Pro yet — use Other only if your gateway exposes one.",
   },
   {
     id: "glm",
@@ -564,8 +643,14 @@ export const PROVIDER_PRESETS = [
     defaultProviderId: "glm",
     baseUrl: "https://open.bigmodel.cn/api/paas/v4",
     models: [
-      // From docs.bigmodel.cn model overview (text + native multimodal Flash).
-      // glm-5.3 / 5.2 / 5.3-flash* = 1M; glm-5.1 / 5 / 5-turbo / 4.7* / 4.6 = 200K; air/flash older = 128K.
+      // docs.bigmodel.cn (2026-12): glm-5.4 flagship = 1M + vision; 5.3-flash* multimodal; older text tiers.
+      m("glm-5.4", {
+        label: "GLM-5.4 (1M, multimodal)",
+        paramCountB: 750,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_1M,
+        supportsVision: true,
+      }),
       m("glm-5.3", { label: "GLM-5.3", paramCountB: 744, costRank: COST_SUBSCRIPTION, contextTokens: CTX_1M }),
       m("glm-5.3-flash", {
         label: "GLM-5.3-Flash (multimodal)",
@@ -604,7 +689,7 @@ export const PROVIDER_PRESETS = [
     needsSecret: true,
     endpointEditable: true,
     endpointPlaceholder: "https://open.bigmodel.cn/api/paas/v4",
-    hint: "Text models from Zhipu overview. GLM-5.3-Flash / FlashX are native multimodal (enable Supports vision on Advanced if needed).",
+    hint: "Default = glm-5.4 (1M + vision). GLM-5.3-Flash / FlashX are multimodal; plain glm-5.3 is text. Enable Supports vision on Advanced when using image input.",
   },
   {
     id: "qwen",
@@ -613,10 +698,24 @@ export const PROVIDER_PRESETS = [
     defaultProviderId: "qwen",
     baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
     models: [
-      // Current Qwen3.x first (1M multimodal), then stable aliases, then long/coder/text-only.
-      m("qwen3.8-max", {
-        label: "Qwen3.8-Max (1M)",
-        paramCountB: 160,
+      // Model Studio featured (2026-12): Qwen4 first; Qwen3.8-Max is legacy.
+      m("qwen4-max", {
+        label: "Qwen4-Max (1M)",
+        paramCountB: 200,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_1M,
+        supportsVision: true,
+      }),
+      m("qwen4-35b-a3b", {
+        label: "Qwen4-35B-A3B (1M)",
+        paramCountB: 35,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_1M,
+        supportsVision: true,
+      }),
+      m("qwen3.8-flash", {
+        label: "Qwen3.8-Flash (1M)",
+        paramCountB: 18,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M,
         supportsVision: true,
@@ -628,9 +727,9 @@ export const PROVIDER_PRESETS = [
         contextTokens: CTX_1M,
         supportsVision: true,
       }),
-      m("qwen3.8-flash", {
-        label: "Qwen3.8-Flash (1M)",
-        paramCountB: 18,
+      m("qwen3.8-max", {
+        label: "Qwen3.8-Max (1M, legacy)",
+        paramCountB: 160,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M,
         supportsVision: true,
@@ -710,6 +809,7 @@ export const PROVIDER_PRESETS = [
     needsSecret: true,
     endpointEditable: true,
     endpointPlaceholder: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    hint: "Default = qwen4-max. Featured also: qwen4-35b-a3b, qwen3.8-flash, qwen3.7-plus. qwen3.8-max is legacy.",
   },
   {
     id: "qwen-intl",
@@ -718,9 +818,23 @@ export const PROVIDER_PRESETS = [
     defaultProviderId: "qwen-intl",
     baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
     models: [
-      m("qwen3.8-max", {
-        label: "Qwen3.8-Max (1M)",
-        paramCountB: 160,
+      m("qwen4-max", {
+        label: "Qwen4-Max (1M)",
+        paramCountB: 200,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_1M,
+        supportsVision: true,
+      }),
+      m("qwen4-35b-a3b", {
+        label: "Qwen4-35B-A3B (1M)",
+        paramCountB: 35,
+        costRank: COST_SUBSCRIPTION,
+        contextTokens: CTX_1M,
+        supportsVision: true,
+      }),
+      m("qwen3.8-flash", {
+        label: "Qwen3.8-Flash (1M)",
+        paramCountB: 18,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M,
         supportsVision: true,
@@ -732,9 +846,9 @@ export const PROVIDER_PRESETS = [
         contextTokens: CTX_1M,
         supportsVision: true,
       }),
-      m("qwen3.8-flash", {
-        label: "Qwen3.8-Flash (1M)",
-        paramCountB: 18,
+      m("qwen3.8-max", {
+        label: "Qwen3.8-Max (1M, legacy)",
+        paramCountB: 160,
         costRank: COST_SUBSCRIPTION,
         contextTokens: CTX_1M,
         supportsVision: true,
@@ -813,6 +927,7 @@ export const PROVIDER_PRESETS = [
     needsSecret: true,
     endpointEditable: true,
     endpointPlaceholder: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+    hint: "Singapore/intl DashScope. Same model ids as CN: default qwen4-max.",
   },
   {
     id: "moonshot",
@@ -824,7 +939,7 @@ export const PROVIDER_PRESETS = [
     needsSecret: true,
     endpointEditable: true,
     endpointPlaceholder: "https://api.moonshot.ai/v1",
-    hint: "Intl endpoint (platform.kimi.ai). kimi-k3 = 1M + vision; k2.6 / k2.7-code = 256K.",
+    hint: "Intl (platform.kimi.ai). Default = kimi-k3.1-pro (1M + vision). K2.x retiring late Dec 2026.",
   },
   {
     id: "moonshot-cn",
@@ -836,7 +951,7 @@ export const PROVIDER_PRESETS = [
     needsSecret: true,
     endpointEditable: true,
     endpointPlaceholder: "https://api.moonshot.cn/v1",
-    hint: "CN endpoint. Same model ids as intl.",
+    hint: "CN endpoint. Same model ids as intl (K3.1 Pro / K3).",
   },
   {
     id: "xai",
@@ -905,6 +1020,7 @@ export const PROVIDER_PRESETS = [
     needsSecret: true,
     endpointEditable: true,
     endpointPlaceholder: "https://api.x.ai/v1",
+    hint: "Default = grok-4.7 (500K + vision). docs.x.ai / docs.grok.com.",
   },
   {
     id: "openrouter",

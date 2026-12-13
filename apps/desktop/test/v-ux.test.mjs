@@ -59,6 +59,60 @@ test("local model: Strata card hooks (V-STRATA-6)", async () => {
   assert.match(appJs, /home\.setStrataDownloadRegion/);
   assert.match(appJs, /home\.cancelStrataJob/);
   assert.match(appJs, /le-strata-cancel|ensureStrataJobPoll/);
+  // Mid-job polls must patch in place — full showView("local") every 1s flashes the UI.
+  assert.match(appJs, /patchStrataStatusDom/);
+  assert.match(appJs, /strataPackProgressHtml/);
+  assert.match(appJs, /strataPackProgressLabel/);
+  assert.match(appJs, /data-strata-progress/);
+  assert.match(appJs, /le-rec-row--busy/);
+  assert.match(appJs, /models\.strataPreparing/);
+  assert.match(appJs, /models\.strataFallingBack/);
+  assert.match(appJs, /models\.strataFinalizing/);
+  assert.match(appJs, /models\.strataFinalizingHint/);
+  assert.match(appJs, /le-dl-hint/);
+  assert.match(appJs, /models\.localCloudFallback/);
+  assert.match(appJs, /home\.setLocalCloudFallback/);
+  assert.match(appJs, /dl\.source|download\.source|dl\.phase === "fallback"/);
+  assert.match(appJs, /dl\.phase === "finalizing"/);
+  // i18n uses `{pct}` (single braces) — `{{pct}}` renders as `{45}%`.
+  assert.match(en, /"models\.strataDownloadingPct": ".*\{pct\}%"/);
+  assert.match(en, /"models\.strataFallingBack"/);
+  assert.doesNotMatch(en, /"models\.strataDownloadingPct": ".*\{\{pct\}\}/);
+  assert.match(appJs, /Full rebuild only when the job finishes/);
+  assert.match(appJs, /home:strata-progress/);
+  // Strata install/use collapses llama.cpp + Ollama (<details>).
+  assert.match(appJs, /spawnDetailsOpen/);
+  assert.match(appJs, /strataDetailsOpen|strataSetupOpen/);
+  assert.match(appJs, /le-spawn-body/);
+  assert.match(appJs, /other\.open = false/);
+  assert.match(appJs, /refreshLocalForStrata|refreshLocalWhenStrataIdle/);
+  assert.match(appJs, /Prefer daemon `phase`/);
+  // Tauri blocks window.confirm — Download + Uninstall CLI must use confirmDialog.
+  const strataDlIdx = appJs.indexOf("[data-strata-dl]");
+  assert.ok(strataDlIdx > 0);
+  const strataDlChunk = appJs.slice(strataDlIdx, strataDlIdx + 1200);
+  assert.match(strataDlChunk, /confirmDialog/);
+  assert.doesNotMatch(strataDlChunk, /\bconfirm\(t\(/);
+  const strataUnIdx = appJs.indexOf("le-strata-uninstall");
+  assert.ok(strataUnIdx > 0);
+  // Handler is registered after the button markup — scan forward for confirmDialog.
+  const strataUnHandlerIdx = appJs.indexOf('getElementById("le-strata-uninstall")', strataUnIdx);
+  assert.ok(strataUnHandlerIdx > 0);
+  const strataUnChunk = appJs.slice(strataUnHandlerIdx, strataUnHandlerIdx + 900);
+  assert.match(strataUnChunk, /confirmDialog/);
+  assert.match(strataUnChunk, /home\.uninstallStrata/);
+  assert.doesNotMatch(strataUnChunk, /\bconfirm\(t\(/);
+  assert.match(appJs, /models\.strataUninstallDone/);
+  assert.match(appJs, /models\.strataUninstallFailed/);
+  assert.match(appJs, /home\.repairStrataAccess/);
+  assert.match(appJs, /le-strata-repair/);
+  assert.match(appJs, /models\.strataRepairAccess/);
+  // OS service uninstall must not use window.confirm either.
+  const svcUnIdx = appJs.indexOf('getElementById("svc-uninstall")');
+  assert.ok(svcUnIdx > 0);
+  const svcUnChunk = appJs.slice(svcUnIdx, svcUnIdx + 700);
+  assert.match(svcUnChunk, /confirmDialog/);
+  assert.doesNotMatch(svcUnChunk, /\bconfirm\(t\(/);
   // start / useNow are detached like install/download (RPC must not block on load).
   assert.match(appJs, /method === "home\.startStrata"/);
   assert.match(appJs, /!strataStatus\.operationInProgress/);
@@ -75,6 +129,37 @@ test("local model: Strata card hooks (V-STRATA-6)", async () => {
   const ja = await readFile(join(root, "public", "i18n", "ja.js"), "utf8");
   assert.match(ja, /"models\.strataUseNow": "Strata を今すぐ使う"/);
   assert.match(en, /18794/);
+});
+
+test("V-LLM-13: offer Local only after select-as-local", async () => {
+  const appJs = await readFile(join(root, "public", "app.js"), "utf8");
+  const en = await readFile(join(root, "public", "i18n", "en.js"), "utf8");
+  assert.match(appJs, /async function maybeOfferLocalOnly/);
+  assert.match(appJs, /function drainPendingLocalOnlyOffer/);
+  assert.match(appJs, /function clearPendingLocalOnlyOffer/);
+  assert.match(appJs, /pendingLocalOnlyOfferLabel/);
+  assert.match(appJs, /pendingLocalOnlyOfferSuccess/);
+  assert.match(appJs, /localOnlyOfferQueuedLabel/);
+  assert.match(appJs, /status === "failed"[\s\S]*?clearPendingLocalOnlyOffer/);
+  assert.match(appJs, /models\.offerLocalOnlyTitle/);
+  assert.match(appJs, /maybeOfferLocalOnly\(t\("models\.engineSpawn"\)\)/);
+  assert.match(appJs, /maybeOfferLocalOnly\(t\("models\.engineOllama"\)\)/);
+  assert.match(appJs, /pendingLocalOnlyOfferLabel = t\("models\.engineStrataShort"\)/);
+  assert.match(appJs, /filter:\s*"local"/);
+  assert.match(appJs, /shared:\s*true/);
+  assert.match(appJs, /Keep polling off-tab so a pending Local-only offer still fires/);
+  assert.match(appJs, /MUST drain pending Local-only offer here/);
+  assert.match(appJs, /drainPendingLocalOnlyOffer\(\s*last,/);
+  assert.match(appJs, /pendingLocalOnlyOfferSuccess \? "success" : "idle"/);
+  // Start / Stop must not arm the offer (Use Strata now does).
+  const startIdx = appJs.indexOf('void runStrata("home.startStrata"');
+  const useIdx = appJs.indexOf('void runStrata("home.useStrataNow"');
+  assert.ok(startIdx > 0 && useIdx > 0);
+  assert.ok(useIdx > startIdx);
+  assert.match(en, /"models\.offerLocalOnlyYes"/);
+  assert.match(en, /"models\.offerLocalOnlyNo"/);
+  assert.match(en, /"models\.offerLocalOnlyBody"/);
+  assert.match(en, /every profile/);
 });
 
 test("models provider cards: edit API key UX", async () => {
@@ -243,6 +328,7 @@ test("V-UX-1..5 smoke: nav + account + memory + advanced + pairing QR", async (t
     assert.ok(await page.locator("#prov-base").isVisible());
     assert.ok(await page.locator("#prov-model-pick").isVisible());
     const minimaxOpts = await page.locator("#prov-model-pick option").allTextContents();
+    assert.ok(minimaxOpts.some((o) => /MiniMax-M4/.test(o)));
     assert.ok(minimaxOpts.some((o) => /MiniMax-M3/.test(o)));
     assert.ok(minimaxOpts.some((o) => /MiniMax-M2\.7/.test(o)));
     assert.ok(minimaxOpts.some((o) => /MiniMax-M2$/.test(o.trim()) || o.includes("MiniMax-M2")));

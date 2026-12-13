@@ -1724,9 +1724,29 @@ export class TurnService {
                 ],
               },
             ];
+            // Same routing gates as turns (V-LLM-12): Local only + soft-fallback,
+            // forceLocalForMedia / privacy — never an unguarded cloud complete.
             try {
               const routing = this.providers.routingForAccount(input.accountId);
               const policy = await this.policy.get(input.accountId);
+              const forceLocal = await this.resolveForceLocal(
+                input.accountId,
+                `describe image ${meta.path}`,
+                "attended",
+                "interactive",
+                { hasMedia: true },
+              );
+              const localCloudFallback =
+                this.providers.isLocalCloudFallback() &&
+                (routing.placementFilter === "local" ||
+                  this.providers.isSharedLocalOnly());
+              if (
+                localCloudFallback ||
+                forceLocal ||
+                routing.placementFilter === "local"
+              ) {
+                await this.refreshLocalProviderHealth();
+              }
               const ph = new ProviderHandle({
                 router: this.providers.getRouter(),
                 mode: this.providers.modeForAccount(input.accountId),
@@ -1736,6 +1756,8 @@ export class TurnService {
                 ...(routing.defaultProviderId !== undefined
                   ? { defaultProviderId: routing.defaultProviderId }
                   : {}),
+                ...(forceLocal ? { forceLocal: true } : {}),
+                ...(localCloudFallback ? { localCloudFallback: true } : {}),
                 requiresVision: true,
                 ...(policy.needClassRules.length > 0
                   ? { needClassRules: policy.needClassRules }
@@ -1743,30 +1765,6 @@ export class TurnService {
                 text: `describe image ${meta.path}`,
               });
               const out = await ph.complete({
-                messages: visionMessages,
-                maxTokens: 512,
-              });
-              if (out.text?.trim()) return out.text.trim();
-            } catch {
-              /* fall through to direct openai/anthropic vision attempt */
-            }
-            // Fallback: any enabled cloud openai/anthropic with secret (even if
-            // supportsVision flag was never set on the record).
-            try {
-              const listed = this.providers.listProviders(input.accountId).providers;
-              const visionRec = listed.find(
-                (p) =>
-                  p.enabled === true &&
-                  p.hasSecret === true &&
-                  (p.kind === "cloud_openai_compat" ||
-                    p.kind === "cloud_anthropic_compat" ||
-                    p.supportsVision === true),
-              );
-              if (!visionRec || typeof visionRec.id !== "string") return null;
-              const rec = this.providers.getRecord(visionRec.id);
-              if (!rec) return null;
-              const provider = this.providers.wireKindToProvider(rec);
-              const out = await provider.complete({
                 messages: visionMessages,
                 maxTokens: 512,
               });
@@ -1985,6 +1983,50 @@ ${lines.join("\n")}
     return { inject, resolved };
   }
 
+  /** Throttle probes so listProviders / turns share a short TTL. */
+  private localHealthProbedAt = 0;
+
+  /**
+   * Probe enabled local providers so MixRouter can soft-fallback under Local only
+   * (Design §8.2 / V-LLM-12). Best-effort; missing baseUrl ⇒ unhealthy.
+   * Public so `home.listProviders` can surface real healthy under Local only.
+   */
+  async refreshLocalProviderHealth(opts?: { force?: boolean }): Promise<void> {
+    const now = Date.now();
+    if (!opts?.force && now - this.localHealthProbedAt < 5_000) return;
+    const locals = this.providers.listEnabledLocalRecords();
+    if (locals.length === 0) {
+      this.localHealthProbedAt = now;
+      return;
+    }
+    const health: Record<string, boolean> = {};
+    await Promise.all(
+      locals.map(async (rec) => {
+        const base = (rec.baseUrl ?? "").trim();
+        if (!base) {
+          health[rec.id] = false;
+          return;
+        }
+        try {
+          const url = base.replace(/\/+$/, "").endsWith("/v1")
+            ? `${base.replace(/\/+$/, "")}/models`
+            : `${base.replace(/\/+$/, "")}/v1/models`;
+          const key = this.providers.secrets.get(rec.id);
+          const res = await fetch(url, {
+            method: "GET",
+            headers: key ? { Authorization: `Bearer ${key}` } : {},
+            signal: AbortSignal.timeout(2_500),
+          });
+          health[rec.id] = res.ok;
+        } catch {
+          health[rec.id] = false;
+        }
+      }),
+    );
+    this.providers.setLocalHealth(health);
+    this.localHealthProbedAt = Date.now();
+  }
+
   private async makeProviderHandle(
     accountId: string,
     sessionId: string,
@@ -1994,6 +2036,12 @@ ${lines.join("\n")}
   ): Promise<ProviderHandle> {
     const routing = this.providers.routingForAccount(accountId);
     const policy = await this.policy.get(accountId);
+    const localCloudFallback =
+      this.providers.isLocalCloudFallback() &&
+      (routing.placementFilter === "local" || this.providers.isSharedLocalOnly());
+    if (localCloudFallback || forceLocal || routing.placementFilter === "local") {
+      await this.refreshLocalProviderHealth();
+    }
     let emitted = false;
     return new ProviderHandle({
       router: this.providers.getRouter(),
@@ -2004,12 +2052,14 @@ ${lines.join("\n")}
         : {}),
       ...(routing.autoModelSwitch.enabled ? { autoModelSwitch: true } : {}),
       ...(forceLocal ? { forceLocal: true } : {}),
+      ...(localCloudFallback ? { localCloudFallback: true } : {}),
       ...(policy.needClassRules.length > 0
         ? { needClassRules: policy.needClassRules }
         : {}),
       text,
       onPicked: (decision) => {
-        if (emitted) return;
+        // Allow a second emit when mid-turn soft-fallback upgrades the pick.
+        if (emitted && decision.reason !== "local_fallback") return;
         emitted = true;
         this.emit("home:route-decided", {
           turnId,

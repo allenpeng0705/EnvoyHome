@@ -212,9 +212,9 @@ export function homeTaskArgsToHarness(args: Record<string, unknown>): Record<str
     (typeof args.objective === "string" && args.objective.trim()) ||
     (typeof args.prompt === "string" && args.prompt.trim()) ||
     "";
-  if (!objective) return args;
+  // Always force Home caps — never return raw model args (even if objective empty).
   return {
-    objective: objective.slice(0, 8000),
+    ...(objective ? { objective: objective.slice(0, 8000) } : {}),
     capability_tag: cap,
     cost_ceiling_usd: cost,
     deadline_ms: deadline,

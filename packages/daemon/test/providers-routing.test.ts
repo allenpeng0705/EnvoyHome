@@ -316,3 +316,40 @@ test("setProvider null clears Advanced Unset fields", async () => {
     assert.notEqual(rec?.costRank, 40);
   });
 });
+
+test("V-LLM-12: localCloudFallback defaults true; setter persists", async () => {
+  await withStore(async (store) => {
+    assert.equal(store.isLocalCloudFallback(), true);
+    assert.equal(store.listProviders("alice").localCloudFallback, true);
+    await store.setLocalCloudFallback(false);
+    assert.equal(store.isLocalCloudFallback(), false);
+    assert.equal(store.listProviders("alice").localCloudFallback, false);
+    await store.setLocalCloudFallback(true);
+    assert.equal(store.listProviders("alice").localCloudFallback, true);
+  });
+});
+
+test("V-LLM-12: listProviders healthy uses setLocalHealth for local slots", async () => {
+  await withStore(async (store) => {
+    await store.setProvider({
+      id: "l1",
+      kind: "local_openai_compat",
+      baseUrl: "http://127.0.0.1:9",
+      enabled: true,
+    });
+    await store.setProvider({
+      id: "c1",
+      kind: "cloud_openai_compat",
+      baseUrl: "http://127.0.0.1:9",
+      enabled: true,
+    });
+    // Before probe: enabled local still reports healthy (optimistic).
+    assert.equal(store.listProviders("alice").providers.find((p) => p.id === "l1")?.healthy, true);
+    store.setLocalHealth({ l1: false });
+    assert.equal(store.listProviders("alice").providers.find((p) => p.id === "l1")?.healthy, false);
+    // Cloud healthy stays enabled-based (no localHealth map entry).
+    assert.equal(store.listProviders("alice").providers.find((p) => p.id === "c1")?.healthy, true);
+    store.setLocalHealth({ l1: true });
+    assert.equal(store.listProviders("alice").providers.find((p) => p.id === "l1")?.healthy, true);
+  });
+});

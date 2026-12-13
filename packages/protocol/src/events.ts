@@ -339,6 +339,7 @@ export const EVENTS: Readonly<Record<string, EventSpec>> = {
           "config",
           "auto_switch",
           "mode",
+          "local_fallback",
         ),
         placementFilter: enumOf("any", "local", "cloud"),
         autoSwitch: bool(),

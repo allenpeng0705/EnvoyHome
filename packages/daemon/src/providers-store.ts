@@ -80,6 +80,11 @@ interface ProviderStateFile {
    * New profiles inherit it. Not a per-profile choice.
    */
   localOnly?: boolean;
+  /**
+   * Daemon-wide. Under Local only: soft-fallback to cloud when local is unhealthy
+   * or local complete() fails (Design §8.2 / V-LLM-12). Default **true** when unset.
+   */
+  localCloudFallback?: boolean;
 }
 
 function placementFromKind(kind: WireProviderKind): Placement {
@@ -109,6 +114,8 @@ export class ProviderStore {
   private router = new MixRouter();
   private state: ProviderStateFile = { providers: [], modes: {}, routing: {} };
   private readonly statePath: string;
+  /** Runtime health for enabled local providers (id → healthy). Missing = assume healthy. */
+  private localHealth = new Map<string, boolean>();
 
   constructor(private readonly paths: HomePaths) {
     this.statePath = join(paths.providersDir, "providers.json");
@@ -268,10 +275,14 @@ export class ProviderStore {
     for (const rec of this.state.providers) {
       if (!rec.enabled) continue;
       const placement = rec.placement ?? placementFromKind(rec.kind);
+      const healthy =
+        placement === "local"
+          ? (this.localHealth.get(rec.id) ?? true)
+          : true;
       slots.push({
         provider: this.wireKindToProvider(rec),
         placement,
-        healthy: true,
+        healthy,
         profile: {
           placement,
           cloudKind: this.isCloudKind(rec.kind),
@@ -293,6 +304,27 @@ export class ProviderStore {
     }
     this.router = new MixRouter();
     this.router.setPool(slots);
+  }
+
+  /**
+   * Update runtime health for local provider ids and rebuild the MixRouter pool.
+   * Cloud slots stay healthy; unknown ids are ignored.
+   */
+  setLocalHealth(health: Record<string, boolean>): void {
+    for (const [id, ok] of Object.entries(health)) {
+      this.localHealth.set(id, ok);
+    }
+    this.rebuildRouter();
+  }
+
+  /** Design §8.2 / V-LLM-12 — default true when unset. */
+  isLocalCloudFallback(): boolean {
+    return this.state.localCloudFallback !== false;
+  }
+
+  async setLocalCloudFallback(enabled: boolean): Promise<void> {
+    this.state.localCloudFallback = enabled;
+    await this.persist();
   }
 
   getRouter(): MixRouter {
@@ -440,6 +472,7 @@ export class ProviderStore {
   isSharedLocalOnly(): boolean {
     return this.state.localOnly === true;
   }
+
 
   async setPlacementFilter(accountId: string, filter: PlacementFilter): Promise<void> {
     if (!this.state.routing) this.state.routing = {};
@@ -660,6 +693,15 @@ export class ProviderStore {
     this.secrets.set(id, trimmed);
   }
 
+  /** Enabled local-placement provider records (for health refresh). */
+  listEnabledLocalRecords(): ProviderRecord[] {
+    return this.state.providers.filter((p) => {
+      if (!p.enabled) return false;
+      const placement = p.placement ?? placementFromKind(p.kind);
+      return placement === "local";
+    });
+  }
+
   getRecord(id: string): ProviderRecord | undefined {
     return this.state.providers.find((p) => p.id === id);
   }
@@ -808,6 +850,8 @@ export class ProviderStore {
     autoModelSwitch: { enabled: boolean };
     /** Daemon-wide: every profile uses the shared local model. */
     localOnly: boolean;
+    /** Daemon-wide: Local only soft-fallback to cloud (default true). */
+    localCloudFallback: boolean;
   } {
     // Materialize adaptive routing + default for this account.
     const before = JSON.stringify(this.state.routing?.[accountId] ?? null);
@@ -818,26 +862,34 @@ export class ProviderStore {
     }
     const routing = this.routingForAccount(accountId);
     // Store keeps newest first (`unshift` + load migration).
-    const providers = this.state.providers.map((p) => ({
-      id: p.id,
-      kind: p.kind,
-      healthy: p.enabled,
-      enabled: p.enabled,
-      hasSecret: this.secrets.get(p.id) !== undefined,
-      placement: p.placement ?? placementFromKind(p.kind),
-      ...(p.baseUrl !== undefined ? { baseUrl: p.baseUrl } : {}),
-      ...(p.model !== undefined ? { model: p.model } : {}),
-      ...(p.label !== undefined ? { label: p.label } : {}),
-      ...(p.cost !== undefined ? { cost: p.cost } : {}),
-      ...(p.costRank !== undefined ? { costRank: p.costRank } : {}),
-      ...(p.paramCountB !== undefined ? { paramCountB: p.paramCountB } : {}),
-      ...(p.capabilityRank !== undefined ? { capabilityRank: p.capabilityRank } : {}),
-      ...(p.contextTokens !== undefined ? { contextTokens: p.contextTokens } : {}),
-      ...(p.supportsTools !== undefined ? { supportsTools: p.supportsTools } : {}),
-      ...(p.supportsVision !== undefined ? { supportsVision: p.supportsVision } : {}),
-      ...(p.supportsLogprobs !== undefined ? { supportsLogprobs: p.supportsLogprobs } : {}),
-      ...(p.latencyClass !== undefined ? { latencyClass: p.latencyClass } : {}),
-    }));
+    // Local `healthy` uses runtime probe map when known (V-LLM-12); else enabled.
+    const providers = this.state.providers.map((p) => {
+      const placement = p.placement ?? placementFromKind(p.kind);
+      let healthy = p.enabled;
+      if (p.enabled && placement === "local" && this.localHealth.has(p.id)) {
+        healthy = this.localHealth.get(p.id) === true;
+      }
+      return {
+        id: p.id,
+        kind: p.kind,
+        healthy,
+        enabled: p.enabled,
+        hasSecret: this.secrets.get(p.id) !== undefined,
+        placement,
+        ...(p.baseUrl !== undefined ? { baseUrl: p.baseUrl } : {}),
+        ...(p.model !== undefined ? { model: p.model } : {}),
+        ...(p.label !== undefined ? { label: p.label } : {}),
+        ...(p.cost !== undefined ? { cost: p.cost } : {}),
+        ...(p.costRank !== undefined ? { costRank: p.costRank } : {}),
+        ...(p.paramCountB !== undefined ? { paramCountB: p.paramCountB } : {}),
+        ...(p.capabilityRank !== undefined ? { capabilityRank: p.capabilityRank } : {}),
+        ...(p.contextTokens !== undefined ? { contextTokens: p.contextTokens } : {}),
+        ...(p.supportsTools !== undefined ? { supportsTools: p.supportsTools } : {}),
+        ...(p.supportsVision !== undefined ? { supportsVision: p.supportsVision } : {}),
+        ...(p.supportsLogprobs !== undefined ? { supportsLogprobs: p.supportsLogprobs } : {}),
+        ...(p.latencyClass !== undefined ? { latencyClass: p.latencyClass } : {}),
+      };
+    });
     return {
       providers,
       mode: this.modeForAccount(accountId),
@@ -848,6 +900,7 @@ export class ProviderStore {
       placementPreference: routing.placementPreference ?? "auto",
       autoModelSwitch: { enabled: routing.autoModelSwitch.enabled },
       localOnly: this.state.localOnly === true,
+      localCloudFallback: this.isLocalCloudFallback(),
     };
   }
 

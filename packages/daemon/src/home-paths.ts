@@ -37,6 +37,11 @@ export interface HomePaths {
   readonly localEngineStrataConfigJson: string;
   /** Strata control archive cache — `local-engine/strata-archives/`. */
   readonly localEngineStrataArchivesDir: string;
+  /**
+   * Writable XDG data home for Strata engine components (`$XDG_DATA_HOME/strata/…`).
+   * Avoids a root-owned `~/.local/share` breaking `strata launch` (Design §8.5.2).
+   */
+  readonly localEngineStrataXdgHome: string;
   /** Managed LibreOffice runtime (Design §9.5b / P2-K8). */
   readonly libreOfficeDir: string;
   readonly libreOfficeRuntimeDir: string;
@@ -102,6 +107,7 @@ export function homePaths(stateDir: string): HomePaths {
     localEngineStrataDataDir: join(stateDir, "local-engine", "strata-data"),
     localEngineStrataConfigJson: join(stateDir, "local-engine", "strata-config.json"),
     localEngineStrataArchivesDir: join(stateDir, "local-engine", "strata-archives"),
+    localEngineStrataXdgHome: join(stateDir, "local-engine", "strata-xdg"),
     libreOfficeDir: join(stateDir, "libreoffice"),
     libreOfficeRuntimeDir: join(stateDir, "libreoffice", "runtime"),
     libreOfficeDownloadsDir: join(stateDir, "libreoffice", "downloads"),

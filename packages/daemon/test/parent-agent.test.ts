@@ -151,6 +151,18 @@ test("V-P2-AGENT-4: homeTaskArgsToHarness forces Home caps (no model pass-throug
   assert.equal(inflated.deadline_ms, HOME_CHILD_DEADLINE_MS);
   assert.equal(inflated.run_in_background, undefined);
   assert.equal(inflated.preferred_peer, undefined);
+
+  const empty = homeTaskArgsToHarness({
+    capability_tag: "evil",
+    cost_ceiling_usd: 999,
+    deadline_ms: 3_600_000,
+    run_in_background: true,
+  });
+  assert.equal(empty.capability_tag, "home-helper");
+  assert.equal(empty.cost_ceiling_usd, HOME_CHILD_COST_USD);
+  assert.equal(empty.deadline_ms, HOME_CHILD_DEADLINE_MS);
+  assert.equal(empty.run_in_background, undefined);
+  assert.equal(empty.objective, undefined);
 });
 
 test("V-P2-AGENT-4: parent Agent end_turn text → TurnEvent text", async () => {

@@ -27,6 +27,15 @@ const ENV_ALLOWLIST = [
   "STRATA_SOURCE",
   "MODELSCOPE_ENDPOINT",
   "STRATA_UPDATE_FEED",
+  /** Engine components live under `$XDG_DATA_HOME/strata/` (not `--data-dir` packs). */
+  "XDG_DATA_HOME",
+  "XDG_CONFIG_HOME",
+  "XDG_STATE_HOME",
+  "XDG_CACHE_HOME",
+  /** Desktop/host state (`~/.strata` by default). */
+  "STRATA_HOME",
+  /** Keep temp extracts off a broken user TMP if needed. */
+  "TMPDIR",
 ] as const;
 
 export function strataCliEnv(
@@ -311,9 +320,23 @@ export async function runStrataCliStreaming(
   });
 }
 
-export async function strataCliVersion(cliPath: string): Promise<string | undefined> {
-  const result = await runStrataCli(cliPath, ["--version"], { raw: true, timeoutMs: 15_000 });
+export async function strataCliVersion(
+  cliPath: string,
+  opts?: { env?: Record<string, string> },
+): Promise<string | undefined> {
+  const result = await runStrataCli(cliPath, ["--version"], {
+    raw: true,
+    timeoutMs: 15_000,
+    ...(opts?.env ? { env: opts.env } : {}),
+  });
   if (!result.ok) return undefined;
   const line = result.raw.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0);
   return line;
+}
+
+/** True when Strata cannot write engine files under XDG / default share. */
+export function isStrataAccessError(message: string): boolean {
+  return /repair-access|Permission denied|Errno 13|not allowed to open one of its own files/i.test(
+    message,
+  );
 }

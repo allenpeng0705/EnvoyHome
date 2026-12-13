@@ -49,3 +49,4 @@ export {
   type ScoredCandidate,
 } from "./model-score.js";
 export { UsageTracker, type UsageCounters } from "./usage.js";
+export { isFailoverableProviderError } from "./failover.js";

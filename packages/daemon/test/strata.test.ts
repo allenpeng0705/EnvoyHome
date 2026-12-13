@@ -2,6 +2,7 @@
  * V-STRATA-1…5,7,8 — EnvoyHome Local Strata (Design §8.5.2 / P2-T).
  */
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, writeFile, chmod, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,20 +12,143 @@ import { ProviderStore } from "../dist/providers-store.js";
 import {
   assertHomeStrataSha256,
   HOME_STRATA_RELEASE_TAG,
+  isHomeStrataPackSourceFailoverable,
   resolveHomeStrataControlAsset,
   resolveHomeStrataControlDownloadUrls,
   resolveHomeStrataDownloadRegion,
+  resolveHomeStrataPackSourceAttempts,
 } from "../dist/local-engine/strata-manifest.js";
 import {
+  isStrataAccessError,
   parseStrataEnvelope,
   resolveStrataCliPath,
   runStrataCli,
+  strataCliEnv,
 } from "../dist/local-engine/strata-cli.js";
 import { buildStrataLaunchArgs, parseStrataPlanBytes } from "../dist/local-engine/strata-launch.js";
 import { HOME_STRATA_PORT, HOME_STRATA_PROVIDER_ID } from "../dist/local-engine/ports.js";
-import { StrataService, sha256Buffer } from "../dist/local-engine/strata-service.js";
+import {
+  StrataService,
+  modelMatchesStrataFamily,
+  sha256Buffer,
+} from "../dist/local-engine/strata-service.js";
 import { listHomeStrataCatalogWithFit } from "../dist/local-engine/strata-catalog.js";
 import { detectLocalPlatform } from "../dist/local-engine/platform.js";
+
+test("modelMatchesStrataFamily: Inkling/Qwen served ids; rejects cross-family stale probe", () => {
+  assert.equal(
+    modelMatchesStrataFamily("Inkling-2-Mini-SQ-10", {
+      family: "Inkling-2-Mini",
+      id: "inkling-2-mini",
+    }),
+    true,
+  );
+  assert.equal(
+    modelMatchesStrataFamily("qwen3.8-flash-next-q2_0", {
+      family: "Qwen3.8-Flash-Next",
+      id: "qwen3.8-flash-next",
+    }),
+    true,
+  );
+  assert.equal(
+    modelMatchesStrataFamily("qwen3.8-flash-next-q2_0", {
+      family: "Inkling-2-Mini",
+      id: "inkling-2-mini",
+    }),
+    false,
+  );
+  // Shared short tokens ("flash", "qwen3") must not cross-match packs.
+  assert.equal(
+    modelMatchesStrataFamily("qwen3.8-flash-next-q2_0", {
+      family: "Hy4-Flash",
+      id: "hy4-flash",
+    }),
+    false,
+  );
+  assert.equal(
+    modelMatchesStrataFamily("qwen3.8-flash-next-q2_0", {
+      family: "Qwen3.6-35B-A3B",
+      id: "qwen3.6-35b-a3b",
+    }),
+    false,
+  );
+});
+
+test("download/useNow: stale Qwen probe must not stick after switching to Inkling", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "eh-strata-stale-"));
+  const paths = homePaths(stateDir);
+  await mkdir(paths.providersDir, { recursive: true });
+  await mkdir(paths.secretsDir, { recursive: true });
+  await mkdir(paths.localEngineStrataDir, { recursive: true });
+  const providers = new ProviderStore(paths);
+  await providers.load();
+  // Pretend a prior Qwen Use-now left this row on the card.
+  await providers.setProvider({
+    id: HOME_STRATA_PROVIDER_ID,
+    kind: "local_openai_compat",
+    label: "Strata · Qwen 3.8 Flash Next",
+    baseUrl: `http://127.0.0.1:${HOME_STRATA_PORT}/v1`,
+    model: "qwen3.8-flash-next-q2_0",
+    enabled: true,
+    placement: "local",
+  });
+  await writeFile(
+    join(paths.localEngineStrataDir, process.platform === "win32" ? "strata.cmd" : "strata"),
+    process.platform === "win32" ? "@echo off\nexit /b 0\n" : "#!/bin/sh\nexit 0\n",
+    { mode: 0o755 },
+  );
+  let probeModel = "qwen3.8-flash-next-q2_0";
+  const strata = new StrataService(paths, providers, undefined, {
+    probeModels: async () => ({
+      running: true,
+      modelCount: 1,
+      keyAccepted: true,
+      firstModelId: probeModel,
+    }),
+    freeBytes: async () => 100 * 1024 * 1024 * 1024,
+    waitForReady: async () => {},
+  });
+  await strata.load();
+  await writeFile(
+    paths.localEngineStrataConfigJson,
+    JSON.stringify({
+      enabled: true,
+      packReady: true,
+      activeFamilyId: "qwen3.8-flash-next",
+      activeModelId: "qwen3.8-flash-next-q2_0",
+      downloadRegion: "auto",
+      apiKey: "c".repeat(32),
+      cliVersion: "0.0.0-test",
+    }),
+    { mode: 0o600 },
+  );
+  await strata.load();
+
+  // Operator picks Inkling while /v1/models still returns the old Qwen id first.
+  probeModel = "qwen3.8-flash-next-q2_0";
+  await strata.downloadModel("inkling-2-mini");
+  for (let i = 0; i < 80; i++) {
+    if (!(await strata.getStatus()).operationInProgress) break;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  const mid = providers.getRecord(HOME_STRATA_PROVIDER_ID);
+  assert.ok(mid?.model && !/qwen/i.test(mid.model), `expected Inkling catalog id, got ${mid?.model}`);
+  assert.match(String(mid?.model), /Inkling/i);
+  assert.match(String(mid?.label), /Inkling/i);
+  // Already selected before download — must stay enabled (not silent cloud soft-fallback).
+  assert.equal(mid?.enabled, true);
+
+  // After the new pack serves its real id, prefer the probed Inkling id.
+  probeModel = "Inkling-2-Mini-SQ-10";
+  await strata.useNow();
+  for (let i = 0; i < 80; i++) {
+    if (!(await strata.getStatus()).operationInProgress) break;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  const after = providers.getRecord(HOME_STRATA_PROVIDER_ID);
+  assert.equal(after?.model, "Inkling-2-Mini-SQ-10");
+  assert.equal(after?.enabled, true);
+});
 
 test("V-STRATA-1: pin resolves + sha256 fail-closed; never install scripts", () => {
   const asset = resolveHomeStrataControlAsset(detectLocalPlatform());
@@ -82,6 +206,193 @@ test("China region prefers operator CDN (download.envoymesh.cn)", () => {
     env: {},
   });
   assert.match(globalUrls[0]!, /github\.com\/Niko1221\/Strata\//);
+});
+
+test("pack source attempts: cn ModelScope→mirror→HF; global HF→mirror→ModelScope", () => {
+  const cn = resolveHomeStrataPackSourceAttempts("cn");
+  assert.deepEqual(
+    cn.map((a) => a.id),
+    ["modelscope", "hf-mirror", "huggingface"],
+  );
+  assert.equal(cn[0]!.env.STRATA_SOURCE, "modelscope");
+  assert.equal(cn[1]!.env.HF_ENDPOINT, "https://hf-mirror.com");
+  assert.equal(cn[2]!.env.STRATA_SOURCE, "huggingface");
+
+  const global = resolveHomeStrataPackSourceAttempts("global");
+  assert.deepEqual(
+    global.map((a) => a.id),
+    ["huggingface", "hf-mirror", "modelscope"],
+  );
+  assert.equal(global[0]!.env.HF_ENDPOINT, "https://huggingface.co");
+  assert.equal(global[2]!.env.STRATA_SOURCE, "modelscope");
+
+  assert.equal(
+    isHomeStrataPackSourceFailoverable("failed to connect to modelscope"),
+    true,
+  );
+  assert.equal(
+    isHomeStrataPackSourceFailoverable("connection refused huggingface.co"),
+    true,
+  );
+  assert.equal(isHomeStrataPackSourceFailoverable("cancelled"), false);
+  assert.equal(
+    isHomeStrataPackSourceFailoverable("envoyhome.strata_disk_insufficient: need bytes"),
+    false,
+  );
+  assert.equal(
+    isHomeStrataPackSourceFailoverable("no engine for this computer", "cli-error"),
+    false,
+  );
+});
+
+test("CN pack download falls back past ModelScope to Hugging Face", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "eh-strata-srcfb-"));
+  const paths = homePaths(stateDir);
+  await mkdir(paths.providersDir, { recursive: true });
+  await mkdir(paths.secretsDir, { recursive: true });
+  await mkdir(paths.localEngineStrataDir, { recursive: true });
+  const providers = new ProviderStore(paths);
+  await providers.load();
+
+  const fakeCli = join(paths.localEngineStrataDir, "strata");
+  const sourcesLog = join(stateDir, "sources.log");
+  await writeFile(
+    fakeCli,
+    `#!/bin/sh
+printf '%s\\n' "$STRATA_SOURCE|$HF_ENDPOINT" >> "${sourcesLog}"
+if echo "$@" | grep -q -- '--version'; then echo 'strata 0.0.0-test'; exit 0; fi
+if echo "$@" | grep -q -- '--stop'; then echo '{"schema_version":1,"ok":true}'; exit 0; fi
+if [ "$STRATA_SOURCE" = "modelscope" ]; then
+  echo '{"schema_version":1,"ok":false,"error":{"code":"network","message":"failed to connect to modelscope"}}'
+  exit 1
+fi
+if echo "$@" | grep -q -- '--plan'; then
+  echo '{"schema_version":1,"ok":true,"plan":{"download":{"download_gb":1}}}'
+  exit 0
+fi
+echo '{"schema_version":1,"ok":true,"serving":true}'
+exit 0
+`,
+    { mode: 0o755 },
+  );
+  await chmod(fakeCli, 0o755);
+
+  let probeRunning = false;
+  const strata = new StrataService(paths, providers, undefined, {
+    probeModels: async () => ({
+      running: probeRunning,
+      modelCount: probeRunning ? 1 : 0,
+      ...(probeRunning ? { keyAccepted: true, firstModelId: "Inkling-2-Mini" } : {}),
+    }),
+    freeBytes: async () => 100 * 1024 * 1024 * 1024,
+    waitForReady: async () => {
+      probeRunning = true;
+    },
+  });
+  await strata.load();
+  await strata.setDownloadRegion("cn");
+  await writeFile(
+    paths.localEngineStrataConfigJson,
+    JSON.stringify({
+      enabled: false,
+      packReady: false,
+      downloadRegion: "cn",
+      apiKey: "b".repeat(32),
+      cliVersion: "0.0.0-test",
+    }),
+    { mode: 0o600 },
+  );
+  await strata.load();
+
+  await strata.downloadModel("inkling-2-mini");
+  for (let i = 0; i < 80; i++) {
+    if (!(await strata.getStatus()).operationInProgress) break;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  const st = await strata.getStatus();
+  assert.equal(st.operationInProgress, false);
+  assert.equal(st.packReady, true, st.lastError?.message ?? "expected pack ready after HF fallback");
+  assert.equal(st.phase, "serving");
+
+  const log = await readFile(sourcesLog, "utf8");
+  assert.match(log, /modelscope/);
+  assert.match(log, /huggingface/);
+});
+
+test("global pack download falls back to ModelScope when Hugging Face fails", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "eh-strata-gfb-"));
+  const paths = homePaths(stateDir);
+  await mkdir(paths.providersDir, { recursive: true });
+  await mkdir(paths.secretsDir, { recursive: true });
+  await mkdir(paths.localEngineStrataDir, { recursive: true });
+  const providers = new ProviderStore(paths);
+  await providers.load();
+
+  const fakeCli = join(paths.localEngineStrataDir, "strata");
+  await writeFile(
+    fakeCli,
+    `#!/bin/sh
+printf '%s\\n' "$STRATA_SOURCE|$HF_ENDPOINT" >> "${join(stateDir, "sources.log")}"
+if echo "$@" | grep -q -- '--version'; then echo 'strata 0.0.0-test'; exit 0; fi
+if echo "$@" | grep -q -- '--stop'; then echo '{"schema_version":1,"ok":true}'; exit 0; fi
+# Fail official HF (and mirror) — succeed only on ModelScope.
+if [ "$STRATA_SOURCE" = "huggingface" ] || [ -z "$STRATA_SOURCE" ]; then
+  echo '{"schema_version":1,"ok":false,"error":{"code":"network","message":"connection refused huggingface.co"}}'
+  exit 1
+fi
+if echo "$@" | grep -q -- '--plan'; then
+  echo '{"schema_version":1,"ok":true,"plan":{"download":{"download_gb":1}}}'
+  exit 0
+fi
+echo '{"schema_version":1,"ok":true,"serving":true}'
+exit 0
+`,
+    { mode: 0o755 },
+  );
+  await chmod(fakeCli, 0o755);
+
+  let probeRunning = false;
+  const strata = new StrataService(paths, providers, undefined, {
+    probeModels: async () => ({
+      running: probeRunning,
+      modelCount: probeRunning ? 1 : 0,
+      ...(probeRunning ? { keyAccepted: true, firstModelId: "Inkling-2-Mini" } : {}),
+    }),
+    freeBytes: async () => 100 * 1024 * 1024 * 1024,
+    waitForReady: async () => {
+      probeRunning = true;
+    },
+  });
+  await strata.load();
+  await writeFile(
+    paths.localEngineStrataConfigJson,
+    JSON.stringify({
+      enabled: false,
+      packReady: false,
+      downloadRegion: "global",
+      apiKey: "c".repeat(32),
+      cliVersion: "0.0.0-test",
+    }),
+    { mode: 0o600 },
+  );
+  await strata.load();
+
+  await strata.downloadModel("inkling-2-mini");
+  for (let i = 0; i < 80; i++) {
+    if (!(await strata.getStatus()).operationInProgress) break;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  const st = await strata.getStatus();
+  assert.equal(st.operationInProgress, false);
+  assert.equal(
+    st.packReady,
+    true,
+    st.lastError?.message ?? "expected pack ready after ModelScope fallback",
+  );
+
+  const log = await readFile(join(stateDir, "sources.log"), "utf8");
+  assert.match(log, /huggingface/);
+  assert.match(log, /modelscope/);
 });
 
 test("V-STRATA-2: CLI JSON adapter treats exit-0-with-error as failure", async () => {
@@ -421,4 +732,184 @@ test("V-STRATA-1 install: CDN is cdn-trusted; GitHub/proxy sha256 fail-closed (A
   assert.ok(badSt.lastError, "install must surface lastError on sha mismatch");
   assert.match(badSt.lastError.message, /sha256|download_failed/i);
   void sha256Buffer;
+});
+
+test("XDG isolation env overrides root-owned ~/.local/share defaults", () => {
+  const env = strataCliEnv(
+    {
+      PATH: "/usr/bin",
+      XDG_DATA_HOME: "/bad/root-share",
+      XDG_CONFIG_HOME: "/bad/config",
+      TMPDIR: "/bad/tmp",
+    },
+    {
+      XDG_DATA_HOME: "/tmp/eh-strata-xdg",
+      XDG_CONFIG_HOME: "/tmp/eh-strata-xdg/config",
+      XDG_STATE_HOME: "/tmp/eh-strata-xdg/state",
+      XDG_CACHE_HOME: "/tmp/eh-strata-xdg/cache",
+      STRATA_HOME: "/tmp/eh-strata-xdg/strata-home",
+      TMPDIR: "/tmp/eh-strata-xdg/tmp",
+    },
+  );
+  assert.equal(env.XDG_DATA_HOME, "/tmp/eh-strata-xdg");
+  assert.equal(env.XDG_CONFIG_HOME, "/tmp/eh-strata-xdg/config");
+  assert.equal(env.TMPDIR, "/tmp/eh-strata-xdg/tmp");
+  assert.equal(env.STRATA_HOME, "/tmp/eh-strata-xdg/strata-home");
+  assert.equal(env.PATH, "/usr/bin");
+  assert.equal(
+    isStrataAccessError(
+      "Permission denied: '/Users/x/.local/share/strata' — run strata repair-access",
+    ),
+    true,
+  );
+  assert.equal(isStrataAccessError("model not found"), false);
+  assert.ok(homePaths("/tmp/eh").localEngineStrataXdgHome.endsWith("strata-xdg"));
+});
+
+test("repairAccess creates writable strata-xdg tree", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "eh-strata-repair-"));
+  const paths = homePaths(stateDir);
+  await mkdir(paths.providersDir, { recursive: true });
+  await mkdir(paths.secretsDir, { recursive: true });
+  const providers = new ProviderStore(paths);
+  await providers.load();
+  const strata = new StrataService(paths, providers, undefined, {
+    probeModels: async () => ({ running: false, modelCount: 0 }),
+  });
+  await strata.load();
+  const ans = await strata.repairAccess();
+  assert.equal(ans.ok, true);
+  assert.equal(existsSync(paths.localEngineStrataXdgHome), true);
+  assert.equal(existsSync(join(paths.localEngineStrataXdgHome, "strata", "components")), true);
+  assert.equal(existsSync(join(paths.localEngineStrataXdgHome, "tmp")), true);
+});
+
+test("uninstall: idle CLI removes install dir without stop hang; borrowed refused", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "eh-strata-un-"));
+  const paths = homePaths(stateDir);
+  await mkdir(paths.providersDir, { recursive: true });
+  await mkdir(paths.secretsDir, { recursive: true });
+  await mkdir(paths.localEngineStrataDir, { recursive: true });
+  await mkdir(paths.localEngineStrataArchivesDir, { recursive: true });
+  const providers = new ProviderStore(paths);
+  await providers.load();
+
+  const fakeCli = join(paths.localEngineStrataDir, "strata");
+  await writeFile(
+    fakeCli,
+    `#!/bin/sh
+if echo "$@" | grep -q -- '--stop'; then
+  sleep 30
+  echo '{"schema_version":1,"ok":true}'
+  exit 0
+fi
+echo '{"schema_version":1,"ok":true}'
+exit 0
+`,
+    { mode: 0o755 },
+  );
+  await chmod(fakeCli, 0o755);
+  await writeFile(join(paths.localEngineStrataArchivesDir, "keep.bin"), "x");
+  await writeFile(
+    paths.localEngineStrataConfigJson,
+    JSON.stringify({
+      enabled: true,
+      packReady: false,
+      downloadRegion: "auto",
+      cliVersion: "0.0.0-test",
+    }),
+    { mode: 0o600 },
+  );
+
+  await providers.setProvider({
+    id: HOME_STRATA_PROVIDER_ID,
+    kind: "local_openai_compat",
+    enabled: true,
+    placement: "local",
+    baseUrl: "http://127.0.0.1:18794/v1",
+    model: "test",
+  });
+
+  const strata = new StrataService(paths, providers, undefined, {
+    probeModels: async () => ({ running: false, modelCount: 0 }),
+  });
+  await strata.load();
+  assert.equal((await strata.getStatus()).cliInstalled, true);
+
+  // Idle uninstall must not invoke a long `--stop` (would trip desktop RPC timeout).
+  const t0 = Date.now();
+  const ans = await strata.uninstall({ deleteModels: false });
+  assert.equal(ans.ok, true);
+  assert.ok(Date.now() - t0 < 5_000, "idle uninstall must finish quickly");
+  assert.equal((await strata.getStatus()).cliInstalled, false);
+  assert.equal(existsSync(fakeCli), false);
+  assert.equal(existsSync(paths.localEngineStrataArchivesDir), false);
+  assert.equal(providers.getRecord(HOME_STRATA_PROVIDER_ID), undefined);
+
+  // Replant + borrowed refuse
+  await mkdir(paths.localEngineStrataDir, { recursive: true });
+  await writeFile(fakeCli, "#!/bin/sh\necho ok\n", { mode: 0o755 });
+  await chmod(fakeCli, 0o755);
+  const borrowed = new StrataService(paths, providers, undefined, {
+    probeModels: async () => ({ running: true, modelCount: 1 }),
+  });
+  await borrowed.load();
+  await assert.rejects(() => borrowed.uninstall(), /borrowed/);
+  assert.equal(existsSync(fakeCli), true);
+});
+
+test("uninstall: jobEpoch blocks late install rename after wipe", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "eh-strata-race-"));
+  const paths = homePaths(stateDir);
+  await mkdir(paths.providersDir, { recursive: true });
+  await mkdir(paths.secretsDir, { recursive: true });
+  const providers = new ProviderStore(paths);
+  await providers.load();
+
+  let extractStarted: () => void = () => {};
+  const extractGate = new Promise<void>((resolve) => {
+    extractStarted = resolve;
+  });
+  let finishExtract: () => void = () => {};
+  const extractHold = new Promise<void>((resolve) => {
+    finishExtract = resolve;
+  });
+
+  const asset = resolveHomeStrataControlAsset(detectLocalPlatform());
+  if (!asset) return;
+
+  const strata = new StrataService(paths, providers, undefined, {
+    downloadFile: async (_url, dest) => {
+      await writeFile(dest, Buffer.alloc(10_500_000, 1));
+    },
+    extractArchive: async (_archive, dest) => {
+      extractStarted();
+      await extractHold;
+      await mkdir(dest, { recursive: true });
+      await writeFile(join(dest, "strata"), "#!/bin/sh\necho ok\n", { mode: 0o755 });
+      await chmod(join(dest, "strata"), 0o755);
+    },
+    sha256File: async () => asset.sha256,
+    freeBytes: async () => 100 * 1024 * 1024 * 1024,
+    probeModels: async () => ({ running: false, modelCount: 0 }),
+  });
+  await strata.load();
+  await strata.setDownloadRegion("global");
+
+  await strata.install();
+  await extractGate;
+  // Uninstall while extract is held — bumps epoch; release extract so the job
+  // can settle (and self-clean) without waiting the 60s uninstall backup cap.
+  const unPromise = strata.uninstall({ deleteModels: false });
+  await new Promise((r) => setTimeout(r, 30));
+  finishExtract();
+  const un = await unPromise;
+  assert.equal(un.ok, true);
+  for (let i = 0; i < 40; i++) {
+    if (!(await strata.getStatus()).operationInProgress) break;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  assert.equal((await strata.getStatus()).cliInstalled, false);
+  assert.equal(existsSync(join(paths.localEngineStrataDir, "strata")), false);
+  assert.equal((await strata.getStatus()).lastError, undefined);
 });

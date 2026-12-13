@@ -2145,6 +2145,8 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
         autoModelSwitch: obj({ enabled: bool() }, ["enabled"]),
         /** Daemon-wide: every profile uses the shared local model. */
         localOnly: bool(),
+        /** Daemon-wide: Local only soft-fallback to cloud (default true; Design §8.2). */
+        localCloudFallback: bool(),
       },
       ["providers", "mode", "placementFilter", "autoModelSwitch"],
     ),
@@ -2260,6 +2262,15 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
       { accountId: str(), enabled: bool() },
       ["enabled"],
     ),
+    result: obj({ ok: bool() }, ["ok"]),
+  },
+  "home.setLocalCloudFallback": {
+    group: "channels",
+    scope: "owner-scope",
+    paramsOptional: false,
+    summary:
+      "Daemon-wide: under Local only, soft-fallback to cloud when local is unavailable or fails (default on; Design §8.2 / V-LLM-12)",
+    params: obj({ enabled: bool() }, ["enabled"]),
     result: obj({ ok: bool() }, ["ok"]),
   },
   "home.getLocalEngineStatus": {
@@ -2561,6 +2572,7 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
             phase: str(),
             label: str(),
             fraction: num({ minimum: 0, maximum: 1 }),
+            familyId: str(),
           },
           ["phase"],
         ),
@@ -2644,6 +2656,15 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
     summary: "Stop Strata, remove provider, delete CLI (optional packs)",
     params: obj({ deleteModels: bool() }),
     result: obj({ ok: bool() }, ["ok"]),
+  },
+  "home.repairStrataAccess": {
+    group: "channels",
+    scope: "owner-scope",
+    paramsOptional: true,
+    summary:
+      "Ensure Home-owned Strata XDG/runtime dirs are writable; best-effort strata repair-access (§8.5.2)",
+    params: obj({}),
+    result: obj({ ok: bool(), message: str() }, ["ok", "message"]),
   },
   "home.setStrataDownloadRegion": {
     group: "channels",
