@@ -2696,16 +2696,25 @@ pre {
   list-style: none;
   cursor: pointer;
   margin-bottom: 0;
+  /* Match spawn card title left edge — chevron sits on the right. */
+  position: relative;
+  padding-right: 1.25rem;
+  width: 100%;
 }
 
-.le-section-summary::-webkit-details-marker {
+.le-section-summary::-webkit-details-marker,
+.le-section-summary::marker {
   display: none;
+  content: "";
 }
 
 .le-section-summary::before {
   content: "▸";
-  margin-right: 0.4rem;
+  position: absolute;
+  right: 0;
+  top: 0.2rem;
   color: var(--muted);
+  pointer-events: none;
 }
 
 details.le-section[open] > .le-section-summary::before {
