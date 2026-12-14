@@ -1,12 +1,12 @@
 /**
  * strata-control CLI adapter (Design §8.5.2 / V-STRATA-2).
  * Peer: ../EnvoyMesh/apps/node/src/envoy-local-strata-cli.ts
- * Absolute-path argv spawn — never a shell. Never trust exit codes alone.
+ * Absolute-path argv spawn (Windows `.cmd` via `cmd.exe /d /s /c`). Never trust exit codes alone.
  */
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 /** Windows control zips ship `bin/strata.cmd` + bundled Python — no `strata.exe` (v0.2.29 CDN). */
 const CLI_BASENAMES = new Set(["strata", "strata.exe", "strata.cmd"]);
@@ -141,6 +141,30 @@ function sanitizeExecError(error: Error & { code?: unknown; signal?: unknown }):
   return "process failed";
 }
 
+/**
+ * Windows control entry is `bin/strata.cmd` — Node must invoke via `cmd.exe /c`,
+ * not `execFile` directly on the `.cmd` (spawn-failed / no JSON envelope).
+ */
+export function resolveStrataCliInvocation(
+  cliPath: string,
+  args: readonly string[],
+  platform: NodeJS.Platform = process.platform,
+): { file: string; argv: string[] } {
+  if (platform === "win32" && /\.(cmd|bat)$/i.test(cliPath)) {
+    const comspec = process.env.ComSpec ?? "cmd.exe";
+    return { file: comspec, argv: ["/d", "/s", "/c", cliPath, ...args] };
+  }
+  return { file: cliPath, argv: [...args] };
+}
+
+/** Bundled `strata.py` + `python/` live next to `bin/` on Windows zips (optional; `strata.cmd` resolves ROOT via `%~dp0`). */
+export function strataCliWorkdir(cliPath: string): string | undefined {
+  if (!/\.(cmd|bat)$/i.test(cliPath)) return undefined;
+  const root = join(dirname(cliPath), "..");
+  if (existsSync(join(root, "strata.py"))) return root;
+  return undefined;
+}
+
 export interface RunStrataCliOptions {
   timeoutMs?: number;
   env?: Record<string, string>;
@@ -154,16 +178,19 @@ export async function runStrataCli(
   opts: RunStrataCliOptions = {},
 ): Promise<StrataCliResult> {
   const finalArgs = opts.raw ? [...args] : [...args, "--no-tui", "--output", "json"];
+  const { file, argv } = resolveStrataCliInvocation(cliPath, finalArgs);
+  const cwd = strataCliWorkdir(cliPath);
   return new Promise((resolvePromise) => {
     try {
       execFile(
-        cliPath,
-        finalArgs,
+        file,
+        argv,
         {
           timeout: opts.timeoutMs ?? 60_000,
           env: strataCliEnv(process.env, opts.env),
           windowsHide: true,
           maxBuffer: 16 * 1024 * 1024,
+          ...(cwd ? { cwd } : {}),
         },
         (error, stdout, stderr) => {
           const out = String(stdout ?? "");
@@ -253,6 +280,8 @@ export async function runStrataCliStreaming(
 ): Promise<StrataCliResult> {
   const timeoutMs = opts.timeoutMs ?? 6 * 60 * 60 * 1000;
   const finalArgs = [...args, "--no-tui", "--output", "json"];
+  const { file, argv } = resolveStrataCliInvocation(cliPath, finalArgs);
+  const cwd = strataCliWorkdir(cliPath);
   return new Promise((resolvePromise) => {
     let child: ReturnType<typeof spawn> | undefined;
     let aborted = false;
@@ -271,10 +300,11 @@ export async function runStrataCliStreaming(
     };
 
     try {
-      child = spawn(cliPath, finalArgs, {
+      child = spawn(file, argv, {
         env: strataCliEnv(process.env, opts.env),
         windowsHide: true,
         stdio: ["ignore", "pipe", "pipe"],
+        ...(cwd ? { cwd } : {}),
       });
     } catch (err) {
       settle({ ok: false, kind: "spawn-failed", message: sanitizeExecError(err as Error) });

@@ -40,7 +40,6 @@ import {
   resolveStrataCliPathAsync,
   runStrataCli,
   runStrataCliStreaming,
-  strataCliVersion,
 } from "./strata-cli.js";
 import { assertTarEntriesSafe, assertZipEntriesSafe } from "./integrity.js";
 import { buildStrataLaunchArgs, parseStrataPlanBytes } from "./strata-launch.js";
@@ -873,10 +872,31 @@ export class StrataService {
       if (!finalCli) {
         throw new Error("envoyhome.strata_extract_failed: strata binary missing after move");
       }
-      const ver = await strataCliVersion(finalCli, {
-        env: await this.strataProcessEnv(),
+      const smokeEnv = await this.strataProcessEnv();
+      const smoke = await runStrataCli(finalCli, ["--version"], {
+        raw: true,
+        timeoutMs: 30_000,
+        env: smokeEnv,
       });
-      this.config.cliVersion = ver ?? asset.controlVersion;
+      if (!smoke.ok) {
+        await rm(this.paths.localEngineStrataDir, { recursive: true, force: true }).catch(
+          () => undefined,
+        );
+        const detail =
+          smoke.kind === "spawn-failed" || smoke.kind === "timeout"
+            ? `${smoke.kind}: ${smoke.message}`
+            : smoke.kind === "bad-output"
+              ? `bad-output: ${smoke.raw.slice(0, 200)}`
+              : smoke.kind;
+        throw new Error(
+          `envoyhome.strata_extract_failed: installed CLI did not run (${detail})`,
+        );
+      }
+      const verLine = smoke.raw
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .find((l) => l.length > 0);
+      this.config.cliVersion = verLine ?? asset.controlVersion;
       this.config.enabled = true;
       await this.save();
       this.phase = "installed";

@@ -23,8 +23,10 @@ import {
   parseStrataEnvelope,
   resolveStrataCliPath,
   resolveStrataCliPathAsync,
+  resolveStrataCliInvocation,
   runStrataCli,
   strataCliEnv,
+  strataCliWorkdir,
 } from "../dist/local-engine/strata-cli.js";
 import { buildStrataLaunchArgs, parseStrataPlanBytes } from "../dist/local-engine/strata-launch.js";
 import { HOME_STRATA_PORT, HOME_STRATA_PROVIDER_ID } from "../dist/local-engine/ports.js";
@@ -41,7 +43,15 @@ async function plantMockStrataCliExtract(destDir: string): Promise<void> {
   await mkdir(destDir, { recursive: true });
   if (process.platform === "win32") {
     await mkdir(join(destDir, "bin"), { recursive: true });
-    await writeFile(join(destDir, "bin", "strata.cmd"), "@echo off\r\n");
+    await writeFile(join(destDir, "strata.py"), "# mock\r\n");
+    await writeFile(
+      join(destDir, "bin", "strata.cmd"),
+      `@echo off\r
+if "%~1"=="--version" (echo strata 0.0.0-test & exit /b 0)\r
+echo {"schema_version":1,"ok":true}\r
+exit /b 0\r
+`,
+    );
     return;
   }
   const cli = join(destDir, "strata");
@@ -59,14 +69,34 @@ test("resolveStrataCliPathAsync: finds nested windows-style strata.exe", async (
   assert.ok(found?.endsWith("strata.exe"));
 });
 
+test("resolveStrataCliInvocation: Windows .cmd runs via cmd.exe /c", () => {
+  const cli = "C:\\EnvoyHome\\local-engine\\strata\\bin\\strata.cmd";
+  const inv = resolveStrataCliInvocation(
+    cli,
+    ["launch", "--plan", "--no-tui", "--output", "json"],
+    "win32",
+  );
+  assert.equal(inv.file, process.env.ComSpec ?? "cmd.exe");
+  assert.deepEqual(inv.argv.slice(0, 4), ["/d", "/s", "/c", cli]);
+  assert.equal(inv.argv[4], "launch");
+  const unix = resolveStrataCliInvocation("/usr/bin/strata", ["launch"], "linux");
+  assert.equal(unix.file, "/usr/bin/strata");
+  assert.deepEqual(unix.argv, ["launch"]);
+});
+
 test("resolveStrataCliPath: finds bin/strata.cmd (Windows CDN control zip layout)", async () => {
   const root = await mkdtemp(join(tmpdir(), "eh-strata-cmd-"));
   await mkdir(join(root, "bin"), { recursive: true });
+  await writeFile(join(root, "strata.py"), "# mock\n");
   await writeFile(join(root, "bin", "strata.cmd"), "@echo off\r\n");
   const found = resolveStrataCliPath(root);
   assert.ok(found?.replace(/\\/g, "/").endsWith("bin/strata.cmd"));
   const deep = await resolveStrataCliPathAsync(root);
   assert.equal(deep, found);
+  assert.equal(
+    strataCliWorkdir(found!)?.replace(/\\/g, "/"),
+    root.replace(/\\/g, "/"),
+  );
 });
 
 test("modelMatchesStrataFamily: Inkling/Qwen served ids; rejects cross-family stale probe", () => {
