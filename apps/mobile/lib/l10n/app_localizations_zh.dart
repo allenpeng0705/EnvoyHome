@@ -1763,7 +1763,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get modelsSectionLocalHint =>
-      '对话同一时间只用一种本地引擎。默认 llama.cpp；需要时再使用 Strata 或 Ollama。';
+      '对话同一时间只用一种本地引擎。桌面端 Strata 排在首位；轻量对话可用 llama.cpp 或 Ollama。';
 
   @override
   String get modelsAddProvider => 'Add cloud provider';

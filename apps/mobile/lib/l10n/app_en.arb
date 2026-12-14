@@ -783,7 +783,7 @@
   "modelsSectionProviders": "Cloud providers",
   "modelsSectionProvidersHint": "Add API keys and set the cloud default. Chat still follows Routing.",
   "modelsSectionLocal": "Local on this home",
-  "modelsSectionLocalHint": "One local engine at a time for chat. Default: llama.cpp — Strata or Ollama when you need them.",
+  "modelsSectionLocalHint": "One local engine at a time for chat. Strata first on desktop; llama.cpp or Ollama for lighter local chat.",
   "modelsAddProvider": "Add cloud provider",
   "modelsApiKey": "API key",
   "modelsUpdateApiKey": "Update API key",

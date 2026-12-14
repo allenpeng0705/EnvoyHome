@@ -606,10 +606,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     stoppers.push(() => meshPeer?.stop() ?? Promise.resolve());
   }
 
+  await strata.restoreOnBoot();
   await localEngine.restoreOnBoot();
   stoppers.push(() => turns.drainForTests().catch(() => undefined));
   stoppers.push(() => localEngine.stop());
-  await strata.restoreOnBoot();
   stoppers.push(() => strata.haltIfWeStarted());
   stoppers.push(() => demoHa.stop(channels).catch(() => undefined));
   stoppers.push(() => demoMqtt.stop(channels).catch(() => undefined));

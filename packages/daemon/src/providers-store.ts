@@ -16,6 +16,10 @@ import {
   type ProviderSlot,
 } from "@envoyhome/providers";
 import type { HomePaths } from "./home-paths.js";
+import {
+  compareLocalProvidersByPriority,
+  pickPreferredLocalProvider,
+} from "./local-engine/local-provider-priority.js";
 import { wrapHomeLocalChatProvider } from "./local-engine/wire-model.js";
 
 export type WireProviderKind =
@@ -403,7 +407,7 @@ export class ProviderStore {
       this.state.routing![accountId] = routing;
       return;
     }
-    routing.defaultProviderId = locals[0]!.id;
+    routing.defaultProviderId = pickPreferredLocalProvider(locals)!.id;
     this.state.routing![accountId] = routing;
   }
 
@@ -887,7 +891,19 @@ export class ProviderStore {
     const routing = this.routingForAccount(accountId);
     // Store keeps newest first (`unshift` + load migration).
     // Local `healthy` uses runtime probe map when known (V-LLM-12); else enabled.
-    const providers = this.state.providers.map((p) => {
+    const sortedForList = this.state.providers
+      .map((p, index) => ({ p, index }))
+      .sort((a, b) => {
+        const aLocal = !this.isCloudKind(a.p.kind);
+        const bLocal = !this.isCloudKind(b.p.kind);
+        if (aLocal && bLocal) {
+          const byPriority = compareLocalProvidersByPriority(a.p, b.p);
+          if (byPriority !== 0) return byPriority;
+        }
+        return a.index - b.index;
+      })
+      .map((x) => x.p);
+    const providers = sortedForList.map((p) => {
       const placement = p.placement ?? placementFromKind(p.kind);
       let healthy = p.enabled;
       if (p.enabled && placement === "local" && this.localHealth.has(p.id)) {

@@ -33,6 +33,29 @@ test("adaptive default: one cloud → cloud", async () => {
   });
 });
 
+test("default local provider prefers Strata over llama when Strata is selected", async () => {
+  await withStore(async (store) => {
+    await store.setProvider({
+      id: "envoyhome-local",
+      kind: "local_llama_cpp",
+      baseUrl: "http://127.0.0.1:18792/v1",
+      enabled: true,
+    });
+    await store.setProvider({
+      id: "envoyhome-strata",
+      kind: "local_openai_compat",
+      baseUrl: "http://127.0.0.1:18794/v1",
+      enabled: true,
+    });
+    const listed = store.listProviders("default");
+    assert.equal(listed.defaultProviderId, "envoyhome-strata");
+    const ids = listed.providers.map((p) => String(p.id));
+    const si = ids.indexOf("envoyhome-strata");
+    const li = ids.indexOf("envoyhome-local");
+    assert.ok(si >= 0 && li >= 0 && si < li);
+  });
+});
+
 test("adaptive default: only local → local", async () => {
   await withStore(async (store) => {
     await store.setProvider({

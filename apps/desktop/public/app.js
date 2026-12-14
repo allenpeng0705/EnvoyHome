@@ -10981,18 +10981,19 @@ async function showView(id) {
         const strataOn = strataStatus.providerSelected === true;
         const strataBusy = strataStatus.operationInProgress === true;
         const strataAwaitingStart = strataServingAwaitingSelect(strataStatus);
-        // Highlight exactly one engine: Strata when selected; else Ollama; else llama default.
-        const spawnSectionActive = !ollamaOn && !strataOn;
+        const nothingLocalSelected = !spawnOn && !ollamaOn && !strataOn;
+        const spawnSectionActive = spawnOn;
         const ollamaSectionActive = ollamaOn && !strataOn;
-        const strataSectionActive = strataOn;
-        // One focus engine open: Strata setup / jobs / serving-awaiting-Start collapses llama + Ollama.
-        // Keep Strata open after CLI install even while llama.cpp is still enabled
-        // (install does not clear other locals — only Start does).
+        const strataSectionActive = strataOn || (nothingLocalSelected && !strataBusy);
         const strataSetupOpen =
           Boolean(strataStatus.cliInstalled) && !strataOn && !ollamaOn;
         const strataDetailsOpen =
-          strataBusy || strataOn || strataSetupOpen || strataAwaitingStart;
-        const spawnDetailsOpen = !strataDetailsOpen && !ollamaOn;
+          strataBusy ||
+          strataOn ||
+          strataSetupOpen ||
+          strataAwaitingStart ||
+          nothingLocalSelected;
+        const spawnDetailsOpen = spawnOn && !strataBusy;
         const ollamaDetailsOpen = ollamaOn && !strataBusy;
 
         const formatApprox = (bytes) => {
@@ -11153,79 +11154,18 @@ async function showView(id) {
           }</p>
           ${localErr ? `<p class="le-error">${escapeHtml(localErr)}</p>` : ""}
 
-          <details class="card le-section${spawnSectionActive ? " le-section--active" : ""}${
-            strataBusy || strataOn || ollamaOn ? " le-section--optional" : ""
-          }" id="local-engine-card" data-le-engine="spawn"${spawnDetailsOpen ? " open" : ""}>
-            <summary class="le-section-head le-section-summary">
-              <div class="le-section-titles">
-                <h3>${escapeHtml(t("models.engineSpawn"))}${
-                  spawnSectionActive
-                    ? ""
-                    : ` <span class="muted le-optional-tag">${escapeHtml(t("models.engineCollapsed"))}</span>`
-                }</h3>
-                <p class="muted">${escapeHtml(t("models.engineSpawnDesc"))}</p>
-              </div>
-              ${
-                spawnOn
-                  ? `<span class="status-pill ok">${escapeHtml(t("models.engineInUse"))}</span>`
-                  : ollamaOn || strataOn || strataBusy
-                    ? `<span class="status-pill">${escapeHtml(spawnStatusLabel)}</span>`
-                    : `<span class="status-pill ok">${escapeHtml(t("models.engineDefault"))}</span>`
-              }
-            </summary>
-            <div class="le-spawn-body">
-            ${
-              !spawnOn && !ollamaOn && !strataOn
-                ? `<p class="muted le-hint">${escapeHtml(t("models.localQuickHint"))}</p>`
-                : ""
-            }
-            <div class="le-status">
-              <div class="le-status-pills">
-                <span class="status-pill ${spawnOn ? (healthy ? "ok" : "bad") : ""}">${escapeHtml(spawnStatusLabel)}</span>
-              </div>
-              <div class="le-status-actions">
-                ${
-                  spawnOn
-                    ? `<button type="button" class="secondary" id="le-disable">${escapeHtml(t("models.disable"))}</button>`
-                    : `<button type="button" id="le-enable">${escapeHtml(t("models.startLocal"))}</button>`
-                }
-                <button type="button" id="le-test" ${spawnOn ? "" : "disabled"}>${escapeHtml(t("models.testLocal"))}</button>
-              </div>
-            </div>
-            ${activeLine}
-            <p class="muted le-hint">${escapeHtml(
-              t("models.runtimeStatus", {
-                runtime: localStatus.runtimeInstalled
-                  ? t("models.installed")
-                  : t("models.notInstalled"),
-              }),
-            )}</p>
-            ${
-              strataOn || strataBusy
-                ? `<p class="muted le-hint">${escapeHtml(t("models.engineOtherActive", { other: t("models.engineStrata") }))}</p>`
-                : ollamaOn
-                  ? `<p class="muted le-hint">${escapeHtml(t("models.engineOtherActive", { other: t("models.engineOllama") }))}</p>`
-                  : !spawnOn && localStatus.hint
-                    ? `<p class="muted le-hint">${escapeHtml(localStatus.hint)}</p>`
-                    : ""
-            }
-            <div id="le-msg-spawn" class="le-section-msg"></div>
-            <h4 class="le-models-heading">${escapeHtml(t("models.leModels"))}</h4>
-            <div class="page-tabs le-subtabs" role="tablist" aria-label="${escapeHtml(t("models.leModels"))}">
-              ${leSub("recommended", t("models.leTabRecommended"))}
-              ${leSub("huggingface", t("models.leTabHf"))}
-            </div>
-            ${lePanel("recommended", `${recHtml}${installedHtml}`)}
-            ${lePanel("huggingface", hfBrowseHtml)}
-            </div>
-          </details>
-
-          <details class="card le-section le-section--optional${
+          <details class="card le-section${
             strataSectionActive || strataBusy ? " le-section--active" : ""
-          }" id="le-strata-card" data-le-engine="strata"${strataDetailsOpen ? " open" : ""}>
+          }${nothingLocalSelected ? "" : " le-section--optional"}" id="le-strata-card" data-le-engine="strata"${strataDetailsOpen ? " open" : ""}>
             <summary class="le-section-head le-section-summary">
               <div class="le-section-titles">
-                <h3>${escapeHtml(t("models.engineStrata"))} <span class="muted le-optional-tag">${escapeHtml(t("models.engineOptional"))}</span></h3>
+                <h3>${escapeHtml(t("models.engineStrata"))}${
+                  nothingLocalSelected
+                    ? ""
+                    : !strataOn && !strataBusy
+                      ? ` <span class="muted le-optional-tag">${escapeHtml(t("models.engineOptional"))}</span>`
+                      : ""
+                }</h3>
                 <p class="muted">${escapeHtml(t("models.engineStrataDesc"))}</p>
               </div>
               ${
@@ -11233,7 +11173,9 @@ async function showView(id) {
                   ? `<span class="status-pill ok">${escapeHtml(t("models.engineInUse"))}</span>`
                   : strataBusy
                     ? `<span class="status-pill">${escapeHtml(strataStatusPillText(strataStatus))}</span>`
-                    : ""
+                    : nothingLocalSelected
+                      ? `<span class="status-pill ok">${escapeHtml(t("models.engineDefault"))}</span>`
+                      : ""
               }
             </summary>
             <div class="le-strata-body">
@@ -11428,6 +11370,66 @@ async function showView(id) {
                 </div>`;
               })()}
               <div id="le-msg-strata" class="le-section-msg"></div>
+            </div>
+          </details>
+
+          <details class="card le-section le-section--optional${
+            spawnSectionActive ? " le-section--active" : ""
+          }" id="local-engine-card" data-le-engine="spawn"${spawnDetailsOpen ? " open" : ""}>
+            <summary class="le-section-head le-section-summary">
+              <div class="le-section-titles">
+                <h3>${escapeHtml(t("models.engineSpawn"))}${
+                  spawnOn
+                    ? ""
+                    : ` <span class="muted le-optional-tag">${escapeHtml(t("models.engineOptional"))}</span>`
+                }</h3>
+                <p class="muted">${escapeHtml(t("models.engineSpawnDesc"))}</p>
+              </div>
+              ${
+                spawnOn
+                  ? `<span class="status-pill ok">${escapeHtml(t("models.engineInUse"))}</span>`
+                  : `<span class="status-pill">${escapeHtml(spawnStatusLabel)}</span>`
+              }
+            </summary>
+            <div class="le-spawn-body">
+            <div class="le-status">
+              <div class="le-status-pills">
+                <span class="status-pill ${spawnOn ? (healthy ? "ok" : "bad") : ""}">${escapeHtml(spawnStatusLabel)}</span>
+              </div>
+              <div class="le-status-actions">
+                ${
+                  spawnOn
+                    ? `<button type="button" class="secondary" id="le-disable">${escapeHtml(t("models.disable"))}</button>`
+                    : `<button type="button" id="le-enable">${escapeHtml(t("models.startLocal"))}</button>`
+                }
+                <button type="button" id="le-test" ${spawnOn ? "" : "disabled"}>${escapeHtml(t("models.testLocal"))}</button>
+              </div>
+            </div>
+            ${activeLine}
+            <p class="muted le-hint">${escapeHtml(
+              t("models.runtimeStatus", {
+                runtime: localStatus.runtimeInstalled
+                  ? t("models.installed")
+                  : t("models.notInstalled"),
+              }),
+            )}</p>
+            ${
+              strataOn || strataBusy
+                ? `<p class="muted le-hint">${escapeHtml(t("models.engineOtherActive", { other: t("models.engineStrata") }))}</p>`
+                : ollamaOn
+                  ? `<p class="muted le-hint">${escapeHtml(t("models.engineOtherActive", { other: t("models.engineOllama") }))}</p>`
+                  : !spawnOn && localStatus.hint
+                    ? `<p class="muted le-hint">${escapeHtml(localStatus.hint)}</p>`
+                    : ""
+            }
+            <div id="le-msg-spawn" class="le-section-msg"></div>
+            <h4 class="le-models-heading">${escapeHtml(t("models.leModels"))}</h4>
+            <div class="page-tabs le-subtabs" role="tablist" aria-label="${escapeHtml(t("models.leModels"))}">
+              ${leSub("recommended", t("models.leTabRecommended"))}
+              ${leSub("huggingface", t("models.leTabHf"))}
+            </div>
+            ${lePanel("recommended", `${recHtml}${installedHtml}`)}
+            ${lePanel("huggingface", hfBrowseHtml)}
             </div>
           </details>
 

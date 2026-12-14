@@ -1838,7 +1838,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelsSectionLocalHint =>
-      'One local engine at a time for chat. Default: llama.cpp — Strata or Ollama when you need them.';
+      'One local engine at a time for chat. Strata first on desktop; llama.cpp or Ollama for lighter local chat.';
 
   @override
   String get modelsAddProvider => 'Add cloud provider';

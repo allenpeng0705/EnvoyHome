@@ -506,7 +506,7 @@
   "modelsNotResponding": "无响应",
   "modelsDisabled": "已禁用",
   "modelsGguf": "磁盘上的 GGUF",
-  "modelsSectionLocalHint": "对话同一时间只用一种本地引擎。默认 llama.cpp；需要时再使用 Strata 或 Ollama。",
+  "modelsSectionLocalHint": "对话同一时间只用一种本地引擎。桌面端 Strata 排在首位；轻量对话可用 llama.cpp 或 Ollama。",
   "modelsRoutingNow": "对话路由：{filter}",
   "@modelsRoutingNow": {
     "placeholders": {

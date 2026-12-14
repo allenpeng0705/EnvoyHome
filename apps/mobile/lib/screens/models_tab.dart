@@ -593,6 +593,98 @@ class _ModelsTabState extends State<ModelsTab> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(l10n.modelsStrata, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 4),
+                    Text(
+                      l10n.modelsStrataHint,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    if (!strataReady)
+                      Text(
+                        l10n.modelsStrataNotReady,
+                        style: theme.textTheme.bodySmall,
+                      )
+                    else ...[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          Chip(
+                            label: Text(
+                              strataBusy
+                                  ? l10n.modelsStrataStarting
+                                  : strataRunning && strataSelected
+                                      ? l10n.modelsStrataInUse
+                                      : strataRunning
+                                          ? l10n.modelsStrataRunningIdle
+                                          : l10n.modelsDisabled,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (strataReady &&
+                              !strataBusy &&
+                              (_strataNeedsStart(
+                                running: strataRunning,
+                                selected: strataSelected,
+                              )))
+                            FilledButton(
+                              onPressed: _busy || strataBusy
+                                  ? null
+                                  : () async {
+                                      if (!await _confirmCloudOnlyBeforeStart(
+                                        l10n.modelsStrata,
+                                      )) {
+                                        return;
+                                      }
+                                      await _run((h) => h.startStrata());
+                                      await _waitForEngineReady(
+                                        isReady: () async {
+                                          final st =
+                                              await _home?.getStrataStatus();
+                                          return st != null &&
+                                              st['operationInProgress'] !=
+                                                  true &&
+                                              st['providerSelected'] == true;
+                                        },
+                                        okNote: l10n.modelsUpdated,
+                                      );
+                                    },
+                              child: Text(l10n.modelsStrataStart),
+                            ),
+                          if (strataRunning && strataSelected && !strataBusy)
+                            OutlinedButton(
+                              onPressed: _busy || strataBusy
+                                  ? null
+                                  : () => _run(
+                                        (h) => h.stopStrata(),
+                                        okNote: l10n.modelsUpdated,
+                                      ),
+                              child: Text(l10n.modelsStrataStop),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Row(
                       children: [
                         Expanded(
@@ -695,98 +787,6 @@ class _ModelsTabState extends State<ModelsTab> {
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l10n.modelsStrata, style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 4),
-                    Text(
-                      l10n.modelsStrataHint,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    if (!strataReady)
-                      Text(
-                        l10n.modelsStrataNotReady,
-                        style: theme.textTheme.bodySmall,
-                      )
-                    else ...[
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          Chip(
-                            label: Text(
-                              strataBusy
-                                  ? l10n.modelsStrataStarting
-                                  : strataRunning && strataSelected
-                                      ? l10n.modelsStrataInUse
-                                      : strataRunning
-                                          ? l10n.modelsStrataRunningIdle
-                                          : l10n.modelsDisabled,
-                            ),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          if (strataReady &&
-                              !strataBusy &&
-                              (_strataNeedsStart(
-                                running: strataRunning,
-                                selected: strataSelected,
-                              )))
-                            FilledButton(
-                              onPressed: _busy || strataBusy
-                                  ? null
-                                  : () async {
-                                      if (!await _confirmCloudOnlyBeforeStart(
-                                        l10n.modelsStrata,
-                                      )) {
-                                        return;
-                                      }
-                                      await _run((h) => h.startStrata());
-                                      await _waitForEngineReady(
-                                        isReady: () async {
-                                          final st =
-                                              await _home?.getStrataStatus();
-                                          return st != null &&
-                                              st['operationInProgress'] !=
-                                                  true &&
-                                              st['providerSelected'] == true;
-                                        },
-                                        okNote: l10n.modelsUpdated,
-                                      );
-                                    },
-                              child: Text(l10n.modelsStrataStart),
-                            ),
-                          if (strataRunning && strataSelected && !strataBusy)
-                            OutlinedButton(
-                              onPressed: _busy || strataBusy
-                                  ? null
-                                  : () => _run(
-                                        (h) => h.stopStrata(),
-                                        okNote: l10n.modelsUpdated,
-                                      ),
-                              child: Text(l10n.modelsStrataStop),
-                            ),
-                        ],
-                      ),
-                    ],
                   ],
                 ),
               ),

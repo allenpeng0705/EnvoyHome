@@ -11,6 +11,7 @@ import {
   HOME_LOCAL_ENGINE_BASE,
   HOME_LOCAL_ENGINE_PORT,
   HOME_LOCAL_PROVIDER_ID,
+  HOME_STRATA_PROVIDER_ID,
   OLLAMA_DEFAULT_BASE,
   OLLAMA_PROVIDER_ID,
 } from "./ports.js";
@@ -594,6 +595,9 @@ export class LocalEngineService {
    *   until the user selects an engine.
    */
   async restoreOnBoot(): Promise<void> {
+    if (this.providers.getRecord(HOME_STRATA_PROVIDER_ID)?.enabled === true) {
+      return;
+    }
     if (!this.cfg.enabled) return;
     if (this.cfg.mode === "ollama") {
       await this.registerProviderFromConfig({ setDefault: false });

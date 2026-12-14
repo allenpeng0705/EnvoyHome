@@ -365,24 +365,31 @@ test("V-UX-1..5 smoke: nav + account + memory + advanced + pairing QR", async (t
     assert.match(presetHtml, /anthropic-compatible/i);
     await page.getByRole("tab", { name: "Local Model" }).click();
     await page.waitForSelector("#local-engine-card");
-    // Order: llama.cpp (default) → Strata → Ollama (both optional, collapsed).
+    // Order: Strata (guided default) → llama.cpp → Ollama.
     assert.ok(await page.locator("#local-engine-card").isVisible());
     assert.ok(await page.locator("#le-strata-card").isVisible());
     assert.ok(await page.locator("#le-ollama-card").isVisible());
-    const strataBeforeOllama = await page.evaluate(() => {
-      const s = document.getElementById("le-strata-card");
-      const o = document.getElementById("le-ollama-card");
-      return !!(s && o && Boolean(s.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const localOrder = await page.evaluate(() => {
+      const strata = document.getElementById("le-strata-card");
+      const spawn = document.getElementById("local-engine-card");
+      const ollama = document.getElementById("le-ollama-card");
+      if (!strata || !spawn || !ollama) return "";
+      const f = Node.DOCUMENT_POSITION_FOLLOWING;
+      return strata.compareDocumentPosition(spawn) & f &&
+        spawn.compareDocumentPosition(ollama) & f
+        ? "ok"
+        : "bad";
     });
-    assert.equal(strataBeforeOllama, true);
+    assert.equal(localOrder, "ok");
+    assert.ok(await page.locator("#le-strata-card").getByRole("heading", { name: /Strata/i }).isVisible());
+    assert.ok(await page.locator("#le-strata-card").getByText("Default", { exact: true }).isVisible());
     assert.ok(await page.locator("#local-engine-card").getByRole("heading", { name: "llama.cpp" }).isVisible());
-    assert.ok(await page.locator("#local-engine-card").getByText("Default", { exact: true }).isVisible());
-    assert.ok(await page.locator("#local-engine-card .le-hint").first().isVisible());
     assert.ok(await page.locator("#le-enable").isVisible());
     await page.waitForFunction(
       () => document.getElementById("le-enable")?.textContent?.trim() === "Start",
     );
-    assert.equal(await page.locator("#le-strata-card").getAttribute("open"), null);
+    assert.notEqual(await page.locator("#le-strata-card").getAttribute("open"), null);
+    assert.equal(await page.locator("#local-engine-card").getAttribute("open"), null);
     assert.equal(await page.locator("#le-ollama-card").getAttribute("open"), null);
     assert.ok(await page.locator("#le-ollama-card").getByText("optional", { exact: true }).isVisible());
     await page.locator("#le-ollama-card > summary").click();
