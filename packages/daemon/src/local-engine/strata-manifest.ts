@@ -5,7 +5,8 @@
  *
  * Integrity (Adapt Mesh):
  * - GitHub / proxy bytes → sha256 fail-closed against the pin (V-STRATA-1).
- * - Operator CDN (`download.envoymesh.cn`) → HTTPS + size + binary check;
+ * - Operator CDN (`download.envoymesh.cn`) → HTTPS + size + binary check
+ *   (Windows ships `bin/strata.cmd`, not `strata.exe` — see strata-cli resolve);
  *   may skip pin sha256 so ops can bump versionless site objects without an
  *   app pin bump (`cdn-trusted`). CDN fetches must use `redirect: "error"`.
  */

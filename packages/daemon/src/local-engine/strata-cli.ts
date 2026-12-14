@@ -8,16 +8,19 @@ import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 
-const CLI_BASENAMES = new Set(["strata", "strata.exe"]);
+/** Windows control zips ship `bin/strata.cmd` + bundled Python — no `strata.exe` (v0.2.29 CDN). */
+const CLI_BASENAMES = new Set(["strata", "strata.exe", "strata.cmd"]);
 
 const CLI_CANDIDATES = [
+  join("bin", "strata.cmd"),
+  "strata.cmd",
   "strata",
   "strata.exe",
   join("bin", "strata"),
   join("bin", "strata.exe"),
 ] as const;
 
-/** Walk install dir — Windows zips often nest `strata-control-…/strata.exe`. */
+/** Walk install dir when shallow candidates miss (nested folder layouts). */
 async function findStrataCliPathDeep(installDir: string): Promise<string | undefined> {
   const stack = [installDir];
   const seen = new Set<string>();

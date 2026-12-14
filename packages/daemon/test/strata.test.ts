@@ -36,6 +36,19 @@ import {
 import { listHomeStrataCatalogWithFit } from "../dist/local-engine/strata-catalog.js";
 import { detectLocalPlatform } from "../dist/local-engine/platform.js";
 
+/** Mirrors CDN Windows zip (`bin/strata.cmd`); Unix uses root `strata`. */
+async function plantMockStrataCliExtract(destDir: string): Promise<void> {
+  await mkdir(destDir, { recursive: true });
+  if (process.platform === "win32") {
+    await mkdir(join(destDir, "bin"), { recursive: true });
+    await writeFile(join(destDir, "bin", "strata.cmd"), "@echo off\r\n");
+    return;
+  }
+  const cli = join(destDir, "strata");
+  await writeFile(cli, "#!/bin/sh\necho strata-test\n", { mode: 0o755 });
+  await chmod(cli, 0o755);
+}
+
 test("resolveStrataCliPathAsync: finds nested windows-style strata.exe", async () => {
   const root = await mkdtemp(join(tmpdir(), "eh-strata-nest-"));
   const nested = join(root, "strata-control-0.1.78-windows-x86_64");
@@ -44,6 +57,16 @@ test("resolveStrataCliPathAsync: finds nested windows-style strata.exe", async (
   assert.equal(resolveStrataCliPath(root), undefined);
   const found = await resolveStrataCliPathAsync(root);
   assert.ok(found?.endsWith("strata.exe"));
+});
+
+test("resolveStrataCliPath: finds bin/strata.cmd (Windows CDN control zip layout)", async () => {
+  const root = await mkdtemp(join(tmpdir(), "eh-strata-cmd-"));
+  await mkdir(join(root, "bin"), { recursive: true });
+  await writeFile(join(root, "bin", "strata.cmd"), "@echo off\r\n");
+  const found = resolveStrataCliPath(root);
+  assert.ok(found?.replace(/\\/g, "/").endsWith("bin/strata.cmd"));
+  const deep = await resolveStrataCliPathAsync(root);
+  assert.equal(deep, found);
 });
 
 test("modelMatchesStrataFamily: Inkling/Qwen served ids; rejects cross-family stale probe", () => {
@@ -834,10 +857,7 @@ test("V-STRATA-1 install: CDN is cdn-trusted; GitHub/proxy sha256 fail-closed (A
       await writeFile(dest, Buffer.alloc(10_500_000, 1));
     },
     extractArchive: async (_archive, destDir) => {
-      await mkdir(destDir, { recursive: true });
-      const cli = join(destDir, "strata");
-      await writeFile(cli, "#!/bin/sh\necho strata-test\n", { mode: 0o755 });
-      await chmod(cli, 0o755);
+      await plantMockStrataCliExtract(destDir);
     },
     sha256File: async () => {
       shaCalls += 1;
