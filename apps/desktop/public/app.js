@@ -12171,11 +12171,19 @@ async function showView(id) {
                 refreshLocalForStrata();
               }
             } else {
+              const rebuildStrataCatalog =
+                method === "home.removeStrataModel" ||
+                method === "home.setStrataActiveModel";
               try {
                 const st = await rpc("home.getStrataStatus", {});
                 if (!st.error && st.result && typeof st.result === "object") {
                   lastStrataFullStatus = { ...st.result };
-                  if (llmTab === "local" && patchStrataStatusDom(st.result)) {
+                  if (rebuildStrataCatalog) {
+                    // Pack rows (Download / Remove / partial badges) are full-render only.
+                    lastStrataStatusPatch = null;
+                    if (llmTab === "local") await showView("local");
+                    else refreshLocalForStrata();
+                  } else if (llmTab === "local" && patchStrataStatusDom(st.result)) {
                     /* e.g. Stop — patch without full flash */
                   } else {
                     refreshLocalForStrata();
@@ -12332,8 +12340,27 @@ async function showView(id) {
               ) {
                 return;
               }
-              await runStrata("home.removeStrataModel", { familyId }, 120_000);
-              showToast(t("models.strataRemovePackDone"), "ok");
+              setLeBusy(true);
+              try {
+                const ans = await rpc(
+                  "home.removeStrataModel",
+                  { familyId },
+                  { timeoutMs: 120_000 },
+                );
+                if (ans.error) {
+                  showToast(errMsg(ans) || "failed", "err");
+                  return;
+                }
+                lastStrataStatusPatch = null;
+                lastStrataFullStatus = undefined;
+                if (llmTab === "local") await showView("local");
+                else refreshLocalForStrata();
+                showToast(t("models.strataRemovePackDone"), "ok");
+              } catch (e) {
+                showToast(e instanceof Error ? e.message : String(e), "err");
+              } finally {
+                setLeBusy(false);
+              }
             })();
           });
         });
