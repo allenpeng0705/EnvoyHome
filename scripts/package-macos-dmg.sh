@@ -83,31 +83,52 @@ build_dmg_from_app() {
 }
 
 notary_submit_and_wait() {
-  local log
+  local log last_kind
   log="$(mktemp)"
+  local s3_flag=(--s3-acceleration)
+  if [ "${NOTARY_S3_ACCELERATION:-1}" = "0" ]; then
+    s3_flag=(--no-s3-acceleration)
+  fi
+  local wait_timeout="${NOTARY_WAIT_TIMEOUT:-2h}"
   set +e
   xcrun notarytool submit "$OUT_DMG" \
     --apple-id "$APPLE_ID" \
     --password "$APPLE_PASSWORD" \
     --team-id "$APPLE_TEAM_ID" \
-    --wait 2>&1 | tee "$log"
+    --wait \
+    --timeout "$wait_timeout" \
+    "${s3_flag[@]}" \
+    2>&1 | tee "$log"
   local rc=${PIPESTATUS[0]}
   set -e
   if [ "$rc" -eq 0 ]; then
     rm -f "$log"
+    NOTARY_LAST_FAIL_KIND=""
     return 0
   fi
   local sid
   sid="$(grep -E '^[[:space:]]*id:' "$log" | tail -1 | sed 's/^[[:space:]]*id:[[:space:]]*//')"
-  echo "error: notarization failed (status not Accepted)" >&2
+  if grep -qiE 'connectTimeout|deadlineExceeded|abortedUpload|HTTPClientError' "$log"; then
+    last_kind="upload"
+    NOTARY_LAST_FAIL_KIND="upload"
+    echo "error: notarization upload failed (Apple S3 timeout — signing is OK; retry or fix network)" >&2
+  else
+    last_kind="reject"
+    NOTARY_LAST_FAIL_KIND="reject"
+    echo "error: notarization failed (status not Accepted)" >&2
+  fi
   if [ -n "$sid" ]; then
     echo "  Submission id: $sid" >&2
-    set +e
-    xcrun notarytool log "$sid" \
-      --apple-id "$APPLE_ID" \
-      --password "$APPLE_PASSWORD" \
-      --team-id "$APPLE_TEAM_ID" >&2
-    set -e
+    if [ "$last_kind" = "reject" ]; then
+      set +e
+      xcrun notarytool log "$sid" \
+        --apple-id "$APPLE_ID" \
+        --password "$APPLE_PASSWORD" \
+        --team-id "$APPLE_TEAM_ID" >&2
+      set -e
+    else
+      echo "  (Log not ready until upload completes — retry submit or check App Store Connect later)" >&2
+    fi
   else
     tail -20 "$log" >&2 || true
   fi
@@ -117,25 +138,39 @@ notary_submit_and_wait() {
 
 build_dmg_from_app
 
+NOTARY_LAST_FAIL_KIND=""
 notary_ok=0
 attempt=1
-notary_max="${NOTARY_SUBMIT_RETRIES:-3}"
+notary_max="${NOTARY_SUBMIT_RETRIES:-5}"
 while [ "$attempt" -le "$notary_max" ]; do
-  echo "  Submitting DMG for notarization (attempt ${attempt}/${notary_max})…"
+  if [ -f "$OUT_DMG" ]; then
+  dmg_mb="$(du -m "$OUT_DMG" | awk '{print $1}')"
+  echo "  Submitting DMG for notarization (~${dmg_mb} MiB, attempt ${attempt}/${notary_max})…"
+  else
+    echo "  Submitting DMG for notarization (attempt ${attempt}/${notary_max})…"
+  fi
   if notary_submit_and_wait; then
     notary_ok=1
     break
   fi
   if [ "$attempt" -lt "$notary_max" ]; then
-    if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
-      echo "  Re-signing .app (timestamp fixup) before notarization retry…" >&2
-      codesign_macos_unlock_keychain
-      bash "${SCRIPT_DIR}/sign-macos-app-bundle.sh" "$APP" || true
-      codesign_macos_verify_app_timestamps "$APP" || true
+  if [ "${NOTARY_LAST_FAIL_KIND:-}" = "upload" ]; then
+    echo "  Upload flake — keeping signed .app/DMG (no re-sign)…" >&2
+    if [ ! -f "$OUT_DMG" ]; then
       build_dmg_from_app
     fi
-    echo "  Waiting ${NOTARY_RETRY_SLEEP:-90}s before next notarization attempt…" >&2
-    sleep "${NOTARY_RETRY_SLEEP:-90}"
+    if [ "$attempt" -eq 2 ] && [ "${NOTARY_S3_ACCELERATION:-1}" != "0" ]; then
+      echo "  Tip: retry with NOTARY_S3_ACCELERATION=0 if uploads keep timing out." >&2
+    fi
+  elif [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+    echo "  Re-signing .app (timestamp fixup) before notarization retry…" >&2
+    codesign_macos_unlock_keychain
+    bash "${SCRIPT_DIR}/sign-macos-app-bundle.sh" "$APP" || true
+    codesign_macos_verify_app_timestamps "$APP" || true
+    build_dmg_from_app
+  fi
+    echo "  Waiting ${NOTARY_RETRY_SLEEP:-120}s before next notarization attempt…" >&2
+    sleep "${NOTARY_RETRY_SLEEP:-120}"
   fi
   attempt=$((attempt + 1))
 done

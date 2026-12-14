@@ -129,7 +129,12 @@ retry + optional `--timestamp=none`, then a second pass for secure timestamps),
 uses explicit `timestamp.apple.com/ts01`, and verifies the whole tree before
 DMG/notarize; `build-desktop.sh` retries sign/notarize
 (see optional vars in `sign-macos-release.env.example`). Notarization logs print
-automatically on failure. To re-sign an existing `.app` only: `source
+automatically on **Apple reject** failures. If `notarytool` dies with
+`connectTimeout` / `deadlineExceeded` / `abortedUpload`, signing is usually fine —
+the DMG upload to Apple’s S3 timed out (large DMG, VPN, or flaky route). Retry:
+`NOTARY_S3_ACCELERATION=0`, longer `NOTARY_RETRY_SLEEP=180`, wired network, or
+`bash scripts/package-macos-dmg.sh` on the existing signed `.app` without a full rebuild.
+To re-sign an existing `.app` only: `source
 scripts/sign-macos-release.env` then `bash scripts/sign-macos-app-bundle.sh
 apps/desktop/…/EnvoyHome.app` and `bash scripts/package-macos-dmg.sh` that path.
 Windows: `build-desktop.ps1` retries peers-check and Tauri build once on flake.
