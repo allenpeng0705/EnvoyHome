@@ -37,10 +37,12 @@ import {
 import {
   isStrataAccessError,
   resolveStrataCliPath,
+  resolveStrataCliPathAsync,
   runStrataCli,
   runStrataCliStreaming,
   strataCliVersion,
 } from "./strata-cli.js";
+import { assertTarEntriesSafe, assertZipEntriesSafe } from "./integrity.js";
 import { buildStrataLaunchArgs, parseStrataPlanBytes } from "./strata-launch.js";
 import {
   HOME_STRATA_MIN_ARCHIVE_BYTES,
@@ -192,12 +194,34 @@ async function defaultExtract(
   await rm(destDir, { recursive: true, force: true });
   await mkdir(destDir, { recursive: true });
   if (kind === "tar.gz") {
-    await execFileAsync("tar", ["-xzf", archivePath, "-C", destDir], { windowsHide: true });
+    await assertTarEntriesSafe(archivePath);
+    await execFileAsync("tar", ["-xzf", archivePath, "-C", destDir], {
+      windowsHide: true,
+      maxBuffer: 16 * 1024 * 1024,
+    });
   } else {
-    await execFileAsync("tar", ["-xf", archivePath, "-C", destDir], { windowsHide: true });
+    await assertZipEntriesSafe(archivePath);
+    if (process.platform === "win32") {
+      const ap = archivePath.replace(/'/g, "''");
+      const dd = destDir.replace(/'/g, "''");
+      await execFileAsync(
+        "powershell",
+        [
+          "-NoProfile",
+          "-Command",
+          `Expand-Archive -LiteralPath '${ap}' -DestinationPath '${dd}' -Force`,
+        ],
+        { windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
+      );
+    } else {
+      await execFileAsync("unzip", ["-o", archivePath, "-d", destDir], {
+        windowsHide: true,
+        maxBuffer: 16 * 1024 * 1024,
+      });
+    }
   }
   // chmod unix binary if present
-  const cli = resolveStrataCliPath(destDir);
+  const cli = (await resolveStrataCliPathAsync(destDir)) ?? undefined;
   if (cli && process.platform !== "win32") {
     await chmod(cli, 0o755).catch(() => undefined);
   }
@@ -392,7 +416,7 @@ export class StrataService {
     } catch {
       this.config = defaultConfig();
     }
-    const cli = resolveStrataCliPath(this.paths.localEngineStrataDir);
+    const cli = await this.installedCliPath();
     if (!this.config.enabled) this.phase = "disabled";
     else if (cli) this.phase = this.config.packReady ? "installed" : "installed";
     else this.phase = "idle";
@@ -413,6 +437,11 @@ export class StrataService {
       ...data,
       at: new Date().toISOString(),
     });
+  }
+
+  /** Shallow + nested (Windows zip often ships `strata-control-…/strata.exe`). */
+  private installedCliPath(): Promise<string | undefined> {
+    return resolveStrataCliPathAsync(this.paths.localEngineStrataDir);
   }
 
   async getCatalog(): Promise<{
@@ -439,7 +468,7 @@ export class StrataService {
   }
 
   async getStatus(): Promise<HomeStrataStatus> {
-    const cliPath = resolveStrataCliPath(this.paths.localEngineStrataDir);
+    const cliPath = await this.installedCliPath();
     const cliInstalled = Boolean(cliPath);
     const probe = await this.deps.probeModels(
       HOME_STRATA_BASE,
@@ -600,7 +629,7 @@ export class StrataService {
    */
   async repairAccess(): Promise<{ ok: true; message: string }> {
     await this.ensureStrataRuntimeWritable();
-    const cliPath = resolveStrataCliPath(this.paths.localEngineStrataDir);
+    const cliPath = await this.installedCliPath();
     let cliNote = "runtime dirs ready";
     if (cliPath) {
       const result = await runStrataCli(cliPath, ["repair-access"], {
@@ -618,7 +647,7 @@ export class StrataService {
     }
     this.lastError = undefined;
     if (!this.jobPromise) {
-      const cli = resolveStrataCliPath(this.paths.localEngineStrataDir);
+      const cli = await this.installedCliPath();
       if (!cli) this.phase = "disabled";
       else this.phase = this.config.packReady ? "installed" : "idle";
     }
@@ -827,7 +856,7 @@ export class StrataService {
         await rm(incoming, { recursive: true, force: true }).catch(() => undefined);
         throw new Error("cancelled");
       }
-      const cli = resolveStrataCliPath(incoming);
+      const cli = await resolveStrataCliPathAsync(incoming);
       if (!cli) {
         throw new Error("envoyhome.strata_extract_failed: strata binary missing");
       }
@@ -840,7 +869,7 @@ export class StrataService {
         );
         throw new Error("cancelled");
       }
-      const finalCli = resolveStrataCliPath(this.paths.localEngineStrataDir);
+      const finalCli = await resolveStrataCliPathAsync(this.paths.localEngineStrataDir);
       if (!finalCli) {
         throw new Error("envoyhome.strata_extract_failed: strata binary missing after move");
       }
@@ -883,7 +912,7 @@ export class StrataService {
         code: "bad_params",
       });
     }
-    const cliPath = resolveStrataCliPath(this.paths.localEngineStrataDir);
+    const cliPath = await this.installedCliPath();
     if (!cliPath) {
       throw Object.assign(new Error("strata CLI not installed"), { code: "bad_params" });
     }
@@ -1196,7 +1225,7 @@ export class StrataService {
         code: "bad_params",
       });
     }
-    const cliPath = resolveStrataCliPath(this.paths.localEngineStrataDir);
+    const cliPath = await this.installedCliPath();
     if (!cliPath || !this.config.packReady || !this.config.activeFamilyId) {
       throw Object.assign(new Error("strata pack not ready"), { code: "bad_params" });
     }
@@ -1301,7 +1330,7 @@ export class StrataService {
         { code: "bad_params" },
       );
     }
-    const cliPath = resolveStrataCliPath(this.paths.localEngineStrataDir);
+    const cliPath = await this.installedCliPath();
     if (!cliPath) {
       this.weStarted = false;
       this.phase = this.config.packReady ? "installed" : "idle";
@@ -1370,7 +1399,7 @@ export class StrataService {
 
     // Engine not up — detach start + enable so desktop RPC does not time out.
     // Do NOT clearOtherLocals until launch succeeds (avoid leaving the user with no engine).
-    const cliPath = resolveStrataCliPath(this.paths.localEngineStrataDir);
+    const cliPath = await this.installedCliPath();
     const family = this.config.activeFamilyId
       ? getHomeStrataCatalogFamily(this.config.activeFamilyId)
       : undefined;
@@ -1521,7 +1550,7 @@ export class StrataService {
     if (!this.config.enabled || !this.config.packReady || !this.config.activeFamilyId) {
       return;
     }
-    const cliPath = resolveStrataCliPath(this.paths.localEngineStrataDir);
+    const cliPath = await this.installedCliPath();
     if (!cliPath) return;
     try {
       await this.start();

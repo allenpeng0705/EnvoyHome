@@ -22,6 +22,7 @@ import {
   isStrataAccessError,
   parseStrataEnvelope,
   resolveStrataCliPath,
+  resolveStrataCliPathAsync,
   runStrataCli,
   strataCliEnv,
 } from "../dist/local-engine/strata-cli.js";
@@ -34,6 +35,16 @@ import {
 } from "../dist/local-engine/strata-service.js";
 import { listHomeStrataCatalogWithFit } from "../dist/local-engine/strata-catalog.js";
 import { detectLocalPlatform } from "../dist/local-engine/platform.js";
+
+test("resolveStrataCliPathAsync: finds nested windows-style strata.exe", async () => {
+  const root = await mkdtemp(join(tmpdir(), "eh-strata-nest-"));
+  const nested = join(root, "strata-control-0.1.78-windows-x86_64");
+  await mkdir(nested, { recursive: true });
+  await writeFile(join(nested, "strata.exe"), "fake", { mode: 0o644 });
+  assert.equal(resolveStrataCliPath(root), undefined);
+  const found = await resolveStrataCliPathAsync(root);
+  assert.ok(found?.endsWith("strata.exe"));
+});
 
 test("modelMatchesStrataFamily: Inkling/Qwen served ids; rejects cross-family stale probe", () => {
   assert.equal(
@@ -129,10 +140,16 @@ test("download/useNow: stale Qwen probe must not stick after switching to Inklin
   // Operator picks Inkling while /v1/models still returns the old Qwen id first.
   probeModel = "qwen3.8-flash-next-q2_0";
   await strata.downloadModel("inkling-2-mini");
-  for (let i = 0; i < 80; i++) {
-    if (!(await strata.getStatus()).operationInProgress) break;
-    await new Promise((r) => setTimeout(r, 25));
+  for (let i = 0; i < 200; i++) {
+    const st = await strata.getStatus();
+    if (!st.operationInProgress) break;
+    await new Promise((r) => setTimeout(r, 50));
   }
+  assert.equal(
+    (await strata.getStatus()).operationInProgress,
+    false,
+    "downloadModel job should finish before assertions",
+  );
   const mid = providers.getRecord(HOME_STRATA_PROVIDER_ID);
   assert.ok(mid?.model && !/qwen/i.test(mid.model), `expected Inkling catalog id, got ${mid?.model}`);
   assert.match(String(mid?.model), /Inkling/i);
@@ -143,9 +160,9 @@ test("download/useNow: stale Qwen probe must not stick after switching to Inklin
   // After the new pack serves its real id, prefer the probed Inkling id.
   probeModel = "Inkling-2-Mini-SQ-10";
   await strata.useNow();
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 200; i++) {
     if (!(await strata.getStatus()).operationInProgress) break;
-    await new Promise((r) => setTimeout(r, 25));
+    await new Promise((r) => setTimeout(r, 50));
   }
   const after = providers.getRecord(HOME_STRATA_PROVIDER_ID);
   assert.equal(after?.model, "Inkling-2-Mini-SQ-10");
@@ -652,10 +669,10 @@ exit 0
   // Start now selects (2026-12-13o) — may clear the planted competing local.
   probeRunning = false;
   await strata.restoreOnBoot();
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 200; i++) {
     const st = await strata.getStatus();
     if (!st.operationInProgress) break;
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 50));
   }
   assert.equal((await strata.getStatus()).operationInProgress, false);
 

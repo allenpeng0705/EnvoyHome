@@ -144,8 +144,8 @@ attempt=1
 notary_max="${NOTARY_SUBMIT_RETRIES:-5}"
 while [ "$attempt" -le "$notary_max" ]; do
   if [ -f "$OUT_DMG" ]; then
-  dmg_mb="$(du -m "$OUT_DMG" | awk '{print $1}')"
-  echo "  Submitting DMG for notarization (~${dmg_mb} MiB, attempt ${attempt}/${notary_max})…"
+    dmg_mb="$(du -m "$OUT_DMG" | awk '{print $1}')"
+    echo "  Submitting DMG for notarization (~${dmg_mb} MiB, attempt ${attempt}/${notary_max})…"
   else
     echo "  Submitting DMG for notarization (attempt ${attempt}/${notary_max})…"
   fi
@@ -154,21 +154,21 @@ while [ "$attempt" -le "$notary_max" ]; do
     break
   fi
   if [ "$attempt" -lt "$notary_max" ]; then
-  if [ "${NOTARY_LAST_FAIL_KIND:-}" = "upload" ]; then
-    echo "  Upload flake — keeping signed .app/DMG (no re-sign)…" >&2
-    if [ ! -f "$OUT_DMG" ]; then
+    if [ "${NOTARY_LAST_FAIL_KIND:-}" = "upload" ]; then
+      echo "  Upload flake — keeping signed .app/DMG (no re-sign)…" >&2
+      if [ ! -f "$OUT_DMG" ]; then
+        build_dmg_from_app
+      fi
+      if [ "$attempt" -eq 2 ] && [ "${NOTARY_S3_ACCELERATION:-1}" != "0" ]; then
+        echo "  Tip: retry with NOTARY_S3_ACCELERATION=0 if uploads keep timing out." >&2
+      fi
+    elif [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+      echo "  Re-signing .app (timestamp fixup) before notarization retry…" >&2
+      codesign_macos_unlock_keychain
+      bash "${SCRIPT_DIR}/sign-macos-app-bundle.sh" "$APP" || true
+      codesign_macos_verify_app_timestamps "$APP" || true
       build_dmg_from_app
     fi
-    if [ "$attempt" -eq 2 ] && [ "${NOTARY_S3_ACCELERATION:-1}" != "0" ]; then
-      echo "  Tip: retry with NOTARY_S3_ACCELERATION=0 if uploads keep timing out." >&2
-    fi
-  elif [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
-    echo "  Re-signing .app (timestamp fixup) before notarization retry…" >&2
-    codesign_macos_unlock_keychain
-    bash "${SCRIPT_DIR}/sign-macos-app-bundle.sh" "$APP" || true
-    codesign_macos_verify_app_timestamps "$APP" || true
-    build_dmg_from_app
-  fi
     echo "  Waiting ${NOTARY_RETRY_SLEEP:-120}s before next notarization attempt…" >&2
     sleep "${NOTARY_RETRY_SLEEP:-120}"
   fi

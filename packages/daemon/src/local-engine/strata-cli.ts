@@ -5,7 +5,10 @@
  */
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
+
+const CLI_BASENAMES = new Set(["strata", "strata.exe"]);
 
 const CLI_CANDIDATES = [
   "strata",
@@ -14,12 +17,46 @@ const CLI_CANDIDATES = [
   join("bin", "strata.exe"),
 ] as const;
 
+/** Walk install dir — Windows zips often nest `strata-control-…/strata.exe`. */
+async function findStrataCliPathDeep(installDir: string): Promise<string | undefined> {
+  const stack = [installDir];
+  const seen = new Set<string>();
+  while (stack.length > 0) {
+    const dir = stack.pop()!;
+    if (seen.has(dir)) continue;
+    seen.add(dir);
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const ent of entries) {
+      const full = join(dir, ent.name);
+      if (ent.isDirectory()) {
+        if (ent.name === "node_modules" || ent.name === ".git") continue;
+        stack.push(full);
+      } else if (ent.isFile() && CLI_BASENAMES.has(ent.name)) {
+        return full;
+      }
+    }
+  }
+  return undefined;
+}
+
 export function resolveStrataCliPath(installDir: string): string | undefined {
   for (const rel of CLI_CANDIDATES) {
     const candidate = join(installDir, rel);
     if (existsSync(candidate)) return candidate;
   }
   return undefined;
+}
+
+/** Async resolve when shallow paths miss (nested zip / tarball root). */
+export async function resolveStrataCliPathAsync(
+  installDir: string,
+): Promise<string | undefined> {
+  return resolveStrataCliPath(installDir) ?? (await findStrataCliPathDeep(installDir));
 }
 
 const ENV_ALLOWLIST = [

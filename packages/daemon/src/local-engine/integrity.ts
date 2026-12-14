@@ -124,7 +124,35 @@ export async function assertTarEntriesSafe(archivePath: string): Promise<void> {
   }
 }
 
+async function assertZipEntriesSafeWindows(archivePath: string): Promise<void> {
+  const ap = archivePath.replace(/'/g, "''");
+  const { stdout } = await execFileAsync(
+    "powershell",
+    [
+      "-NoProfile",
+      "-Command",
+      `Add-Type -AssemblyName System.IO.Compression.FileSystem; ` +
+        `[IO.Compression.ZipFile]::OpenRead('${ap}').Entries | ` +
+        `ForEach-Object { $_.FullName }`,
+    ],
+    { windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
+  );
+  for (const line of stdout.split(/\r?\n/)) {
+    const name = line.trim();
+    if (!name) continue;
+    assertSafeArchiveEntry(name);
+  }
+}
+
 export async function assertZipEntriesSafe(archivePath: string): Promise<void> {
+  if (process.platform === "win32") {
+    try {
+      await assertZipEntriesSafeWindows(archivePath);
+      return;
+    } catch {
+      // fall through to zipinfo/unzip when PowerShell listing fails
+    }
+  }
   try {
     const { stdout } = await execFileAsync("zipinfo", ["-1", archivePath], {
       maxBuffer: 16 * 1024 * 1024,
