@@ -98,6 +98,25 @@ test("scanStrataDataDirForReadyQuant maps inkling strata filename", async () => 
   );
 });
 
+test("removeStrataCatalogPackFromDisk clears extra XDG strata tree", async () => {
+  const root = await mkdtemp(join(tmpdir(), "eh-strata-rm-xdg-"));
+  const dataDir = join(root, "data");
+  const xdgStrata = join(root, "xdg", "strata");
+  const installDir = join(root, "home");
+  const nested = join(xdgStrata, "models", "inkling-2-mini");
+  await mkdir(nested, { recursive: true });
+  await mkdir(installDir, { recursive: true });
+  await writeFile(join(nested, "Inkling-2-Mini-SQ-10.strata"), Buffer.alloc(1024));
+  const out = await removeStrataCatalogPackFromDisk({
+    catalogId: "inkling-2-mini",
+    dataDir,
+    installDir,
+    extraDataDirs: [xdgStrata],
+  });
+  assert.ok(out.removedPaths.length >= 1);
+  assert.equal(existsSync(nested), false);
+});
+
 test("removeStrataCatalogPackFromDisk prunes nested packs/ shards", async () => {
   const root = await mkdtemp(join(tmpdir(), "eh-strata-rm-packs-"));
   const dataDir = join(root, "data");

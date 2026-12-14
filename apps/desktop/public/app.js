@@ -12352,7 +12352,17 @@ async function showView(id) {
                   return;
                 }
                 lastStrataStatusPatch = null;
-                lastStrataFullStatus = undefined;
+                try {
+                  const st = await rpc("home.getStrataStatus", {});
+                  if (!st.error && st.result && typeof st.result === "object") {
+                    lastStrataFullStatus = { ...st.result };
+                    noteStrataChatSig(st.result);
+                  } else {
+                    lastStrataFullStatus = undefined;
+                  }
+                } catch {
+                  lastStrataFullStatus = undefined;
+                }
                 if (llmTab === "local") await showView("local");
                 else refreshLocalForStrata();
                 showToast(t("models.strataRemovePackDone"), "ok");

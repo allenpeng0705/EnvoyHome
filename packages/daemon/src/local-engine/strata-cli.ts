@@ -7,6 +7,9 @@ import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
 
 /** Windows control zips ship `bin/strata.cmd` + bundled Python — no `strata.exe` (v0.2.29 CDN). */
 const CLI_BASENAMES = new Set(["strata", "strata.exe", "strata.cmd"]);
@@ -454,4 +457,69 @@ export function isStrataAccessError(message: string): boolean {
   return /repair-access|Permission denied|Errno 13|not allowed to open one of its own files/i.test(
     message,
   );
+}
+
+/** PIDs listening on `port` (Home Strata :18794) — best-effort for pack remove on Windows. */
+async function listListeningPidsOnPort(port: number): Promise<number[]> {
+  const pids = new Set<number>();
+  if (process.platform === "win32") {
+    try {
+      const { stdout } = await execFileAsync("netstat", ["-ano", "-p", "tcp"], {
+        windowsHide: true,
+        maxBuffer: 4 * 1024 * 1024,
+      });
+      const needle = `:${port}`;
+      for (const line of String(stdout).split(/\r?\n/)) {
+        if (!line.includes(needle) || !/LISTENING/i.test(line)) continue;
+        const parts = line.trim().split(/\s+/);
+        const pid = Number(parts[parts.length - 1]);
+        if (Number.isFinite(pid) && pid > 0) pids.add(pid);
+      }
+    } catch {
+      return [];
+    }
+    return [...pids];
+  }
+  try {
+    const { stdout } = await execFileAsync(
+      "lsof",
+      ["-ti", `tcp:${port}`, "-sTCP:LISTEN"],
+      { windowsHide: true, maxBuffer: 256 * 1024 },
+    );
+    for (const token of String(stdout).trim().split(/\s+/)) {
+      const pid = Number(token);
+      if (Number.isFinite(pid) && pid > 0) pids.add(pid);
+    }
+  } catch {
+    /* no lsof / nothing listening */
+  }
+  return [...pids];
+}
+
+/**
+ * When `strata launch --stop` fails to spawn on Windows, release pack files by
+ * killing only our listener (caller must confirm weStarted / key ownership).
+ */
+export async function killStrataListenerOnPort(port: number): Promise<void> {
+  const pids = await listListeningPidsOnPort(port);
+  for (const pid of pids) {
+    try {
+      if (process.platform === "win32") {
+        spawn("taskkill", ["/PID", String(pid), "/T", "/F"], {
+          windowsHide: true,
+          stdio: "ignore",
+        });
+      } else {
+        process.kill(pid, "SIGKILL");
+      }
+    } catch {
+      /* already exited */
+    }
+  }
+  if (pids.length > 0) {
+    await new Promise<void>((resolve) => {
+      const t = setTimeout(resolve, 600);
+      t.unref?.();
+    });
+  }
 }

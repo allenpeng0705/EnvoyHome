@@ -61,6 +61,29 @@ function pathEntryMatchesCatalog(name: string, catalogId: string): boolean {
   return false;
 }
 
+/** Windows may keep weight files open until the engine process exits. */
+async function rmPathWithRetry(targetPath: string): Promise<void> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      await rm(targetPath, {
+        recursive: true,
+        force: true,
+        maxRetries: 3,
+        retryDelay: 250,
+      });
+      return;
+    } catch (err) {
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? String((err as NodeJS.ErrnoException).code)
+          : "";
+      const retryable = code === "EBUSY" || code === "EPERM" || code === "ENOTEMPTY";
+      if (!retryable || attempt >= 3) throw err;
+      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+    }
+  }
+}
+
 /** Delete nested shards / MTP folders that belong to one catalog family. */
 async function walkPruneCatalogUnder(
   dir: string,
@@ -76,13 +99,53 @@ async function walkPruneCatalogUnder(
   for (const ent of entries) {
     const p = join(dir, ent.name);
     if (pathEntryMatchesCatalog(ent.name, catalogId)) {
-      await rm(p, { recursive: true, force: true });
+      await rmPathWithRetry(p);
       removedPaths.push(p);
       continue;
     }
     if (ent.isDirectory()) {
       await walkPruneCatalogUnder(p, catalogId, removedPaths);
     }
+  }
+}
+
+async function removeCatalogPackFromDataRoot(
+  dataDir: string,
+  catalogId: string,
+  removedPaths: string[],
+): Promise<void> {
+  const modelsRoot = join(dataDir, "models");
+  try {
+    const entries = await readdir(modelsRoot, { withFileTypes: true });
+    for (const ent of entries) {
+      const p = join(modelsRoot, ent.name);
+      const cid = catalogIdFromToken(ent.name);
+      if (cid !== catalogId) continue;
+      if (ent.isDirectory() || ent.isFile()) {
+        await rmPathWithRetry(p);
+        removedPaths.push(p);
+      }
+    }
+  } catch {
+    /* no models tree */
+  }
+
+  try {
+    const rootEntries = await readdir(dataDir, { withFileTypes: true });
+    for (const ent of rootEntries) {
+      if (ent.name === "models" || ent.name === "packs") continue;
+      if (!pathEntryMatchesCatalog(ent.name, catalogId)) continue;
+      const p = join(dataDir, ent.name);
+      await rmPathWithRetry(p);
+      removedPaths.push(p);
+    }
+  } catch {
+    /* ignore */
+  }
+
+  for (const sub of ["models", "packs"] as const) {
+    const root = join(dataDir, sub);
+    await walkPruneCatalogUnder(root, catalogId, removedPaths);
   }
 }
 
@@ -331,6 +394,8 @@ export async function removeStrataCatalogPackFromDisk(opts: {
   catalogId: string;
   dataDir: string;
   installDir: string;
+  /** e.g. isolated `strata-xdg/strata` when weights were mirrored under XDG_DATA_HOME. */
+  extraDataDirs?: string[];
 }): Promise<{ removedConfigs: string[]; removedPaths: string[] }> {
   const removedConfigs: string[] = [];
   const removedPaths: string[] = [];
@@ -344,7 +409,7 @@ export async function removeStrataCatalogPackFromDisk(opts: {
       const modelId = ent.name.slice("strata-".length, -".json".length);
       if (!strataRunConfigModelMatchesCatalog(modelId, opts.catalogId)) continue;
       const p = join(opts.installDir, ent.name);
-      await rm(p, { force: true });
+      await rmPathWithRetry(p);
       removedConfigs.push(ent.name);
       const shared = join(opts.installDir, `strata-${modelId}.shared-settings.json`);
       await rm(shared, { force: true }).catch(() => undefined);
@@ -353,38 +418,11 @@ export async function removeStrataCatalogPackFromDisk(opts: {
     /* install dir may not exist yet */
   }
 
-  const modelsRoot = join(opts.dataDir, "models");
-  try {
-    const entries = await readdir(modelsRoot, { withFileTypes: true });
-    for (const ent of entries) {
-      const p = join(modelsRoot, ent.name);
-      const cid = catalogIdFromToken(ent.name);
-      if (cid !== opts.catalogId) continue;
-      if (ent.isDirectory() || ent.isFile()) {
-        await rm(p, { recursive: true, force: true });
-        removedPaths.push(p);
-      }
+  await removeCatalogPackFromDataRoot(opts.dataDir, opts.catalogId, removedPaths);
+  for (const extra of opts.extraDataDirs ?? []) {
+    if (extra && extra !== opts.dataDir) {
+      await removeCatalogPackFromDataRoot(extra, opts.catalogId, removedPaths);
     }
-  } catch {
-    /* no models tree */
-  }
-
-  try {
-    const rootEntries = await readdir(opts.dataDir, { withFileTypes: true });
-    for (const ent of rootEntries) {
-      if (ent.name === "models" || ent.name === "packs") continue;
-      if (!pathEntryMatchesCatalog(ent.name, opts.catalogId)) continue;
-      const p = join(opts.dataDir, ent.name);
-      await rm(p, { recursive: true, force: true });
-      removedPaths.push(p);
-    }
-  } catch {
-    /* ignore */
-  }
-
-  for (const sub of ["models", "packs"] as const) {
-    const root = join(opts.dataDir, sub);
-    await walkPruneCatalogUnder(root, opts.catalogId, removedPaths);
   }
 
   return { removedConfigs, removedPaths };

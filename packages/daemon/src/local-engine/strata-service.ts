@@ -39,6 +39,7 @@ import {
 import {
   abortActiveStrataCliStreaming,
   isStrataAccessError,
+  killStrataListenerOnPort,
   resolveStrataCliPath,
   resolveStrataCliPathAsync,
   runStrataCli,
@@ -1705,6 +1706,40 @@ export class StrataService {
     return { ok: true };
   }
 
+  /**
+   * Stop our engine before pack delete — short CLI timeout, then kill :18794 if
+   * Windows `strata.cmd --stop` failed (spawn / hung) while weights stay locked.
+   */
+  private async stopEngineBestEffort(): Promise<void> {
+    const cliPath = await this.installedCliPath();
+    if (cliPath) {
+      try {
+        const args = buildStrataLaunchArgs({
+          family: "x",
+          dataDir: this.paths.localEngineStrataDataDir,
+          apiKey: this.config.apiKey ?? "x",
+          stop: true,
+        });
+        await runStrataCli(cliPath, args, {
+          timeoutMs: 20_000,
+          env: await this.strataProcessEnv(),
+        });
+      } catch {
+        /* ignore — port kill below when still listening */
+      }
+    }
+    const probe = await this.deps.probeModels(
+      HOME_STRATA_BASE,
+      this.config.apiKey,
+    );
+    if (probe.running && this.weStarted) {
+      await killStrataListenerOnPort(HOME_STRATA_PORT);
+    }
+    this.weStarted = false;
+    this.phase = this.config.packReady ? "installed" : "idle";
+    await this.deselectStrataProviderRow();
+  }
+
   async stop(): Promise<{ ok: true }> {
     const status = await this.getStatus();
     if (status.borrowed) {
@@ -1980,26 +2015,39 @@ export class StrataService {
       );
     }
 
-    if (
-      probe.running &&
-      this.config.activeFamilyId === familyId &&
-      this.probeServesActiveFamily(probe)
-    ) {
-      try {
-        await this.stop();
-      } catch {
-        // Windows: strata.cmd spawn may fail — still delete packs on disk.
-        this.weStarted = false;
-        this.phase = "idle";
-      }
+    if (probe.running && this.weStarted) {
+      await this.stopEngineBestEffort();
     }
 
     const dirs = await this.ensureStrataRuntimeWritable();
-    const removed = await removeStrataCatalogPackFromDisk({
-      catalogId: familyId,
-      dataDir: this.paths.localEngineStrataDataDir,
-      installDir: dirs.strataHome,
-    });
+    let removed: { removedConfigs: string[]; removedPaths: string[] };
+    try {
+      removed = await removeStrataCatalogPackFromDisk({
+        catalogId: familyId,
+        dataDir: this.paths.localEngineStrataDataDir,
+        installDir: dirs.strataHome,
+        extraDataDirs: [join(dirs.xdgHome, "strata")],
+      });
+    } catch {
+      const probeAfter = await this.deps.probeModels(
+        HOME_STRATA_BASE,
+        this.config.apiKey,
+      );
+      if (probeAfter.running && probeAfter.keyAccepted) {
+        await killStrataListenerOnPort(HOME_STRATA_PORT);
+      }
+      this.weStarted = false;
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, 800);
+        t.unref?.();
+      });
+      removed = await removeStrataCatalogPackFromDisk({
+        catalogId: familyId,
+        dataDir: this.paths.localEngineStrataDataDir,
+        installDir: dirs.strataHome,
+        extraDataDirs: [join(dirs.xdgHome, "strata")],
+      });
+    }
 
     this.invalidatePackDiscovery();
 
