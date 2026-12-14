@@ -79,6 +79,78 @@ const PICKERS: Record<string, readonly QuantRow[]> = {
   "qwen3.6-35b-a3b": QWEN36_QUANTS,
 };
 
+function normalizeStrataQuantToken(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/\.(strata|gguf)$/i, "")
+    .replace(/_/g, "-")
+    .replace(/sqv2-/g, "sq-");
+}
+
+/** Map a run-config id or on-disk model filename stem to Strata `--model`. */
+export function strataLaunchQuantFromInstalledModelId(
+  catalogId: string,
+  installedModelId: string,
+): string | undefined {
+  const table = PICKERS[catalogId];
+  if (!table?.length) return undefined;
+  const id = normalizeStrataQuantToken(installedModelId);
+  const familySlug = catalogId.toLowerCase();
+  let best: { model: string; score: number } | undefined;
+  for (const row of table) {
+    const token = row.model.toLowerCase().replace(/_/g, "-");
+    const matches =
+      id === token ||
+      id === `${familySlug}-${token}` ||
+      id.endsWith(`-${token}`) ||
+      id.endsWith(`-${token}-of-00002`) ||
+      (id.includes(familySlug) && id.endsWith(token));
+    if (!matches) continue;
+    const score = token.length;
+    if (!best || score > best.score) best = { model: row.model, score };
+  }
+  return best?.model;
+}
+
+/** Pick highest catalog tier present in a set of quant names. */
+export function pickHighestStrataQuant(
+  catalogId: string,
+  quants: Iterable<string>,
+): string | undefined {
+  const have = new Set(quants);
+  const table = PICKERS[catalogId];
+  if (!table?.length || have.size === 0) return undefined;
+  const sorted = [...table].sort((a, b) => b.ramGb - a.ramGb);
+  for (const row of sorted) {
+    if (have.has(row.model)) return row.model;
+  }
+  return [...have][0];
+}
+
+/**
+ * Pick the best ready `--model` for this catalog from installed run configs
+ * (highest tier that is fully present on disk).
+ */
+export function pickInstalledStrataLaunchQuant(
+  catalogId: string,
+  installedModels: readonly { id: string; ready: boolean }[],
+): string | undefined {
+  const table = PICKERS[catalogId];
+  if (!table?.length) return undefined;
+  const readyQuants = new Set<string>();
+  for (const entry of installedModels) {
+    if (!entry.ready) continue;
+    const q = strataLaunchQuantFromInstalledModelId(catalogId, entry.id);
+    if (q) readyQuants.add(q);
+  }
+  if (readyQuants.size === 0) return undefined;
+  const sorted = [...table].sort((a, b) => b.ramGb - a.ramGb);
+  for (const row of sorted) {
+    if (readyQuants.has(row.model)) return row.model;
+  }
+  return [...readyQuants][0];
+}
+
 export function pickHomeStrataQuant(
   catalogId: string,
   hardware: Pick<HomeLocalHardwareInfo, "effectiveMemoryBytes">,

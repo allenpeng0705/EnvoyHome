@@ -3,13 +3,56 @@
  * Peer: ../EnvoyMesh/apps/node/src/envoy-local-strata-cli.ts
  * Absolute-path argv spawn (Windows `.cmd` via `cmd.exe /d /s /c`). Never trust exit codes alone.
  */
-import { execFile, spawn } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 /** Windows control zips ship `bin/strata.cmd` + bundled Python — no `strata.exe` (v0.2.29 CDN). */
 const CLI_BASENAMES = new Set(["strata", "strata.exe", "strata.cmd"]);
+
+let activeStreamingChild: ChildProcess | undefined;
+
+/** Kill the in-flight streaming CLI child (Windows: `taskkill /T` for cmd→python trees). */
+export function abortActiveStrataCliStreaming(): void {
+  const child = activeStreamingChild;
+  activeStreamingChild = undefined;
+  killStrataProcessTree(child);
+}
+
+function killStrataProcessTree(child: ChildProcess | undefined): void {
+  if (!child) return;
+  const pid = child.pid;
+  if (pid != null && process.platform === "win32") {
+    try {
+      spawn("taskkill", ["/PID", String(pid), "/T", "/F"], {
+        windowsHide: true,
+        stdio: "ignore",
+      });
+    } catch {
+      try {
+        child.kill();
+      } catch {
+        /* ignore */
+      }
+    }
+    return;
+  }
+  try {
+    child.kill("SIGTERM");
+  } catch {
+    /* ignore */
+  }
+  const ref = child;
+  const t = setTimeout(() => {
+    try {
+      if (!ref.killed) ref.kill("SIGKILL");
+    } catch {
+      /* ignore */
+    }
+  }, 2_000);
+  t.unref?.();
+}
 
 const CLI_CANDIDATES = [
   join("bin", "strata.cmd"),
@@ -296,7 +339,7 @@ export async function runStrataCliStreaming(
     };
     const onAbort = (): void => {
       aborted = true;
-      child?.kill("SIGTERM");
+      killStrataProcessTree(child);
     };
 
     try {
@@ -306,6 +349,7 @@ export async function runStrataCliStreaming(
         stdio: ["ignore", "pipe", "pipe"],
         ...(cwd ? { cwd } : {}),
       });
+      activeStreamingChild = child;
     } catch (err) {
       settle({ ok: false, kind: "spawn-failed", message: sanitizeExecError(err as Error) });
       return;
@@ -342,6 +386,7 @@ export async function runStrataCliStreaming(
       settle({ ok: false, kind: "spawn-failed", message: sanitizeExecError(err) });
     });
     child.on("close", () => {
+      if (activeStreamingChild === child) activeStreamingChild = undefined;
       if (aborted) {
         settle({ ok: false, kind: "aborted", message: "cancelled" });
         return;

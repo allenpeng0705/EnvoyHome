@@ -34,6 +34,10 @@ export interface HomeStrataCatalogEntry extends HomeStrataCatalogFamily {
   approxBytes: number;
   minEffectiveMemoryBytes: number;
   fit: HomeStrataFit;
+  /** Pack on disk in strata-data (multi-pack installs). */
+  installed?: boolean;
+  /** `ready` = Strata reports complete components; `partial` = scan / incomplete. */
+  packState?: "ready" | "partial";
 }
 
 export const HOME_STRATA_CATALOG: readonly HomeStrataCatalogFamily[] = [

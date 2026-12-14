@@ -37,6 +37,7 @@ import {
   type HomeStrataCatalogEntry,
 } from "./strata-catalog.js";
 import {
+  abortActiveStrataCliStreaming,
   isStrataAccessError,
   resolveStrataCliPath,
   resolveStrataCliPathAsync,
@@ -45,6 +46,12 @@ import {
 } from "./strata-cli.js";
 import { assertTarEntriesSafe, assertZipEntriesSafe } from "./integrity.js";
 import { buildStrataLaunchArgs, parseStrataPlanBytes } from "./strata-launch.js";
+import {
+  discoverStrataPacksOnDisk,
+  resolveInstalledStrataLaunchQuant,
+  type StrataInstalledModelRow,
+  type StrataPackDiskState,
+} from "./strata-pack-discovery.js";
 import {
   HOME_STRATA_MIN_ARCHIVE_BYTES,
   HOME_STRATA_MIN_FREE_BYTES,
@@ -88,6 +95,8 @@ export interface HomeStrataConfig {
   /** Strata `--model` quant used for the installed pack (IQ3_S, SQ-10, …). */
   activeLaunchQuant?: string;
   packReady: boolean;
+  /** Catalog ids with a downloaded pack in strata-data (multi-pack). */
+  installedFamilyIds?: string[];
   downloadRegion: HomeStrataDownloadRegion;
   /** Daemon-generated API key (also stored in secrets for the provider). */
   apiKey?: string;
@@ -265,6 +274,21 @@ async function defaultProbe(
  * Wait until `/v1/models` accepts our key (Mesh waitForEngineReady).
  * CLI exit alone is not readiness — the engine may still be loading weights.
  */
+function waitDelay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error("cancelled"));
+      return;
+    }
+    const timer = setTimeout(() => resolve(), ms);
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(new Error("cancelled"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 async function waitForEngineReady(params: {
   baseUrl: string;
   apiKey: string;
@@ -277,22 +301,30 @@ async function waitForEngineReady(params: {
   for (;;) {
     if (params.signal?.aborted) throw new Error("cancelled");
     try {
+      const probeSignal =
+        params.signal && typeof AbortSignal.any === "function"
+          ? AbortSignal.any([params.signal, AbortSignal.timeout(3_000)])
+          : AbortSignal.timeout(3_000);
       const res = await fetch(`${endpoint}/models`, {
         headers: { authorization: `Bearer ${params.apiKey}` },
-        signal: AbortSignal.timeout(3_000),
+        signal: probeSignal,
       });
       if (res.ok) return;
       if (res.status === 503) {
         const retryAfter = Number(res.headers.get("retry-after") ?? "0");
         lastBusyRetryAfter = Number.isFinite(retryAfter) ? retryAfter : 0;
-        await new Promise((r) =>
-          setTimeout(r, Math.min(Math.max(lastBusyRetryAfter, 1), 30) * 1000),
+        await waitDelay(
+          Math.min(Math.max(lastBusyRetryAfter, 1), 30) * 1000,
+          params.signal,
         );
       } else {
-        await new Promise((r) => setTimeout(r, 1_000));
+        await waitDelay(1_000, params.signal);
       }
-    } catch {
-      await new Promise((r) => setTimeout(r, 1_000));
+    } catch (err) {
+      if (params.signal?.aborted || (err instanceof Error && err.message === "cancelled")) {
+        throw new Error("cancelled");
+      }
+      await waitDelay(1_000, params.signal);
     }
     if (Date.now() > deadline) {
       if (lastBusyRetryAfter > 0) {
@@ -359,6 +391,12 @@ export class StrataService {
   private jobEpoch = 0;
   private weStarted = false;
   private downloadProgress: HomeStrataStatus["download"];
+  private packDiscoveryCache?: {
+    at: number;
+    map: Map<string, StrataPackDiskState>;
+    installedModels: StrataInstalledModelRow[];
+    modelsListOk: boolean;
+  };
   private emit: StrataProgressEmit | null = null;
   private readonly deps: {
     downloadFile: NonNullable<StrataServiceDeps["downloadFile"]>;
@@ -406,6 +444,9 @@ export class StrataService {
       const raw = JSON.parse(
         await readFile(this.paths.localEngineStrataConfigJson, "utf8"),
       ) as Partial<HomeStrataConfig>;
+      const installed = Array.isArray(raw.installedFamilyIds)
+        ? raw.installedFamilyIds.filter((id): id is string => typeof id === "string")
+        : undefined;
       this.config = {
         ...defaultConfig(),
         ...raw,
@@ -415,7 +456,18 @@ export class StrataService {
           raw.downloadRegion === "cn" || raw.downloadRegion === "global"
             ? raw.downloadRegion
             : "auto",
+        ...(installed?.length ? { installedFamilyIds: [...new Set(installed)] } : {}),
       };
+      if (
+        this.config.packReady &&
+        this.config.activeFamilyId &&
+        !this.config.installedFamilyIds?.includes(this.config.activeFamilyId)
+      ) {
+        this.config.installedFamilyIds = [
+          ...(this.config.installedFamilyIds ?? []),
+          this.config.activeFamilyId,
+        ];
+      }
     } catch {
       this.config = defaultConfig();
     }
@@ -447,6 +499,128 @@ export class StrataService {
     return resolveStrataCliPathAsync(this.paths.localEngineStrataDir);
   }
 
+  private invalidatePackDiscovery(): void {
+    delete this.packDiscoveryCache;
+  }
+
+  private async refreshPackDiscovery(): Promise<{
+    map: Map<string, StrataPackDiskState>;
+    installedModels: StrataInstalledModelRow[];
+    modelsListOk: boolean;
+  }> {
+    const now = Date.now();
+    if (this.packDiscoveryCache && now - this.packDiscoveryCache.at < 15_000) {
+      return this.packDiscoveryCache;
+    }
+
+    const cliPath = await this.installedCliPath();
+    let env: Record<string, string> | undefined;
+    if (cliPath) {
+      try {
+        env = await this.strataProcessEnv();
+      } catch {
+        env = undefined;
+      }
+    }
+    let installDir: string | undefined;
+    try {
+      installDir = (await this.ensureStrataRuntimeWritable()).strataHome;
+    } catch {
+      installDir = undefined;
+    }
+
+    const result = await discoverStrataPacksOnDisk({
+      ...(cliPath ? { cliPath } : {}),
+      dataDir: this.paths.localEngineStrataDataDir,
+      ...(installDir ? { installDir } : {}),
+      ...(env ? { env } : {}),
+    });
+    const merged = new Map(result.map);
+
+    if (!result.modelsListOk) {
+      for (const id of this.config.installedFamilyIds ?? []) {
+        if (merged.get(id) !== "partial") {
+          merged.set(id, "ready");
+        }
+      }
+    }
+
+    await this.syncInstalledIdsFromDiscovery(merged, result.modelsListOk);
+    const snapshot = {
+      at: now,
+      map: merged,
+      installedModels: result.installedModels,
+      modelsListOk: result.modelsListOk,
+    };
+    this.packDiscoveryCache = snapshot;
+    return snapshot;
+  }
+
+  private async packsOnDisk(): Promise<Map<string, StrataPackDiskState>> {
+    return (await this.refreshPackDiscovery()).map;
+  }
+
+  private async syncInstalledIdsFromDiscovery(
+    map: Map<string, StrataPackDiskState>,
+    modelsListOk: boolean,
+  ): Promise<void> {
+    const next = modelsListOk
+      ? new Set(
+          [...map.entries()]
+            .filter(([, state]) => state === "ready")
+            .map(([id]) => id),
+        )
+      : new Set(this.config.installedFamilyIds ?? []);
+    if (!modelsListOk) {
+      for (const [id, state] of map) {
+        if (state === "ready") next.add(id);
+        if (state === "partial") next.delete(id);
+      }
+    }
+
+    const prev = [...(this.config.installedFamilyIds ?? [])].sort().join(",");
+    const updated = [...next].sort().join(",");
+    let configChanged = prev !== updated;
+    if (configChanged) {
+      this.config.installedFamilyIds = [...next];
+    }
+
+    if (
+      this.config.activeFamilyId &&
+      map.get(this.config.activeFamilyId) !== "ready" &&
+      this.config.packReady
+    ) {
+      this.config.packReady = false;
+      configChanged = true;
+    }
+
+    if (configChanged) {
+      await this.save();
+    }
+  }
+
+  private async catalogEntriesForUi(
+    hw = detectHomeLocalHardware(),
+  ): Promise<HomeStrataCatalogEntry[]> {
+    const onDisk = await this.packsOnDisk();
+    return listHomeStrataCatalogWithFit(hw).map((entry) => {
+      const state = onDisk.get(entry.id);
+      return {
+        ...entry,
+        ...(state
+          ? { installed: true, packState: state }
+          : { installed: false as const }),
+      };
+    });
+  }
+
+  private markPackInstalled(catalogId: string): void {
+    const ids = new Set(this.config.installedFamilyIds ?? []);
+    ids.add(catalogId);
+    this.config.installedFamilyIds = [...ids];
+    this.invalidatePackDiscovery();
+  }
+
   async getCatalog(): Promise<{
     hardwareSummary: string;
     entries: HomeStrataCatalogEntry[];
@@ -454,7 +628,7 @@ export class StrataService {
     const hw = detectHomeLocalHardware();
     return {
       hardwareSummary: hw.summary,
-      entries: listHomeStrataCatalogWithFit(hw),
+      entries: await this.catalogEntriesForUi(hw),
     };
   }
 
@@ -488,6 +662,14 @@ export class StrataService {
     let phase = this.phase;
     if (this.jobPromise) {
       // keep installing/downloading/starting
+    } else if (
+      phase === "starting" ||
+      phase === "downloading-model" ||
+      phase === "stopping"
+    ) {
+      // WS/client can outlive a crashed job — heal orphan busy phases.
+      phase = this.config.packReady ? "installed" : "idle";
+      this.downloadProgress = undefined;
     } else if (this.lastError) {
       // Mesh: surface error until the next successful action clears lastError.
       phase = "error";
@@ -531,7 +713,7 @@ export class StrataService {
       ...(this.downloadProgress ? { download: this.downloadProgress } : {}),
       hardwareSummary: hw.summary,
       ...(this.lastError ? { lastError: this.lastError } : {}),
-      catalog: listHomeStrataCatalogWithFit(hw),
+      catalog: await this.catalogEntriesForUi(hw),
     };
   }
 
@@ -1018,11 +1200,43 @@ export class StrataService {
     return spec;
   }
 
-  /** Persisted quant wins after a pack is installed; else hardware tier pick. */
-  private launchSpecForActivePack(): HomeStrataLaunchSpec | undefined {
+  private async resolveInstalledLaunchQuant(
+    catalogId: string,
+  ): Promise<string | undefined> {
+    const discovery = await this.refreshPackDiscovery();
+    if (discovery.map.get(catalogId) !== "ready") return undefined;
+    const cliPath = await this.installedCliPath();
+    try {
+      const dirs = await this.ensureStrataRuntimeWritable();
+      return await resolveInstalledStrataLaunchQuant({
+        ...(cliPath ? { cliPath } : {}),
+        catalogId,
+        installDir: dirs.strataHome,
+        dataDir: this.paths.localEngineStrataDataDir,
+        installedModels: discovery.installedModels,
+        env: await this.strataProcessEnv(),
+      });
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Launch target for the active pack: prefer the quant that is already installed,
+   * not a fresh hardware-tier pick (would re-download SQ-20 on a 64 GB Mac when only SQ-10 exists).
+   */
+  private async launchSpecForActivePack(): Promise<HomeStrataLaunchSpec | undefined> {
     const id = this.config.activeFamilyId;
     if (!id) return undefined;
     const spec = this.launchSpecForCatalogId(id);
+    const installedQuant = await this.resolveInstalledLaunchQuant(id);
+    if (installedQuant) {
+      if (this.config.activeLaunchQuant !== installedQuant) {
+        this.config.activeLaunchQuant = installedQuant;
+        await this.save();
+      }
+      return { ...spec, model: installedQuant };
+    }
     if (this.config.activeLaunchQuant) {
       return { ...spec, model: this.config.activeLaunchQuant };
     }
@@ -1186,6 +1400,7 @@ export class StrataService {
       if (this.jobStale(signal, epoch)) throw new Error("cancelled");
       this.weStarted = true;
       this.config.packReady = true;
+      this.markPackInstalled(launch.catalogId);
       this.config.enabled = true;
       await this.save();
       // Preserve selection if Use Strata now was already on — do not silently
@@ -1280,8 +1495,8 @@ export class StrataService {
     if (!cliPath || !this.config.packReady || !this.config.activeFamilyId) {
       throw Object.assign(new Error("strata pack not ready"), { code: "bad_params" });
     }
-    const launch = this.launchSpecForActivePack();
-    if (!launch) {
+    const packLaunch = await this.launchSpecForActivePack();
+    if (!packLaunch) {
       throw Object.assign(new Error("unknown active family"), { code: "bad_params" });
     }
     const family = getHomeStrataCatalogFamily(this.config.activeFamilyId);
@@ -1330,8 +1545,6 @@ export class StrataService {
     this.progress({ stage: "engine", status: "started", familyId: family.id });
     this.jobPromise = (async () => {
       try {
-        const packLaunch = this.launchSpecForActivePack();
-        if (!packLaunch) throw new Error("unknown active family");
         await this.runLaunchAndWait(cliPath, packLaunch, apiKey, controller.signal);
         if (this.jobStale(controller.signal, epoch) || !this.config.enabled) {
           try {
@@ -1460,7 +1673,7 @@ export class StrataService {
     const family = this.config.activeFamilyId
       ? getHomeStrataCatalogFamily(this.config.activeFamilyId)
       : undefined;
-    const packLaunch = this.launchSpecForActivePack();
+    const packLaunch = await this.launchSpecForActivePack();
     if (!cliPath || !family || !packLaunch) {
       throw Object.assign(new Error("strata pack not ready"), { code: "bad_params" });
     }
@@ -1597,9 +1810,176 @@ export class StrataService {
     return { ok: true };
   }
 
+  /**
+   * Select which catalog pack is active (switch without re-downloading when installed).
+   * Stops a running engine when it is serving a different pack so Start is not blocked.
+   */
+  async setActiveModel(familyId: string): Promise<{ ok: true }> {
+    if (this.jobPromise) {
+      throw Object.assign(new Error("strata job already in progress — cancel first"), {
+        code: "bad_params",
+      });
+    }
+    const base = getHomeStrataCatalogFamily(familyId);
+    if (!base) {
+      throw Object.assign(new Error(`unknown strata family ${familyId}`), {
+        code: "bad_params",
+      });
+    }
+    const onDiskMap = await this.packsOnDisk();
+    const diskState = onDiskMap.get(familyId);
+    const hardwareLaunch = this.launchSpecForCatalogId(familyId);
+    const installedQuant = await this.resolveInstalledLaunchQuant(familyId);
+    const probe = await this.deps.probeModels(HOME_STRATA_BASE, this.config.apiKey);
+    if (probe.running && probe.keyAccepted && !this.weStarted) {
+      this.weStarted = true;
+    }
+
+    this.config.activeFamilyId = familyId;
+    this.config.activeLaunchQuant =
+      installedQuant ?? this.config.activeLaunchQuant ?? hardwareLaunch.model;
+    this.config.activeModelId = familyId;
+    this.config.packReady = diskState === "ready";
+    this.lastError = undefined;
+    await this.save();
+
+    if (probe.running && !this.probeServesActiveFamily(probe)) {
+      try {
+        await this.stop();
+      } catch {
+        // best effort — operator can Start the selected pack next
+      }
+    }
+    await this.deselectStrataProviderRow();
+    return { ok: true };
+  }
+
+  /** Remove one family's pack from strata-data (`strata models remove --family`). */
+  async removeModel(familyId: string): Promise<{ ok: true }> {
+    if (this.jobPromise) {
+      throw Object.assign(new Error("strata job already in progress — cancel first"), {
+        code: "bad_params",
+      });
+    }
+    const base = getHomeStrataCatalogFamily(familyId);
+    if (!base) {
+      throw Object.assign(new Error(`unknown strata family ${familyId}`), {
+        code: "bad_params",
+      });
+    }
+    const cliPath = await this.installedCliPath();
+    if (!cliPath) {
+      throw Object.assign(new Error("strata CLI not installed"), { code: "bad_params" });
+    }
+
+    const probe = await this.deps.probeModels(HOME_STRATA_BASE, this.config.apiKey);
+    if (probe.running && probe.keyAccepted && !this.weStarted) {
+      this.weStarted = true;
+    }
+    if (probe.running && !this.weStarted) {
+      throw Object.assign(
+        new Error("envoyhome.strata_borrowed: refuse pack remove while foreign server holds :18794"),
+        { code: "bad_params" },
+      );
+    }
+
+    if (
+      probe.running &&
+      this.config.activeFamilyId === familyId &&
+      this.probeServesActiveFamily(probe)
+    ) {
+      await this.stop();
+    }
+
+    const result = await runStrataCli(
+      cliPath,
+      ["models", "remove", "--family", base.family],
+      { timeoutMs: 120_000, env: await this.strataProcessEnv() },
+    );
+    if (!result.ok) {
+      const msg =
+        result.kind === "cli-error"
+          ? this.friendlyCliError(result.message)
+          : `strata models remove failed (${result.kind})`;
+      throw Object.assign(new Error(msg), { code: "bad_params" });
+    }
+
+    this.config.installedFamilyIds = (this.config.installedFamilyIds ?? []).filter(
+      (id) => id !== familyId,
+    );
+    this.invalidatePackDiscovery();
+    if (this.config.activeFamilyId === familyId) {
+      delete this.config.activeFamilyId;
+      delete this.config.activeLaunchQuant;
+      delete this.config.activeModelId;
+      this.config.packReady = false;
+    }
+    this.lastError = undefined;
+    await this.save();
+    this.phase = this.config.packReady ? "installed" : "idle";
+    await this.deselectStrataProviderRow();
+    return { ok: true };
+  }
+
   async cancelJob(): Promise<{ ok: true }> {
+    this.jobEpoch += 1;
+    abortActiveStrataCliStreaming();
     this.job?.abort();
     this.downloadProgress = undefined;
+    this.progress({
+      stage: "model",
+      status: "cancelled",
+      familyId: this.config.activeFamilyId,
+    });
+
+    const pending = this.jobPromise;
+    if (pending) {
+      await Promise.race([
+        pending.catch(() => undefined),
+        new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, 90_000);
+          t.unref?.();
+        }),
+      ]);
+    }
+
+    this.job = null;
+    this.jobPromise = null;
+    this.downloadProgress = undefined;
+    this.phase = this.config.packReady ? "installed" : "idle";
+    this.lastError = undefined;
+    this.invalidatePackDiscovery();
+
+    // Best-effort stop a half-launched engine (does not delete packs).
+    const cliPath = await this.installedCliPath();
+    if (cliPath) {
+      const probe = await this.deps.probeModels(
+        HOME_STRATA_BASE,
+        this.config.apiKey,
+      );
+      if (probe.running && (this.weStarted || probe.keyAccepted)) {
+        try {
+          await runStrataCli(
+            cliPath,
+            buildStrataLaunchArgs({
+              family: "x",
+              dataDir: this.paths.localEngineStrataDataDir,
+              apiKey: this.config.apiKey ?? "x",
+              stop: true,
+            }),
+            { timeoutMs: 30_000, env: await this.strataProcessEnv() },
+          );
+        } catch {
+          /* ignore */
+        }
+        this.weStarted = false;
+      }
+    }
+    this.progress({
+      stage: "model",
+      status: "cancelled",
+      familyId: this.config.activeFamilyId,
+    });
     return { ok: true };
   }
 

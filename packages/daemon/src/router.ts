@@ -2283,6 +2283,30 @@ export function createDispatcher(deps: RouterDeps) {
           mapStoreError(err);
         }
       }
+      case "home.setStrataActiveModel": {
+        if (!deps.strata) throw new Error("envoyhome.unavailable: strata");
+        try {
+          const familyId = typeof params.familyId === "string" ? params.familyId : "";
+          if (!familyId) {
+            throw Object.assign(new Error("familyId required"), { code: "bad_params" });
+          }
+          return await deps.strata.setActiveModel(familyId);
+        } catch (err) {
+          mapStoreError(err);
+        }
+      }
+      case "home.removeStrataModel": {
+        if (!deps.strata) throw new Error("envoyhome.unavailable: strata");
+        try {
+          const familyId = typeof params.familyId === "string" ? params.familyId : "";
+          if (!familyId) {
+            throw Object.assign(new Error("familyId required"), { code: "bad_params" });
+          }
+          return await deps.strata.removeModel(familyId);
+        } catch (err) {
+          mapStoreError(err);
+        }
+      }
       case "home.cancelStrataJob": {
         if (!deps.strata) throw new Error("envoyhome.unavailable: strata");
         return await deps.strata.cancelJob();

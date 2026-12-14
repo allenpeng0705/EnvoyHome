@@ -600,6 +600,7 @@ async function refreshLocalWhenStrataIdle() {
     }
     return;
   }
+  lastStrataStatusPatch = null;
   if (strataJobPollTimer) {
     clearInterval(strataJobPollTimer);
     strataJobPollTimer = null;
@@ -933,7 +934,8 @@ function patchStrataStatusDom(st) {
           bar = row.querySelector("[data-strata-progress]");
           row.querySelectorAll("[data-strata-cancel]").forEach((btn) => {
             btn.addEventListener("click", () => {
-              void rpc("home.cancelStrataJob", {}, { timeoutMs: 15_000 }).then(() => {
+              void rpc("home.cancelStrataJob", {}, { timeoutMs: 120_000 }).then(() => {
+                lastStrataStatusPatch = null;
                 refreshLocalWhenStrataIdle();
               });
             });
@@ -11221,10 +11223,7 @@ async function showView(id) {
                 </div>
                 <div class="le-status-actions">
                   ${
-                    // Pack prepare/download/start Cancel lives on the model row.
-                    strataStatus.operationInProgress &&
-                    strataStatus.phase !== "downloading-model" &&
-                    strataStatus.phase !== "starting"
+                    strataStatus.operationInProgress
                       ? `<button type="button" class="secondary" id="le-strata-cancel" data-strata-cancel>${escapeHtml(t("models.strataCancel"))}</button>`
                       : ""
                   }
@@ -11316,16 +11315,26 @@ async function showView(id) {
                     typeof entry.approxBytes === "number"
                       ? formatApprox(entry.approxBytes)
                       : "";
-                  const isActive =
-                    strataStatus.activeFamilyId === entry.id && strataStatus.packReady;
+                  const isInstalled = entry.installed === true;
+                  const isPartial = entry.packState === "partial";
+                  const isActive = strataStatus.activeFamilyId === entry.id;
                   const downloadingThis = busyFamilyId === entry.id;
                   return `<div class="le-rec-row${
                     downloadingThis ? " le-rec-row--busy" : ""
-                  }" data-strata-family="${escapeHtml(entry.id)}" data-strata-fit="${escapeHtml(fit)}">
+                  }" data-strata-family="${escapeHtml(entry.id)}" data-strata-fit="${escapeHtml(fit)}" data-strata-installed="${
+                    isInstalled ? "1" : "0"
+                  }">
                     <div class="le-rec-info">
                       <div class="le-rec-title"><strong>${escapeHtml(entry.label || entry.id)}</strong>
                         ${size ? `<span class="muted"> · ${escapeHtml(t("models.strataApproxSize", { size }))}</span>` : ""}
                         <span class="muted"> · ${escapeHtml(t(`models.strataFit.${fit}`))}</span>
+                        ${
+                          isPartial
+                            ? ` <span class="status-pill bad">${escapeHtml(t("models.strataPartialBadge"))}</span>`
+                            : isInstalled
+                              ? ` <span class="status-pill">${escapeHtml(t("models.strataOnDiskBadge"))}</span>`
+                              : ""
+                        }
                         ${isActive ? ` <span class="status-pill ok">${escapeHtml(t("models.strataActiveBadge"))}</span>` : ""}
                       </div>
                       ${entry.description ? `<div class="muted le-rec-desc">${escapeHtml(entry.description)}</div>` : ""}
@@ -11333,14 +11342,22 @@ async function showView(id) {
                     </div>
                     <div class="le-rec-actions">
                       ${
-                        downloadingThis
+                        downloadingThis || !strataStatus.cliInstalled
                           ? ""
-                          : strataStatus.cliInstalled && !strataStatus.operationInProgress
-                            ? `<button type="button" data-strata-dl="${escapeHtml(entry.id)}">${escapeHtml(
-                                isActive
-                                  ? t("models.strataDownloaded")
-                                  : t("models.strataDownload"),
-                              )}</button>`
+                          : !strataStatus.operationInProgress
+                            ? `${
+                                !isInstalled
+                                  ? `<button type="button" data-strata-dl="${escapeHtml(entry.id)}">${escapeHtml(t("models.strataDownload"))}</button>`
+                                  : ""
+                              }${
+                                isInstalled && !isActive
+                                  ? `<button type="button" data-strata-use="${escapeHtml(entry.id)}">${escapeHtml(t("models.strataUsePack"))}</button>`
+                                  : ""
+                              }${
+                                isInstalled
+                                  ? `<button type="button" class="secondary" data-strata-remove="${escapeHtml(entry.id)}">${escapeHtml(t("models.strataRemovePack"))}</button>`
+                                  : ""
+                              }`
                             : ""
                       }
                     </div>
@@ -12207,7 +12224,23 @@ async function showView(id) {
         });
         el.querySelectorAll("[data-strata-cancel]").forEach((btn) => {
           btn.addEventListener("click", () => {
-            void runStrata("home.cancelStrataJob", {}, 15_000);
+            void (async () => {
+              setLeBusy(true);
+              try {
+                const ans = await rpc("home.cancelStrataJob", {}, { timeoutMs: 120_000 });
+                if (ans.error) {
+                  showToast(errMsg(ans) || "cancel failed", "err");
+                  return;
+                }
+                lastStrataStatusPatch = null;
+                await refreshLocalWhenStrataIdle();
+                showToast(t("models.strataCancelDone"), "ok");
+              } catch (e) {
+                showToast(e instanceof Error ? e.message : String(e), "err");
+              } finally {
+                setLeBusy(false);
+              }
+            })();
           });
         });
         el.querySelector(".le-rec-row--busy")?.scrollIntoView({
@@ -12270,6 +12303,40 @@ async function showView(id) {
           if (region !== "auto" && region !== "cn" && region !== "global") return;
           void runStrata("home.setStrataDownloadRegion", { region }, 15_000);
         });
+        el.querySelectorAll("[data-strata-use]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const familyId = btn.getAttribute("data-strata-use");
+            if (!familyId) return;
+            void (async () => {
+              await runStrata("home.setStrataActiveModel", { familyId }, 30_000);
+              showToast(t("models.strataUsePackDone"), "ok");
+            })();
+          });
+        });
+        el.querySelectorAll("[data-strata-remove]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            void (async () => {
+              const familyId = btn.getAttribute("data-strata-remove");
+              if (!familyId) return;
+              const row = btn.closest("[data-strata-family]");
+              const label =
+                row?.querySelector(".le-rec-title strong")?.textContent?.trim() ||
+                familyId;
+              if (
+                !(await confirmDialog({
+                  title: t("models.strataRemovePack"),
+                  body: t("models.strataRemovePackConfirm", { label }),
+                  okLabel: t("models.strataRemovePack"),
+                  danger: true,
+                }))
+              ) {
+                return;
+              }
+              await runStrata("home.removeStrataModel", { familyId }, 120_000);
+              showToast(t("models.strataRemovePackDone"), "ok");
+            })();
+          });
+        });
         el.querySelectorAll("[data-strata-dl]").forEach((btn) => {
           btn.addEventListener("click", () => {
             void (async () => {
@@ -12277,7 +12344,23 @@ async function showView(id) {
               if (!familyId) return;
               const row = btn.closest("[data-strata-family]");
               const fit = row?.getAttribute("data-strata-fit") || "";
-              // Mesh: fit is a warning, never a hard block — confirm size (and tight/too-big).
+              const catalog = Array.isArray(strataStatus.catalog)
+                ? strataStatus.catalog
+                : [];
+              const entry = catalog.find((e) => e && e.id === familyId);
+              const label =
+                (entry && String(entry.label || "")) || familyId;
+              const size =
+                entry && typeof entry.approxBytes === "number"
+                  ? formatApprox(entry.approxBytes)
+                  : "";
+              const minRamGb =
+                entry && typeof entry.minEffectiveMemoryBytes === "number"
+                  ? String(
+                      Math.round(entry.minEffectiveMemoryBytes / (1024 * 1024 * 1024)),
+                    )
+                  : "";
+              // Fit is advisory — confirm size / memory, never hard-block at RPC.
               const confirmKey =
                 fit === "does-not-fit"
                   ? "models.strataDownloadConfirmTooBig"
@@ -12288,7 +12371,7 @@ async function showView(id) {
               if (
                 !(await confirmDialog({
                   title: t("models.strataDownload"),
-                  body: t(confirmKey),
+                  body: t(confirmKey, { label, size, minRamGb }),
                   okLabel: t("models.strataDownload"),
                 }))
               ) {
