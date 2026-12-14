@@ -36,6 +36,38 @@ function provider(
   };
 }
 
+test("V-LLM-12: Smart Routing local model 404 retries cloud once", async () => {
+  let localCalls = 0;
+  let cloudCalls = 0;
+  const local = provider("local", async () => {
+    localCalls += 1;
+    throw new Error("provider local HTTP 404: model_not_found");
+  });
+  const cloud = provider("cloud", async () => {
+    cloudCalls += 1;
+    return { text: "from-cloud", model: "m" };
+  });
+  const router = new MixRouter();
+  router.setPool([
+    { provider: local, placement: "local", healthy: true },
+    { provider: cloud, placement: "cloud", healthy: true },
+  ]);
+  const handle = new ProviderHandle({
+    router,
+    mode: "mix",
+    placementFilter: "any",
+    localCloudFallback: true,
+    localProviderIds: ["local"],
+    defaultProviderId: "local",
+  });
+  const out = await handle.complete({
+    messages: [{ role: "user", content: "hi" }],
+  });
+  assert.equal(out.text, "from-cloud");
+  assert.equal(localCalls, 1);
+  assert.equal(cloudCalls, 1);
+});
+
 test("V-LLM-12: mid-turn failoverable local error retries cloud once", async () => {
   let localCalls = 0;
   let cloudCalls = 0;

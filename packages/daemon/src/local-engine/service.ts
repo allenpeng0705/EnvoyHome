@@ -42,6 +42,7 @@ import {
 } from "./download-manager.js";
 import { detectLocalPlatform, resolveLlamaCppReleaseAssets } from "./platform.js";
 import { resolveHomeLocalStartupTimeoutMs } from "./integrity.js";
+import { homeLlamaRoutingProfile } from "./routing-profile.js";
 import {
   resolveHomeLocalDownloadRegion,
   resolveHomeLocalModelDownloadUrls,
@@ -162,6 +163,11 @@ export class LocalEngineService {
   private accelFallbackNote: string | undefined;
   private lastError: LocalEngineStatus["lastError"];
   private holdsEngineLock = false;
+
+  /** Foreign listener on :18792 — do not route chat here. */
+  isBorrowedForRouting(): boolean {
+    return this.engineBorrowed;
+  }
 
   constructor(
     private readonly paths: HomePaths,
@@ -862,17 +868,47 @@ export class LocalEngineService {
     const kind =
       this.cfg.mode === "ollama" ? "local_openai_compat" : "local_llama_cpp";
     const label = this.cfg.mode === "ollama" ? "Ollama" : "EnvoyHome Local";
+    let wireModel = this.cfg.model ?? "default";
+    if (this.cfg.baseUrl) {
+      try {
+        const probe = await probeOpenAiModels(this.cfg.baseUrl, { timeoutMs: 2_500 });
+        const served = probe.ok ? probe.modelIds[0]?.trim() : undefined;
+        if (served) {
+          wireModel = served;
+          if (this.cfg.model !== served) {
+            this.cfg.model = served;
+            await this.persist();
+          }
+        }
+      } catch {
+        /* use configured alias */
+      }
+    }
+    const routing = homeLlamaRoutingProfile({
+      ...(this.cfg.modelPath ? { modelPath: this.cfg.modelPath } : {}),
+      ...(wireModel ? { modelAlias: wireModel } : {}),
+    });
     await this.providers.setProvider({
       id: this.cfg.providerId,
       kind,
       baseUrl: this.cfg.baseUrl,
-      model: this.cfg.model ?? "default",
+      model: wireModel,
       enabled: true,
       label,
       placement: "local",
       costRank: 0,
-      latencyClass: "fast",
-      supportsTools: true,
+      supportsTools: routing.supportsTools ?? true,
+      ...(routing.paramCountB !== undefined ? { paramCountB: routing.paramCountB } : {}),
+      ...(routing.capabilityRank !== undefined
+        ? { capabilityRank: routing.capabilityRank }
+        : {}),
+      ...(routing.contextTokens !== undefined ? { contextTokens: routing.contextTokens } : {}),
+      ...(routing.latencyClass !== undefined
+        ? { latencyClass: routing.latencyClass }
+        : { latencyClass: "fast" }),
+      ...(routing.supportsVision !== undefined
+        ? { supportsVision: routing.supportsVision }
+        : {}),
     });
     // defaultProviderId is cloud-only (Design §8.2 / 2026-10-12b). Local registration
     // never becomes the account default; cloud-only routing keeps the cloud default.
@@ -1069,7 +1105,8 @@ export class LocalEngineService {
       if (probe.ok) {
         this.cfg.binaryPath = binary;
         this.cfg.modelPath = modelPath;
-        this.cfg.model = alias;
+        const served = probe.modelIds[0]?.trim();
+        this.cfg.model = served || alias;
         this.armWatchdog();
         return;
       }

@@ -4,6 +4,7 @@ import {
   MixRouter,
   chatContentToText,
   isFailoverableProviderError,
+  isLocalChatModelNotFoundError,
   type MixPolicy,
   type ModelMode,
   type PlacementFilter,
@@ -33,6 +34,8 @@ export interface ProviderHandleOptions {
   requiresTools?: boolean;
   requiresVision?: boolean;
   minContextTokens?: number;
+  /** Enabled local provider ids — used to allow cloud fallback after a local model 404 under Smart Routing. */
+  localProviderIds?: string[];
   onPicked?: (decision: PickDecision) => void;
 }
 
@@ -141,15 +144,23 @@ export class ProviderHandle {
     } catch (err) {
       // Mid-turn: one cloud soft-fallback after failoverable local failure (V-LLM-12).
       const first = this.lastDecision;
+      const pickedLocal =
+        first !== undefined &&
+        (this.opts.localProviderIds?.includes(first.provider.id) === true ||
+          this.opts.placementFilter === "local" ||
+          this.opts.mode === "local");
+      const failoverable =
+        isFailoverableProviderError(err) ||
+        (isLocalChatModelNotFoundError(err) && pickedLocal);
       const canFallback =
         this.stickyDecision === undefined &&
         this.opts.localCloudFallback === true &&
         !this.opts.forceLocal &&
-        (this.opts.placementFilter === "local" || this.opts.mode === "local") &&
+        pickedLocal &&
         first !== undefined &&
         first.reason !== "local_fallback" &&
         first.reason !== "privacy" &&
-        isFailoverableProviderError(err);
+        failoverable;
       if (!canFallback) throw err;
 
       let cloudDecision: PickDecision;

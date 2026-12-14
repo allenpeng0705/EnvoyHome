@@ -219,6 +219,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   turns.setBrowserControl(browserControl);
   turns.setMcpHub(mcpHub);
   turns.setKnowledge(knowledge);
+  turns.setLocalEngine(localEngine);
+  turns.setStrata(strata);
   const events = new ProductEventBus();
   localEngine.setEmit((event, data) => events.emit(event, data));
   strata.setEmit((event, data) => events.emit(event, data));

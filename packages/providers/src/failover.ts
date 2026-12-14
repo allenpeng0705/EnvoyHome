@@ -33,3 +33,22 @@ export function isFailoverableProviderError(err: unknown): boolean {
   if (Number.isFinite(status) && status >= 500) return true;
   return false;
 }
+
+/**
+ * Local chat returned HTTP 404 because the wired model id is missing on the sidecar.
+ * Eligible for one cloud soft-fallback when Local-only cloud fallback is on (V-LLM-12).
+ */
+export function isLocalChatModelNotFoundError(err: unknown): boolean {
+  const message =
+    err instanceof Error
+      ? err.message
+      : typeof err === "string"
+        ? err
+        : String(err ?? "");
+  const m = message.toLowerCase();
+  if (!/\b404\b/.test(m)) return false;
+  if (/unauthorized|invalid.?api.?key|401|403/.test(m)) return false;
+  return /model_not_found|model not found|model error|does not exist|unknown model/.test(
+    m,
+  );
+}

@@ -315,6 +315,9 @@ export class TurnService {
   private mcpHub: import("./mcp-hub.js").McpHub | null = null;
   private schedules: ScheduleService | null = null;
   private knowledge: import("./knowledge-service.js").KnowledgeService | null = null;
+  private localEngine: import("./local-engine/service.js").LocalEngineService | null =
+    null;
+  private strata: import("./local-engine/strata-service.js").StrataService | null = null;
 
   constructor(
     private readonly paths: HomePaths,
@@ -372,6 +375,14 @@ export class TurnService {
 
   setKnowledge(svc: import("./knowledge-service.js").KnowledgeService): void {
     this.knowledge = svc;
+  }
+
+  setLocalEngine(svc: import("./local-engine/service.js").LocalEngineService): void {
+    this.localEngine = svc;
+  }
+
+  setStrata(svc: import("./local-engine/strata-service.js").StrataService): void {
+    this.strata = svc;
   }
 
   /** Post-turn KnowYou extract + V-KY-7 PendingLearn on L1/L2 conflict. */
@@ -1736,14 +1747,17 @@ export class TurnService {
                 "interactive",
                 { hasMedia: true },
               );
+              const enabledLocals = this.providers.listEnabledLocalRecords();
               const localCloudFallback =
                 this.providers.isLocalCloudFallback() &&
                 (routing.placementFilter === "local" ||
-                  this.providers.isSharedLocalOnly());
+                  this.providers.isSharedLocalOnly() ||
+                  routing.placementFilter === "any");
               if (
                 localCloudFallback ||
                 forceLocal ||
-                routing.placementFilter === "local"
+                routing.placementFilter === "local" ||
+                (routing.placementFilter === "any" && enabledLocals.length > 0)
               ) {
                 await this.refreshLocalProviderHealth();
               }
@@ -1758,6 +1772,9 @@ export class TurnService {
                   : {}),
                 ...(forceLocal ? { forceLocal: true } : {}),
                 ...(localCloudFallback ? { localCloudFallback: true } : {}),
+                ...(enabledLocals.length > 0
+                  ? { localProviderIds: enabledLocals.map((p) => p.id) }
+                  : {}),
                 requiresVision: true,
                 ...(policy.needClassRules.length > 0
                   ? { needClassRules: policy.needClassRules }
@@ -1999,28 +2016,23 @@ ${lines.join("\n")}
       this.localHealthProbedAt = now;
       return;
     }
+    const { evaluateLocalProviderHealthy } = await import(
+      "./local-engine/local-health.js"
+    );
+    const strataBorrowed = this.strata
+      ? await this.strata.isBorrowedForRouting()
+      : false;
+    const localEngineBorrowed = this.localEngine?.isBorrowedForRouting() === true;
     const health: Record<string, boolean> = {};
     await Promise.all(
       locals.map(async (rec) => {
-        const base = (rec.baseUrl ?? "").trim();
-        if (!base) {
-          health[rec.id] = false;
-          return;
-        }
-        try {
-          const url = base.replace(/\/+$/, "").endsWith("/v1")
-            ? `${base.replace(/\/+$/, "")}/models`
-            : `${base.replace(/\/+$/, "")}/v1/models`;
-          const key = this.providers.secrets.get(rec.id);
-          const res = await fetch(url, {
-            method: "GET",
-            headers: key ? { Authorization: `Bearer ${key}` } : {},
-            signal: AbortSignal.timeout(2_500),
-          });
-          health[rec.id] = res.ok;
-        } catch {
-          health[rec.id] = false;
-        }
+        const key = this.providers.secrets.get(rec.id);
+        health[rec.id] = await evaluateLocalProviderHealthy(rec, {
+          paths: this.paths,
+          ...(key ? { secret: key } : {}),
+          localEngineBorrowed,
+          strataBorrowed,
+        });
       }),
     );
     this.providers.setLocalHealth(health);
@@ -2038,12 +2050,21 @@ ${lines.join("\n")}
     const policy = await this.policy.get(accountId);
     const localCloudFallback =
       this.providers.isLocalCloudFallback() &&
-      (routing.placementFilter === "local" || this.providers.isSharedLocalOnly());
-    if (localCloudFallback || forceLocal || routing.placementFilter === "local") {
+      (routing.placementFilter === "local" ||
+        this.providers.isSharedLocalOnly() ||
+        routing.placementFilter === "any");
+    const enabledLocals = this.providers.listEnabledLocalRecords();
+    if (
+      localCloudFallback ||
+      forceLocal ||
+      routing.placementFilter === "local" ||
+      (routing.placementFilter === "any" && enabledLocals.length > 0)
+    ) {
       await this.refreshLocalProviderHealth();
     }
     let lastEmittedProviderId: string | undefined;
     let lastEmittedReason: string | undefined;
+    const localProviderIds = enabledLocals.map((p) => p.id);
     return new ProviderHandle({
       router: this.providers.getRouter(),
       mode: this.providers.modeForAccount(accountId),
@@ -2054,6 +2075,7 @@ ${lines.join("\n")}
       ...(routing.autoModelSwitch.enabled ? { autoModelSwitch: true } : {}),
       ...(forceLocal ? { forceLocal: true } : {}),
       ...(localCloudFallback ? { localCloudFallback: true } : {}),
+      ...(localProviderIds.length > 0 ? { localProviderIds } : {}),
       ...(policy.needClassRules.length > 0
         ? { needClassRules: policy.needClassRules }
         : {}),

@@ -16,6 +16,7 @@ import {
   type ProviderSlot,
 } from "@envoyhome/providers";
 import type { HomePaths } from "./home-paths.js";
+import { wrapHomeLocalChatProvider } from "./local-engine/wire-model.js";
 
 export type WireProviderKind =
   | "local_llama_cpp"
@@ -243,13 +244,14 @@ export class ProviderStore {
     const model = rec.model ?? "default";
     const label = rec.label ?? rec.id;
     if (rec.kind === "local_llama_cpp") {
-      return createLlamaCppProvider({
+      const inner = createLlamaCppProvider({
         id: rec.id,
         label,
         baseUrl,
         defaultModel: model,
         secrets: this.secrets,
       });
+      return wrapHomeLocalChatProvider(inner, rec, () => this.secrets.get(rec.id));
     }
     if (rec.kind === "cloud_anthropic_compat") {
       return createAnthropicCompatProvider({
@@ -260,7 +262,7 @@ export class ProviderStore {
         secrets: this.secrets,
       });
     }
-    return createOpenAICompatProvider({
+    const inner = createOpenAICompatProvider({
       id: rec.id,
       label,
       baseUrl,
@@ -268,6 +270,10 @@ export class ProviderStore {
       secrets: this.secrets,
       kind: rec.kind === "cloud_openai_compat" ? "cloud" : "openai-compat",
     });
+    if (rec.kind === "local_openai_compat") {
+      return wrapHomeLocalChatProvider(inner, rec, () => this.secrets.get(rec.id));
+    }
+    return inner;
   }
 
   private rebuildRouter(): void {

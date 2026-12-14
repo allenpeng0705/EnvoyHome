@@ -22,6 +22,7 @@ import { promisify } from "node:util";
 import type { HomePaths } from "../home-paths.js";
 import type { ProviderStore } from "../providers-store.js";
 import { detectHomeLocalHardware } from "./hw.js";
+import { strataRoutingProfile } from "./routing-profile.js";
 import { detectLocalPlatform } from "./platform.js";
 import {
   HOME_STRATA_BASE,
@@ -425,6 +426,18 @@ export class StrataService {
     };
   }
 
+  /** Foreign listener on :18794 — routing health must fail closed. */
+  async isBorrowedForRouting(): Promise<boolean> {
+    const probe = await this.deps.probeModels(
+      HOME_STRATA_BASE,
+      this.config.apiKey,
+    );
+    if (probe.running && probe.keyAccepted && !this.weStarted) {
+      this.weStarted = true;
+    }
+    return probe.running && !this.weStarted;
+  }
+
   async getStatus(): Promise<HomeStrataStatus> {
     const cliPath = resolveStrataCliPath(this.paths.localEngineStrataDir);
     const cliInstalled = Boolean(cliPath);
@@ -460,6 +473,7 @@ export class StrataService {
       phase = "idle";
     }
     this.phase = phase;
+    await this.maybeReconcileStrataProviderRow();
     const hw = detectHomeLocalHardware();
     return {
       phase,
@@ -1227,8 +1241,8 @@ export class StrataService {
     // Select as local before detach (same shape as useNow) so Desktop can offer Local only.
     this.config.enabled = true;
     await this.save();
-    // Select Strata for chat before the detached load (Start = select + run; V-LLM-13).
-    await this.registerProviderRow(apiKey, true);
+    // Select only after the active pack is serving — early register used the catalog
+    // model id while another pack was still on :18794 (HTTP 404 model_not_found).
     this.progress({ stage: "engine", status: "started", familyId: family.id });
     this.jobPromise = (async () => {
       try {
@@ -1577,7 +1591,39 @@ export class StrataService {
     return key;
   }
 
-  /** True when /v1/models is the selected pack (or we cannot tell). */
+  /** Fix provider rows left enabled with a catalog id while another pack serves. */
+  private async maybeReconcileStrataProviderRow(): Promise<void> {
+    if (this.jobPromise) return;
+    const row = this.providers.getRecord(HOME_STRATA_PROVIDER_ID);
+    if (!row?.enabled || !this.config.activeFamilyId) return;
+    const family = getHomeStrataCatalogFamily(this.config.activeFamilyId);
+    if (!family) return;
+    const catalogModel =
+      family.family?.trim() || family.model?.trim() || undefined;
+    try {
+      const apiKey = await this.ensureApiKey();
+      const probe = await this.deps.probeModels(HOME_STRATA_BASE, apiKey);
+      const probed =
+        typeof probe.firstModelId === "string" ? probe.firstModelId.trim() : "";
+      if (
+        !probe.running ||
+        !probed ||
+        modelMatchesStrataFamily(probed, family)
+      ) {
+        return;
+      }
+      // Download / Use Strata now intentionally shows the target catalog id while
+      // the prior pack may still be on :18794 — do not rewrite the card to Qwen.
+      if (catalogModel && row.model === catalogModel) {
+        return;
+      }
+      await this.registerProviderRow(apiKey, false);
+    } catch {
+      /* status poll must not throw */
+    }
+  }
+
+  /** True when /v1/models is the selected pack (fail closed when unsure). */
   private probeServesActiveFamily(probe: {
     firstModelId?: string;
   }): boolean {
@@ -1586,7 +1632,8 @@ export class StrataService {
       : undefined;
     const probed =
       typeof probe.firstModelId === "string" ? probe.firstModelId.trim() : "";
-    if (!family || !probed) return true;
+    if (!family) return true;
+    if (!probed) return false;
     return modelMatchesStrataFamily(probed, family);
   }
 
@@ -1607,20 +1654,39 @@ export class StrataService {
     const catalogModel =
       family?.family?.trim() || family?.model?.trim() || undefined;
     let model = catalogModel || this.config.activeModelId?.trim() || "strata";
+    let effectiveEnable = enable;
     try {
       const probe = await this.deps.probeModels(HOME_STRATA_BASE, apiKey);
       const probed =
         typeof probe.firstModelId === "string" ? probe.firstModelId.trim() : "";
       if (probed) {
+        const matches =
+          !family || modelMatchesStrataFamily(probed, family);
         // Prefer the served id only when it belongs to the active family.
         // A stale /v1/models first entry from a previous pack must not stick.
-        if (!family || modelMatchesStrataFamily(probed, family)) {
+        if (matches) {
           model = probed;
+          this.config.activeModelId = probed;
+          await this.save();
+        } else if (probe.running) {
+          if (enable) {
+            // Wrong pack still on :18794 — never wire the catalog slug for chat.
+            model = probed;
+            effectiveEnable = false;
+            this.config.activeModelId = probed;
+            await this.save();
+          } else if (catalogModel) {
+            model = catalogModel;
+            this.config.activeModelId = catalogModel;
+            await this.save();
+          } else {
+            model = probed;
+            this.config.activeModelId = probed;
+            await this.save();
+          }
         } else if (catalogModel) {
           model = catalogModel;
         }
-        this.config.activeModelId = model;
-        await this.save();
       } else if (catalogModel && this.config.activeModelId !== catalogModel) {
         this.config.activeModelId = catalogModel;
         await this.save();
@@ -1629,15 +1695,28 @@ export class StrataService {
       // fall through to catalog / persisted selection
       if (catalogModel) model = catalogModel;
     }
+    const routing =
+      this.config.activeFamilyId !== undefined
+        ? strataRoutingProfile(this.config.activeFamilyId)
+        : { supportsTools: true as const };
     await this.providers.setProvider({
       id: HOME_STRATA_PROVIDER_ID,
       kind: "local_openai_compat",
       label: family ? `Strata · ${family.label}` : "EnvoyHome Local Strata",
       baseUrl: HOME_STRATA_BASE,
       model,
-      enabled: enable,
+      enabled: effectiveEnable,
       placement: "local",
-      supportsTools: true,
+      supportsTools: routing.supportsTools ?? true,
+      ...(routing.paramCountB !== undefined ? { paramCountB: routing.paramCountB } : {}),
+      ...(routing.capabilityRank !== undefined
+        ? { capabilityRank: routing.capabilityRank }
+        : {}),
+      ...(routing.contextTokens !== undefined ? { contextTokens: routing.contextTokens } : {}),
+      ...(routing.latencyClass !== undefined ? { latencyClass: routing.latencyClass } : {}),
+      ...(routing.supportsVision !== undefined
+        ? { supportsVision: routing.supportsVision }
+        : {}),
     });
     await this.providers.setProviderSecret(HOME_STRATA_PROVIDER_ID, apiKey);
   }

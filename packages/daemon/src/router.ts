@@ -2216,7 +2216,6 @@ export function createDispatcher(deps: RouterDeps) {
       case "home.disableLocalEngine": {
         try {
           const result = await deps.localEngine.disable();
-          await deps.strata?.clearAsLocalEngine();
           return result;
         } catch (err) {
           mapLocalEngineError(err);

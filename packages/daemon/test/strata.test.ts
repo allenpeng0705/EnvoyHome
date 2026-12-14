@@ -106,7 +106,9 @@ test("download/useNow: stale Qwen probe must not stick after switching to Inklin
       firstModelId: probeModel,
     }),
     freeBytes: async () => 100 * 1024 * 1024 * 1024,
-    waitForReady: async () => {},
+    waitForReady: async () => {
+      probeModel = "Inkling-2-Mini-SQ-10";
+    },
   });
   await strata.load();
   await writeFile(
@@ -148,6 +150,52 @@ test("download/useNow: stale Qwen probe must not stick after switching to Inklin
   const after = providers.getRecord(HOME_STRATA_PROVIDER_ID);
   assert.equal(after?.model, "Inkling-2-Mini-SQ-10");
   assert.equal(after?.enabled, true);
+});
+
+test("start: must not wire Inkling catalog id while Qwen is still serving", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "eh-strata-noearly-"));
+  const paths = homePaths(stateDir);
+  await mkdir(paths.providersDir, { recursive: true });
+  await mkdir(paths.secretsDir, { recursive: true });
+  await mkdir(paths.localEngineStrataDir, { recursive: true });
+  const providers = new ProviderStore(paths);
+  await providers.load();
+  await writeFile(
+    join(paths.localEngineStrataDir, process.platform === "win32" ? "strata.cmd" : "strata"),
+    process.platform === "win32"
+      ? "@echo off\necho {\"schema_version\":1,\"ok\":true}\nexit /b 0\n"
+      : "#!/bin/sh\necho '{\"schema_version\":1,\"ok\":true}'\nexit 0\n",
+    { mode: 0o755 },
+  );
+  const strata = new StrataService(paths, providers, undefined, {
+    probeModels: async () => ({
+      running: true,
+      modelCount: 1,
+      keyAccepted: true,
+      firstModelId: "qwen3.8-flash-next-q2_0",
+    }),
+    freeBytes: async () => 100 * 1024 * 1024 * 1024,
+    waitForReady: async () => {},
+  });
+  await writeFile(
+    paths.localEngineStrataConfigJson,
+    JSON.stringify({
+      enabled: true,
+      packReady: true,
+      activeFamilyId: "inkling-2-mini",
+      activeModelId: "Inkling-2-Mini",
+      downloadRegion: "auto",
+      apiKey: "e".repeat(32),
+      cliVersion: "0.0.0-test",
+    }),
+    { mode: 0o600 },
+  );
+  await strata.load();
+  await strata.start();
+  const row = providers.getRecord(HOME_STRATA_PROVIDER_ID);
+  if (row?.enabled) {
+    assert.doesNotMatch(String(row.model), /^Inkling-2-Mini$/i);
+  }
 });
 
 test("start/useNow: warm Qwen sidecar relaunches when Inkling is selected", async () => {
