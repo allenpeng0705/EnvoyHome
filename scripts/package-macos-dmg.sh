@@ -35,6 +35,10 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+# shellcheck source=codesign-macos-lib.sh
+source "${SCRIPT_DIR}/codesign-macos-lib.sh"
+codesign_macos_init
+codesign_macos_verify_app_timestamps "$APP" || exit 1
 VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo 0.0.0)"
 case "$(uname -m)" in
   arm64|aarch64) arch="aarch64"; pub_arch="arm64" ;;
@@ -59,37 +63,91 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "  Staging signed app for DMG…"
-mkdir -p "$MNT"
-# App is ~560 MiB with tens of thousands of resource files — oversize the RW image.
-APP_BYTES="$(du -sk "$APP" | awk '{print $1}')"
-# du -sk is KiB; add 40% headroom + 100 MiB for Applications link / HFS metadata.
-SIZE_MB=$(( (APP_BYTES * 14 / 10 / 1024) + 100 ))
-if [ "$SIZE_MB" -lt 800 ]; then SIZE_MB=800; fi
+build_dmg_from_app() {
+  echo "  Staging signed app for DMG…"
+  mkdir -p "$MNT"
+  APP_BYTES="$(du -sk "$APP" | awk '{print $1}')"
+  SIZE_MB=$(( (APP_BYTES * 14 / 10 / 1024) + 100 ))
+  if [ "$SIZE_MB" -lt 800 ]; then SIZE_MB=800; fi
+  echo "  Creating ${SIZE_MB} MiB RW image…"
+  rm -f "$OUT_DMG" "$RW"
+  hdiutil create -size "${SIZE_MB}m" -fs HFS+ -volname "EnvoyHome" -ov "$RW" >/dev/null
+  hdiutil attach "$RW" -mountpoint "$MNT" -nobrowse >/dev/null
+  ditto "$APP" "$MNT/EnvoyHome.app"
+  ln -s /Applications "$MNT/Applications"
+  sync
+  hdiutil detach "$MNT" >/dev/null
+  echo "  Converting → $OUT_DMG"
+  hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -o "$OUT_DMG" >/dev/null
+  rm -f "$RW"
+}
 
-echo "  Creating ${SIZE_MB} MiB RW image…"
-rm -f "$OUT_DMG" "$RW"
-hdiutil create -size "${SIZE_MB}m" -fs HFS+ -volname "EnvoyHome" -ov "$RW" >/dev/null
-hdiutil attach "$RW" -mountpoint "$MNT" -nobrowse >/dev/null
-# ditto preserves code signatures better than cp -R
-ditto "$APP" "$MNT/EnvoyHome.app"
-ln -s /Applications "$MNT/Applications"
-sync
-hdiutil detach "$MNT" >/dev/null
+notary_submit_and_wait() {
+  local log
+  log="$(mktemp)"
+  set +e
+  xcrun notarytool submit "$OUT_DMG" \
+    --apple-id "$APPLE_ID" \
+    --password "$APPLE_PASSWORD" \
+    --team-id "$APPLE_TEAM_ID" \
+    --wait 2>&1 | tee "$log"
+  local rc=${PIPESTATUS[0]}
+  set -e
+  if [ "$rc" -eq 0 ]; then
+    rm -f "$log"
+    return 0
+  fi
+  local sid
+  sid="$(grep -E '^[[:space:]]*id:' "$log" | tail -1 | sed 's/^[[:space:]]*id:[[:space:]]*//')"
+  echo "error: notarization failed (status not Accepted)" >&2
+  if [ -n "$sid" ]; then
+    echo "  Submission id: $sid" >&2
+    set +e
+    xcrun notarytool log "$sid" \
+      --apple-id "$APPLE_ID" \
+      --password "$APPLE_PASSWORD" \
+      --team-id "$APPLE_TEAM_ID" >&2
+    set -e
+  else
+    tail -20 "$log" >&2 || true
+  fi
+  rm -f "$log"
+  return 1
+}
 
-echo "  Converting → $OUT_DMG"
-hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -o "$OUT_DMG" >/dev/null
-rm -f "$RW"
+build_dmg_from_app
 
-echo "  Submitting DMG for notarization (notarytool)…"
-xcrun notarytool submit "$OUT_DMG" \
-  --apple-id "$APPLE_ID" \
-  --password "$APPLE_PASSWORD" \
-  --team-id "$APPLE_TEAM_ID" \
-  --wait
+notary_ok=0
+attempt=1
+notary_max="${NOTARY_SUBMIT_RETRIES:-3}"
+while [ "$attempt" -le "$notary_max" ]; do
+  echo "  Submitting DMG for notarization (attempt ${attempt}/${notary_max})…"
+  if notary_submit_and_wait; then
+    notary_ok=1
+    break
+  fi
+  if [ "$attempt" -lt "$notary_max" ]; then
+    if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+      echo "  Re-signing .app (timestamp fixup) before notarization retry…" >&2
+      codesign_macos_unlock_keychain
+      bash "${SCRIPT_DIR}/sign-macos-app-bundle.sh" "$APP" || true
+      codesign_macos_verify_app_timestamps "$APP" || true
+      build_dmg_from_app
+    fi
+    echo "  Waiting ${NOTARY_RETRY_SLEEP:-90}s before next notarization attempt…" >&2
+    sleep "${NOTARY_RETRY_SLEEP:-90}"
+  fi
+  attempt=$((attempt + 1))
+done
+if [ "$notary_ok" -ne 1 ]; then
+  exit 1
+fi
 
 echo "  Stapling notarization ticket…"
-xcrun stapler staple "$OUT_DMG"
+if ! xcrun stapler staple "$OUT_DMG"; then
+  echo "error: stapler failed — notarization ticket missing (submit may have been Invalid)" >&2
+  exit 1
+fi
 xcrun stapler validate "$OUT_DMG"
 
 echo "  ✓ Packaged + notarized: $OUT_DMG"

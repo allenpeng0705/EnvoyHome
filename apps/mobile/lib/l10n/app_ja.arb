@@ -501,6 +501,17 @@
   "modelsDisabled": "無効",
   "modelsGguf": "ディスク上の GGUF",
   "modelsEnableLocal": "Local を有効化",
+  "modelsStartLocal": "開始",
+  "modelsCloudOnlyStartTitle": "ローカルモデルを開始しますか？",
+  "modelsCloudOnlyStartBody": "ルーティングがクラウドのみです。{engine} を開始し、全プロファイルをローカルのみに切り替えますか？\n\nキャンセルはクラウドのみのまま、ローカルは開始しません。",
+  "@modelsCloudOnlyStartBody": {
+    "placeholders": {
+      "engine": { "type": "String" }
+    }
+  },
+  "modelsCloudOnlyStartYes": "開始してローカルのみを使う",
+  "modelsCloudOnlyStartNo": "キャンセル",
+  "modelsPoolCloudOnlyShort": "ローカルを開始するとき、ここで一度ローカルのみへ切り替えるか聞かれます。",
   "modelsUseOllama": "Ollama を使う",
   "modelsDisable": "無効化",
   "modelsLocalOnly": "ローカルのみ（全プロファイル）",

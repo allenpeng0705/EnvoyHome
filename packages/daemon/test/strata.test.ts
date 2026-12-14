@@ -150,6 +150,62 @@ test("download/useNow: stale Qwen probe must not stick after switching to Inklin
   assert.equal(after?.enabled, true);
 });
 
+test("start/useNow: warm Qwen sidecar relaunches when Inkling is selected", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "eh-strata-relaunch-"));
+  const paths = homePaths(stateDir);
+  await mkdir(paths.providersDir, { recursive: true });
+  await mkdir(paths.secretsDir, { recursive: true });
+  await mkdir(paths.localEngineStrataDir, { recursive: true });
+  const providers = new ProviderStore(paths);
+  await providers.load();
+  await writeFile(
+    join(paths.localEngineStrataDir, process.platform === "win32" ? "strata.cmd" : "strata"),
+    process.platform === "win32"
+      ? "@echo off\necho {\"schema_version\":1,\"ok\":true}\nexit /b 0\n"
+      : "#!/bin/sh\necho '{\"schema_version\":1,\"ok\":true}'\nexit 0\n",
+    { mode: 0o755 },
+  );
+  let probeModel = "qwen3.8-flash-next-q2_0";
+  let probeRunning = true;
+  const strata = new StrataService(paths, providers, undefined, {
+    probeModels: async () => ({
+      running: probeRunning,
+      modelCount: 1,
+      keyAccepted: true,
+      firstModelId: probeModel,
+    }),
+    freeBytes: async () => 100 * 1024 * 1024 * 1024,
+    waitForReady: async () => {
+      probeRunning = true;
+      probeModel = "Inkling-2-Mini-SQ-10";
+    },
+  });
+  await writeFile(
+    paths.localEngineStrataConfigJson,
+    JSON.stringify({
+      enabled: true,
+      packReady: true,
+      activeFamilyId: "inkling-2-mini",
+      activeModelId: "Inkling-2-Mini",
+      downloadRegion: "auto",
+      apiKey: "d".repeat(32),
+      cliVersion: "0.0.0-test",
+    }),
+    { mode: 0o600 },
+  );
+  await strata.load();
+
+  await strata.start();
+  for (let i = 0; i < 80; i++) {
+    if (!(await strata.getStatus()).operationInProgress) break;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  const row = providers.getRecord(HOME_STRATA_PROVIDER_ID);
+  assert.equal(row?.model, "Inkling-2-Mini-SQ-10");
+  assert.equal(row?.enabled, true);
+  assert.doesNotMatch(String(row?.model), /qwen/i);
+});
+
 test("V-STRATA-1: pin resolves + sha256 fail-closed; never install scripts", () => {
   const asset = resolveHomeStrataControlAsset(detectLocalPlatform());
   // Unsupported platforms return undefined (fail closed).
@@ -668,6 +724,14 @@ exit 0
   assert.equal(afterStart.providerSelected, true);
   assert.ok(clearOtherLocalsCalled > clearsBeforeStart);
   assert.equal(providers.getRecord("envoyhome-local")?.enabled, false);
+
+  probeRunning = false;
+  probeCount = 0;
+  await strata.stop();
+  assert.equal(providers.getRecord(HOME_STRATA_PROVIDER_ID)?.enabled, false);
+  const afterStop = await strata.getStatus();
+  assert.equal(afterStop.providerSelected, false);
+  assert.equal(afterStop.running, false);
 });
 
 test("V-STRATA-8: embed ports untouched by Strata module", async () => {

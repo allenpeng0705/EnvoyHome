@@ -28,6 +28,10 @@ fi
 
 codesign_macos_init
 codesign_macos_unlock_keychain
+codesign_macos_wait_for_timestamp_service "${CODESIGN_TIMESTAMP_WAIT_MAX:-180}" || true
+
+export CODESIGN_APP_BUNDLE="$APP"
+export CODESIGN_NODE_ENTITLEMENTS="${SCRIPT_DIR}/macos-node.entitlements"
 
 ENTITLEMENTS="${APP}/Contents/Entitlements.plist"
 if [ -f "$ENTITLEMENTS" ]; then
@@ -68,7 +72,13 @@ done < <(candidate_paths)
 echo "  Signing app bundle container…"
 codesign_macos_sign_bundle_container "$APP"
 
+export CODESIGN_REQUIRE_SECURE_TIMESTAMP="${CODESIGN_REQUIRE_SECURE_TIMESTAMP:-1}"
 codesign_macos_print_summary "Mach-O + app bundle" || exit 1
+if ! codesign_macos_verify_app_timestamps "$APP"; then
+  echo "  Timestamp fixup (missing Timestamp= on one or more Mach-O)…" >&2
+  codesign_macos_fixup_tree_timestamps "$APP" 1 || exit 1
+  codesign_macos_verify_app_timestamps "$APP" || exit 1
+fi
 
 echo "  Verifying signature…"
 codesign --verify --deep --strict --verbose=2 "$APP" 2>&1 | tail -3

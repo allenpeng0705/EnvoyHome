@@ -1763,7 +1763,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get modelsSectionLocalHint =>
-      'One local engine at a time. Enable, then set Routing to Local only if you want chat to use it.';
+      '对话同一时间只用一种本地引擎。默认 llama.cpp；需要时再使用 Strata 或 Ollama。';
 
   @override
   String get modelsAddProvider => 'Add cloud provider';
@@ -1845,26 +1845,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get modelsStrata => 'Strata';
 
   @override
-  String get modelsStrataHint =>
-      'Large packs on the home GPU. Install packs on desktop; Start / Use here once ready.';
+  String get modelsStrataHint => '在家庭 Mac 上安装模型包后点「启动」— 与桌面相同。';
 
   @override
-  String get modelsStrataNotReady =>
-      'Not installed or no pack yet — use desktop Local Model → Strata first.';
+  String get modelsStrataNotReady => '尚未安装或无包 — 请先在桌面「本地模型 → Strata」完成。';
 
   @override
-  String get modelsStrataStart => 'Start';
+  String get modelsStrataStart => '启动';
 
   @override
-  String get modelsStrataStop => 'Stop';
+  String get modelsStrataStop => '停止';
 
   @override
   String get modelsStrataUse => 'Use for chat';
 
   @override
   String modelsRoutingNow(String filter) {
-    return 'Routing now: $filter';
+    return '对话路由：$filter';
   }
+
+  @override
+  String get modelsPoolCloudOnlyShort => '启动本地引擎时会询问是否改为「仅本地」。';
 
   @override
   String get modelsOpenRouting => 'Change in Routing tab';
@@ -1896,6 +1897,23 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get modelsEnableLocal => '启用本地';
+
+  @override
+  String get modelsStartLocal => '启动';
+
+  @override
+  String get modelsCloudOnlyStartTitle => '启动本地模型？';
+
+  @override
+  String modelsCloudOnlyStartBody(String engine) {
+    return '当前路由为「仅云端」。要启动 $engine 并将所有配置文件切换为「仅本地」吗？\n\n取消则保持「仅云端」，不会启动本地引擎。';
+  }
+
+  @override
+  String get modelsCloudOnlyStartYes => '启动并使用仅本地';
+
+  @override
+  String get modelsCloudOnlyStartNo => '取消';
 
   @override
   String get modelsUseOllama => '使用 Ollama';

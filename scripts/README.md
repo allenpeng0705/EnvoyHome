@@ -115,15 +115,25 @@ Macs). Same pipeline as **../EnvoyMesh** and **../EnvoyCoder** (EnvoyDev):
 
 1. Copy `sign-macos-release.env.example` → `sign-macos-release.env` (gitignored).
 2. Fill the four Apple exports (reuse Mesh/Coder values when the same team).
-3. `./scripts/build-desktop.sh macos` — deep-signs staged resources, signs
-   `EnvoyHome.app`, packages the DMG, notarizes when Apple accepts the ticket.
+3. `./scripts/build-desktop.sh macos` — signs nested Mach-O inside
+   `EnvoyHome.app` (pre-Tauri staged sign is off by default), packages the DMG,
+   notarizes when Apple accepts the ticket.
 
 Operator guide: [`../EnvoyMesh/docs/macos-mirror-signing.md`](../../EnvoyMesh/docs/macos-mirror-signing.md).
 Missing credentials abort the build; unsigned release DMGs are not supported.
 
 After deferred codesign, packaging uses `scripts/package-macos-dmg.sh` (not
 `tauri bundle --bundles dmg`) so Developer ID is preserved, then `notarytool`
-+ staple. Windows EXE must be built on a Windows host with
++ staple. `sign-macos-app-bundle.sh` follows the EnvoyMesh pattern (timestamp
+retry + optional `--timestamp=none`, then a second pass for secure timestamps),
+uses explicit `timestamp.apple.com/ts01`, and verifies the whole tree before
+DMG/notarize; `build-desktop.sh` retries sign/notarize
+(see optional vars in `sign-macos-release.env.example`). Notarization logs print
+automatically on failure. To re-sign an existing `.app` only: `source
+scripts/sign-macos-release.env` then `bash scripts/sign-macos-app-bundle.sh
+apps/desktop/…/EnvoyHome.app` and `bash scripts/package-macos-dmg.sh` that path.
+Windows: `build-desktop.ps1` retries peers-check and Tauri build once on flake.
+Windows EXE must be built on a Windows host with
 `.\scripts\build-desktop.ps1`.
 
 ## Agent scenario tests

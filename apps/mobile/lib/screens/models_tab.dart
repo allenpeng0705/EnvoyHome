@@ -143,10 +143,60 @@ class _ModelsTabState extends State<ModelsTab> {
     }
   }
 
-  /// Wait until a detached Strata/local job finishes and the engine is selected.
-  Future<void> _offerAfterLocalReady({
-    required String engineLabel,
+  /// Cloud only: confirm before start; Cancel aborts without enabling.
+  Future<bool> _confirmCloudOnlyBeforeStart(String engineLabel) async {
+    final home = _home;
+    final accountId = widget.session.accountId;
+    final l10n = AppLocalizations.of(context);
+    if (home == null ||
+        accountId == null ||
+        accountId.isEmpty ||
+        !mounted) {
+      return true;
+    }
+    try {
+      final listed = await home.listProviders(accountId: accountId);
+      if (listed['localOnly'] == true ||
+          listed['placementFilter']?.toString() == 'local') {
+        return true;
+      }
+      if (listed['placementFilter']?.toString() != 'cloud') {
+        return true;
+      }
+      if (!mounted) return false;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(l10n.modelsCloudOnlyStartTitle),
+          content: Text(l10n.modelsCloudOnlyStartBody(engineLabel)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(l10n.modelsCloudOnlyStartNo),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l10n.modelsCloudOnlyStartYes),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return false;
+      await home.setPlacementFilter(
+        accountId: accountId,
+        filter: 'local',
+        shared: true,
+      );
+      return true;
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+      return false;
+    }
+  }
+
+  Future<void> _waitForEngineReady({
     required Future<bool> Function() isReady,
+    String? okNote,
   }) async {
     setState(() => _busy = true);
     try {
@@ -154,7 +204,9 @@ class _ModelsTabState extends State<ModelsTab> {
         if (!mounted) return;
         if (await isReady()) {
           await _reload();
-          await _offerLocalOnly(engineLabel);
+          if (okNote != null && mounted) {
+            setState(() => _note = okNote);
+          }
           return;
         }
         await Future<void>.delayed(const Duration(seconds: 1));
@@ -164,54 +216,6 @@ class _ModelsTabState extends State<ModelsTab> {
       }
     } finally {
       if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _offerLocalOnly(String engineLabel) async {
-    final home = _home;
-    final accountId = widget.session.accountId;
-    final l10n = AppLocalizations.of(context);
-    if (home == null || accountId == null || accountId.isEmpty || !mounted) {
-      return;
-    }
-    try {
-      final listed = await home.listProviders(accountId: accountId);
-      if (listed['localOnly'] == true ||
-          listed['placementFilter']?.toString() == 'local') {
-        if (mounted) {
-          setState(() => _note = '$engineLabel · ${l10n.modelsLocalOnlySet}');
-        }
-        return;
-      }
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(l10n.modelsLocalOnly),
-          content: Text(l10n.modelsOfferLocalOnlyBody(engineLabel)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.shellCancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l10n.llmFilterLocal),
-            ),
-          ],
-        ),
-      );
-      if (ok != true || !mounted) return;
-      await home.setPlacementFilter(
-        accountId: accountId,
-        filter: 'local',
-        shared: true,
-      );
-      if (mounted) {
-        setState(() => _note = l10n.modelsLocalOnlySet);
-        await _reload();
-      }
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
     }
   }
 
@@ -350,6 +354,8 @@ class _ModelsTabState extends State<ModelsTab> {
     final healthy = local?['healthy'] == true;
     final defaultId = _providers?['defaultProviderId']?.toString();
     final filter = _providers?['placementFilter']?.toString() ?? 'any';
+    final localOnlyPool = _providers?['localOnly'] == true;
+    final routingFilter = localOnlyPool ? 'local' : filter;
     final providerRows = (_providers?['providers'] as List?) ?? const [];
     final clouds = providerRows.whereType<Map>().where((raw) {
       final place = raw['placement']?.toString();
@@ -396,6 +402,7 @@ class _ModelsTabState extends State<ModelsTab> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(
                       Icons.alt_route,
@@ -404,9 +411,27 @@ class _ModelsTabState extends State<ModelsTab> {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        l10n.modelsRoutingNow(_filterLabel(l10n, filter)),
-                        style: theme.textTheme.titleSmall,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.modelsRoutingNow(
+                              _filterLabel(l10n, routingFilter),
+                            ),
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          if (aid != null &&
+                              filter == 'cloud' &&
+                              !localOnlyPool) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              l10n.modelsPoolCloudOnlyShort,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                     Text(
@@ -578,15 +603,18 @@ class _ModelsTabState extends State<ModelsTab> {
                           onPressed: _busy
                               ? null
                               : () async {
+                                  if (!await _confirmCloudOnlyBeforeStart(
+                                    l10n.modelsModeSpawn,
+                                  )) {
+                                    return;
+                                  }
                                   await _run(
                                     (h) => h.enableLocalEngine(
                                       accountId: aid,
                                       prefer: 'auto',
                                     ),
-                                    okNote: l10n.modelsLocalEnabled,
                                   );
-                                  await _offerAfterLocalReady(
-                                    engineLabel: l10n.modelsModeSpawn,
+                                  await _waitForEngineReady(
                                     isReady: () async {
                                       final st =
                                           await _home?.getLocalEngineStatus();
@@ -594,20 +622,24 @@ class _ModelsTabState extends State<ModelsTab> {
                                           st['operationInProgress'] != true &&
                                           st['enabled'] == true;
                                     },
+                                    okNote: l10n.modelsLocalEnabled,
                                   );
                                 },
-                          child: Text(l10n.modelsEnableLocal),
+                          child: Text(l10n.modelsStartLocal),
                         ),
                         FilledButton.tonal(
                           onPressed: _busy
                               ? null
                               : () async {
+                                  if (!await _confirmCloudOnlyBeforeStart(
+                                    l10n.modelsModeOllama,
+                                  )) {
+                                    return;
+                                  }
                                   await _run(
                                     (h) => h.enableOllama(accountId: aid),
-                                    okNote: l10n.modelsOllamaEnabled,
                                   );
-                                  await _offerAfterLocalReady(
-                                    engineLabel: l10n.modelsModeOllama,
+                                  await _waitForEngineReady(
                                     isReady: () async {
                                       final st =
                                           await _home?.getLocalEngineStatus();
@@ -616,6 +648,7 @@ class _ModelsTabState extends State<ModelsTab> {
                                           st['enabled'] == true &&
                                           st['mode']?.toString() == 'ollama';
                                     },
+                                    okNote: l10n.modelsOllamaEnabled,
                                   );
                                 },
                           child: Text(l10n.modelsUseOllama),
@@ -669,7 +702,7 @@ class _ModelsTabState extends State<ModelsTab> {
                             ),
                             visualDensity: VisualDensity.compact,
                           ),
-                          if (strataSelected)
+                          if (strataSelected && strataRunning)
                             Chip(
                               label: Text(l10n.modelsUsed),
                               visualDensity: VisualDensity.compact,
@@ -683,17 +716,19 @@ class _ModelsTabState extends State<ModelsTab> {
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          if (!strataRunning)
+                          if (strataReady &&
+                              (!strataRunning || !strataSelected))
                             FilledButton(
                               onPressed: _busy || strataBusy
                                   ? null
                                   : () async {
-                                      await _run(
-                                        (h) => h.startStrata(),
-                                        okNote: l10n.modelsUpdated,
-                                      );
-                                      await _offerAfterLocalReady(
-                                        engineLabel: l10n.modelsStrata,
+                                      if (!await _confirmCloudOnlyBeforeStart(
+                                        l10n.modelsStrata,
+                                      )) {
+                                        return;
+                                      }
+                                      await _run((h) => h.startStrata());
+                                      await _waitForEngineReady(
                                         isReady: () async {
                                           final st =
                                               await _home?.getStrataStatus();
@@ -702,11 +737,12 @@ class _ModelsTabState extends State<ModelsTab> {
                                                   true &&
                                               st['providerSelected'] == true;
                                         },
+                                        okNote: l10n.modelsUpdated,
                                       );
                                     },
                               child: Text(l10n.modelsStrataStart),
-                            )
-                          else
+                            ),
+                          if (strataRunning && strataSelected)
                             OutlinedButton(
                               onPressed: _busy || strataBusy
                                   ? null
@@ -716,28 +752,6 @@ class _ModelsTabState extends State<ModelsTab> {
                                       ),
                               child: Text(l10n.modelsStrataStop),
                             ),
-                          FilledButton.tonal(
-                            onPressed: _busy || strataBusy || !strataReady
-                                ? null
-                                : () async {
-                                    await _run(
-                                      (h) => h.useStrataNow(),
-                                      okNote: l10n.modelsUpdated,
-                                    );
-                                    await _offerAfterLocalReady(
-                                      engineLabel: l10n.modelsStrata,
-                                      isReady: () async {
-                                        final st =
-                                            await _home?.getStrataStatus();
-                                        return st != null &&
-                                            st['operationInProgress'] !=
-                                                true &&
-                                            st['providerSelected'] == true;
-                                      },
-                                    );
-                                  },
-                            child: Text(l10n.modelsStrataUse),
-                          ),
                         ],
                       ),
                     ],
@@ -745,22 +759,6 @@ class _ModelsTabState extends State<ModelsTab> {
                 ),
               ),
             ),
-            if (aid != null && (enabled || strataSelected)) ...[
-              const SizedBox(height: 12),
-              FilledButton.tonal(
-                onPressed: _busy
-                    ? null
-                    : () => _run((h) async {
-                          await h.setPlacementFilter(
-                            accountId: aid,
-                            filter: 'local',
-                            shared: true,
-                          );
-                          return {'ok': true};
-                        }, okNote: l10n.modelsLocalOnlySet),
-                child: Text(l10n.modelsLocalOnly),
-              ),
-            ],
           ],
           if (_busy) ...[
             const SizedBox(height: 20),

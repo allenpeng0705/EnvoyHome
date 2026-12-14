@@ -48,9 +48,9 @@ test("local model: Strata card hooks (V-STRATA-6)", async () => {
   assert.match(appJs, /home\.getStrataStatus/);
   assert.match(appJs, /home\.installStrata/);
   assert.match(appJs, /home\.downloadStrataModel/);
-  assert.match(appJs, /home\.useStrataNow/);
   assert.match(appJs, /le-strata-card/);
-  assert.match(appJs, /models\.strataUseNow/);
+  assert.doesNotMatch(appJs, /le-strata-use/);
+  assert.doesNotMatch(appJs, /home\.useStrataNow/);
   // Exactly one engine highlighted — Strata selection clears llama default pill.
   assert.match(appJs, /const strataOn = strataStatus\.providerSelected === true/);
   assert.match(appJs, /spawnSectionActive = !ollamaOn && !strataOn/);
@@ -61,6 +61,15 @@ test("local model: Strata card hooks (V-STRATA-6)", async () => {
   assert.match(appJs, /le-strata-cancel|ensureStrataJobPoll/);
   // Mid-job polls must patch in place — full showView("local") every 1s flashes the UI.
   assert.match(appJs, /patchStrataStatusDom/);
+  assert.match(appJs, /function strataStartVisible/);
+  assert.match(appJs, /function strataServingAwaitingSelect/);
+  assert.match(appJs, /strataAwaitingStart/);
+  assert.match(appJs, /patchStrataActionButtons/);
+  assert.match(appJs, /confirmLocalEngineBeforeStart/);
+  assert.match(appJs, /models\.localQuickHint/);
+  assert.match(appJs, /strataSummaryInUse/);
+  assert.match(appJs, /id="le-strata-start"/);
+  assert.match(appJs, /id="le-strata-stop"/);
   assert.match(appJs, /strataPackProgressHtml/);
   assert.match(appJs, /strataPackProgressLabel/);
   assert.match(appJs, /data-strata-progress/);
@@ -113,12 +122,15 @@ test("local model: Strata card hooks (V-STRATA-6)", async () => {
   const svcUnChunk = appJs.slice(svcUnIdx, svcUnIdx + 700);
   assert.match(svcUnChunk, /confirmDialog/);
   assert.doesNotMatch(svcUnChunk, /\bconfirm\(t\(/);
-  // start / useNow are detached like install/download (RPC must not block on load).
+  // start is detached like install/download (RPC must not block on load).
   assert.match(appJs, /method === "home\.startStrata"/);
+  assert.match(appJs, /!st\.providerSelected/);
+  assert.match(appJs, /strataStopVisible/);
   assert.match(appJs, /!strataStatus\.operationInProgress/);
   assert.match(appJs, /models\.strataLastError/);
   assert.match(en, /"models\.engineStrata"/);
-  assert.match(en, /"models\.strataUseNow"/);
+  assert.match(en, /"models\.strataServingSelect"/);
+  assert.doesNotMatch(en, /"models\.strataUseNow"/);
   assert.match(en, /"models\.strataTooBigShow"/);
   assert.match(en, /"models\.strataDownloadRegionCn"/);
   assert.match(en, /"models\.strataCancel"/);
@@ -127,55 +139,31 @@ test("local model: Strata card hooks (V-STRATA-6)", async () => {
   const de = await readFile(join(root, "public", "i18n", "de.js"), "utf8");
   assert.match(de, /"models\.strataTooBigShow": "Modelle anzeigen/);
   const ja = await readFile(join(root, "public", "i18n", "ja.js"), "utf8");
-  assert.match(ja, /"models\.strataUseNow": "Strata を今すぐ使う"/);
   assert.match(en, /18794/);
 });
 
 test("V-LLM-13: offer Local only after select-as-local", async () => {
   const appJs = await readFile(join(root, "public", "app.js"), "utf8");
   const en = await readFile(join(root, "public", "i18n", "en.js"), "utf8");
-  assert.match(appJs, /async function maybeOfferLocalOnly/);
-  assert.match(appJs, /function drainPendingLocalOnlyOffer/);
-  assert.match(appJs, /function clearPendingLocalOnlyOffer/);
-  assert.match(appJs, /pendingLocalOnlyOfferLabel/);
-  assert.match(appJs, /pendingLocalOnlyOfferSuccess/);
-  assert.match(appJs, /localOnlyOfferQueuedLabel/);
-  assert.match(appJs, /status === "failed"[\s\S]*?clearPendingLocalOnlyOffer/);
-  assert.match(appJs, /models\.offerLocalOnlyTitle/);
-  assert.match(appJs, /maybeOfferLocalOnly\(t\("models\.engineSpawn"\)\)/);
-  assert.match(appJs, /maybeOfferLocalOnly\(t\("models\.engineOllama"\)\)/);
-  assert.match(appJs, /pendingLocalOnlyOfferLabel = t\("models\.engineStrataShort"\)/);
+  assert.match(appJs, /async function confirmLocalEngineBeforeStart/);
+  assert.match(appJs, /async function notifyLocalEngineReady/);
+  assert.doesNotMatch(appJs, /async function maybeOfferLocalOnly/);
+  assert.match(appJs, /models\.cloudOnlyStartTitle/);
+  assert.match(appJs, /confirmLocalEngineBeforeStart\(engineLabel\)/);
+  assert.match(appJs, /confirmLocalEngineBeforeStart\(t\("models\.engineStrataShort"\)\)/);
   assert.match(appJs, /filter:\s*"local"/);
   assert.match(appJs, /shared:\s*true/);
-  assert.match(appJs, /Keep polling off-tab so a pending Local-only offer still fires/);
-  assert.match(appJs, /MUST drain pending Local-only offer here/);
-  assert.match(appJs, /drainPendingLocalOnlyOffer\(\s*last,/);
-  assert.match(appJs, /pendingLocalOnlyOfferSuccess \? "success" : "idle"/);
-  // Start and Use both arm the offer; Stop must not.
-  assert.match(
-    appJs,
-    /method === "home\.useStrataNow" \|\|\s*method === "home\.startStrata"/,
-  );
-  assert.match(appJs, /stage === "use-now" \|\| data\?\.stage === "engine"/);
-  const stopIdx = appJs.indexOf('void runStrata("home.stopStrata"');
-  const startIdx = appJs.indexOf('void runStrata("home.startStrata"');
-  assert.ok(startIdx > 0 && stopIdx > 0);
-  assert.ok(
-    !appJs.slice(stopIdx, stopIdx + 120).includes("pendingLocalOnlyOfferLabel"),
-  );
-  // Use stays visible after select (label swaps) so Local-only can be re-offered.
-  assert.match(appJs, /models\.strataUseForChat/);
-  assert.match(appJs, /!strataStatus\.borrowed/);
-  assert.doesNotMatch(
-    appJs,
-    /packReady &&\s*!strataStatus\.providerSelected/,
-  );
-  assert.match(en, /"models\.strataUseForChat"/);
-  assert.match(en, /"models\.offerLocalOnlyYes"/);
-  assert.match(en, /"models\.offerLocalOnlyNo"/);
-  assert.match(en, /"models\.offerLocalOnlyBody"/);
+  assert.match(appJs, /method === "home\.startStrata"/);
+  assert.doesNotMatch(appJs, /pendingLocalOnlyOfferLabel/);
+  assert.doesNotMatch(appJs, /models\.strataUseNow/);
+  assert.match(en, /"models\.cloudOnlyStartYes"/);
+  assert.match(en, /"models\.cloudOnlyStartBody"/);
   assert.match(en, /every profile/);
-  // Leave Local only is one shared:true RPC (no intermediate adaptive flash).
+  assert.match(en, /"models\.startLocal"/);
+  assert.match(en, /"models\.localRoutingContext"/);
+  const de = await readFile(join(root, "public", "i18n", "de.js"), "utf8");
+  assert.match(de, /"models\.cloudOnlyStartTitle"/);
+  assert.match(de, /"models\.poolCloudOnlyShort"/);
   assert.match(
     appJs,
     /filter === "local" \|\| leavingLocalOnly[\s\S]*?shared:\s*true/,

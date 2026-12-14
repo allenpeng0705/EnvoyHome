@@ -1864,7 +1864,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get modelsSectionLocalHint =>
-      'One local engine at a time. Enable, then set Routing to Local only if you want chat to use it.';
+      'One local engine at a time for chat. Default: llama.cpp — Strata or Ollama when you need them.';
 
   @override
   String get modelsAddProvider => 'Add cloud provider';
@@ -1947,7 +1947,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get modelsStrataHint =>
-      'Large packs on the home GPU. Install packs on desktop; Start / Use here once ready.';
+      'Install packs on the home Mac, then tap Start — same as desktop.';
 
   @override
   String get modelsStrataNotReady =>
@@ -1964,8 +1964,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String modelsRoutingNow(String filter) {
-    return 'Routing now: $filter';
+    return 'Chat routing: $filter';
   }
+
+  @override
+  String get modelsPoolCloudOnlyShort =>
+      'Démarrer le local demande une fois de basculer ici en Local uniquement.';
 
   @override
   String get modelsOpenRouting => 'Change in Routing tab';
@@ -1997,6 +2001,23 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get modelsEnableLocal => 'Activer Local';
+
+  @override
+  String get modelsStartLocal => 'Démarrer';
+
+  @override
+  String get modelsCloudOnlyStartTitle => 'Démarrer le modèle local ?';
+
+  @override
+  String modelsCloudOnlyStartBody(String engine) {
+    return 'Le routage est Cloud uniquement. Démarrer $engine et passer tous les profils en Local uniquement ?\n\nAnnuler garde Cloud uniquement et ne démarre pas le moteur local.';
+  }
+
+  @override
+  String get modelsCloudOnlyStartYes => 'Démarrer et utiliser Local uniquement';
+
+  @override
+  String get modelsCloudOnlyStartNo => 'Annuler';
 
   @override
   String get modelsUseOllama => 'Utiliser Ollama';

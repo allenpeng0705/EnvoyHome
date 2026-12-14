@@ -517,6 +517,8 @@ let strataPollInFlight = false;
 /** Serialize Local Model rebuilds after Strata jobs (avoid stacked showView flash). */
 let strataLocalRefreshInFlight = false;
 let strataLocalRefreshQueued = false;
+/** Latest full `home.getStrataStatus` — WS poll patches omit running/selected. */
+let lastStrataFullStatus = null;
 
 /** Full Local Model refresh — coalesces concurrent completion/poll rebuilds. */
 function refreshLocalForStrata() {
@@ -535,42 +537,9 @@ function refreshLocalForStrata() {
   });
 }
 
-/** Clear armed Use Strata now → Local-only offer (failed/cancelled / orphan). */
-function clearPendingLocalOnlyOffer() {
-  pendingLocalOnlyOfferLabel = null;
-  pendingLocalOnlyOfferSuccess = false;
-}
-
-/**
- * Drain a pending Local-only offer after Strata goes idle (V-LLM-13).
- * @param {Record<string, unknown>|null|undefined} status
- * @param {"success"|"idle"|"abort"} reason
- */
-function drainPendingLocalOnlyOffer(status, reason = "idle") {
-  const label = pendingLocalOnlyOfferLabel;
-  if (!label) {
-    pendingLocalOnlyOfferSuccess = false;
-    return;
-  }
-  if (reason === "abort" || status?.phase === "error") {
-    clearPendingLocalOnlyOffer();
-    return;
-  }
-  const selected = status?.providerSelected === true;
-  const success =
-    reason === "success" || pendingLocalOnlyOfferSuccess === true;
-  if (!success) {
-    // Idle beat WS `done` — keep pending so the success path can still offer.
-    return;
-  }
-  clearPendingLocalOnlyOffer();
-  if (selected) void maybeOfferLocalOnly(label);
-}
-
 /**
  * Wait until Strata job clears `operationInProgress`, then rebuild once.
  * Progress `done` fires before the daemon finally-block clears the job flag.
- * MUST drain pending Local-only offer here — WS idle clears the poll timer.
  */
 async function refreshLocalWhenStrataIdle() {
   /** @type {Record<string, unknown>|undefined} */
@@ -580,6 +549,7 @@ async function refreshLocalWhenStrataIdle() {
     try {
       const st = await rpc("home.getStrataStatus", {});
       last = st.result && typeof st.result === "object" ? st.result : undefined;
+      if (last) lastStrataFullStatus = { ...last };
       if (!st.result?.operationInProgress) {
         idle = true;
         break;
@@ -601,10 +571,9 @@ async function refreshLocalWhenStrataIdle() {
     strataJobPollTimer = null;
   }
   refreshLocalForStrata();
-  drainPendingLocalOnlyOffer(
-    last,
-    pendingLocalOnlyOfferSuccess ? "success" : "idle",
-  );
+  if (last?.providerSelected === true && last?.phase !== "error") {
+    void notifyLocalEngineReady(t("models.engineStrataShort"));
+  }
 }
 
 /**
@@ -636,7 +605,7 @@ function strataStatusPillText(st) {
     if (st.phase === "starting") return t("models.strataStarting");
     return t("app.working");
   }
-  // Summary already shows engineInUse when selected — pill is engine state only.
+  // Summary shows engineInUse / Serving when selected or awaiting Start — body pill is runtime only.
   if (st.running) return st.sleeping ? t("models.strataSleeping") : t("models.strataServing");
   if (st.cliInstalled) {
     return st.packReady ? t("models.strataReady") : t("models.strataCliInstalled");
@@ -721,6 +690,150 @@ function strataPackProgressHtml(st) {
 }
 
 /**
+ * @param {Record<string, unknown>} st
+ */
+function strataStartVisible(st) {
+  if (!st || typeof st !== "object") return false;
+  const running = st.running === true;
+  const selected = st.providerSelected === true;
+  const busy = st.operationInProgress === true;
+  if (!st.cliInstalled || !st.packReady || st.borrowed) return false;
+  if (selected && (running || busy)) return false;
+  return Boolean(!busy && !(running && selected));
+}
+
+/** Merge WS poll patches onto the last full getStrataStatus snapshot. */
+function strataStatusForActions(st) {
+  if (!st || typeof st !== "object") return st;
+  if (!lastStrataFullStatus || typeof lastStrataFullStatus !== "object") return st;
+  return {
+    ...lastStrataFullStatus,
+    ...st,
+    running:
+      typeof st.running === "boolean" ? st.running : lastStrataFullStatus.running,
+    providerSelected:
+      typeof st.providerSelected === "boolean"
+        ? st.providerSelected
+        : lastStrataFullStatus.providerSelected,
+    operationInProgress:
+      typeof st.operationInProgress === "boolean"
+        ? st.operationInProgress
+        : lastStrataFullStatus.operationInProgress,
+  };
+}
+
+/**
+ * @param {Record<string, unknown>} st
+ */
+function strataStopVisible(st) {
+  if (!st || typeof st !== "object") return false;
+  return Boolean(
+    !st.borrowed &&
+      st.providerSelected === true &&
+      (st.running === true || st.operationInProgress === true),
+  );
+}
+
+/**
+ * @param {Record<string, unknown>} st
+ */
+function strataSummaryInUse(st) {
+  if (!st || typeof st !== "object") return false;
+  return Boolean(
+    st.providerSelected && (st.running || st.operationInProgress),
+  );
+}
+
+/** Sidecar up, pack ready, not yet selected for chat — show Start and expand card. */
+function strataServingAwaitingSelect(st) {
+  if (!st || typeof st !== "object") return false;
+  return Boolean(st.packReady && st.running && !st.providerSelected && !st.borrowed);
+}
+
+/**
+ * @param {Record<string, unknown>} st
+ */
+function patchStrataActionButtons(st) {
+  const merged = strataStatusForActions(st);
+  const startBtn = document.getElementById("le-strata-start");
+  const stopBtn = document.getElementById("le-strata-stop");
+  const busy = merged?.operationInProgress === true;
+  const starting =
+    busy &&
+    (merged?.phase === "starting" ||
+      (merged?.download && merged.download.phase === "starting"));
+  const showStart = strataStartVisible(merged);
+  const showStop = strataStopVisible(merged);
+  if (startBtn) {
+    if (starting && !showStop) {
+      startBtn.hidden = false;
+      startBtn.disabled = true;
+      startBtn.textContent = t("models.strataStarting");
+    } else {
+      startBtn.textContent = t("models.strataStart");
+      startBtn.hidden = !showStart;
+      startBtn.disabled = false;
+    }
+  }
+  if (stopBtn) {
+    stopBtn.hidden = !showStop;
+    if (stopBtn.textContent !== t("models.strataStop")) {
+      stopBtn.textContent = t("models.strataStop");
+    }
+  }
+}
+
+/**
+ * @param {Record<string, unknown>} st
+ */
+function patchStrataSummaryHeadPill(st) {
+  const card = document.getElementById("le-strata-card");
+  if (!card) return;
+  const summary = card.querySelector("summary");
+  if (!summary) return;
+  let headPill = summary.querySelector(".status-pill");
+  const inUse = strataSummaryInUse(st);
+  const busy = st.operationInProgress === true;
+  const awaiting = strataServingAwaitingSelect(st);
+  if (inUse) {
+    const text = t("models.engineInUse");
+    if (headPill) {
+      headPill.className = "status-pill ok";
+      headPill.textContent = text;
+    } else {
+      summary.insertAdjacentHTML(
+        "beforeend",
+        `<span class="status-pill ok">${escapeHtml(text)}</span>`,
+      );
+    }
+  } else if (busy) {
+    const text = strataStatusPillText(st);
+    if (headPill) {
+      headPill.className = "status-pill";
+      headPill.textContent = text;
+    } else {
+      summary.insertAdjacentHTML(
+        "beforeend",
+        `<span class="status-pill">${escapeHtml(text)}</span>`,
+      );
+    }
+  } else if (awaiting) {
+    const text = t("models.strataServing");
+    if (headPill) {
+      headPill.className = "status-pill ok";
+      headPill.textContent = text;
+    } else {
+      summary.insertAdjacentHTML(
+        "beforeend",
+        `<span class="status-pill ok">${escapeHtml(text)}</span>`,
+      );
+    }
+  } else if (headPill) {
+    headPill.remove();
+  }
+}
+
+/**
  * Update Strata status UI without rebuilding the Local Model page (avoids flash).
  * @param {Record<string, unknown>} st
  * @returns {boolean} true if the card was found and patched
@@ -728,7 +841,12 @@ function strataPackProgressHtml(st) {
 function patchStrataStatusDom(st) {
   const card = document.getElementById("le-strata-card");
   if (!card || !st) return false;
-  if (card instanceof HTMLDetailsElement) card.open = true;
+  if (
+    card instanceof HTMLDetailsElement &&
+    (st.operationInProgress || strataServingAwaitingSelect(st))
+  ) {
+    card.open = true;
+  }
   // Focus Strata while a job runs — collapse competing engine UIs.
   if (st.operationInProgress) {
     for (const id of ["local-engine-card", "le-ollama-card"]) {
@@ -743,10 +861,7 @@ function patchStrataStatusDom(st) {
     pill.className = `status-pill${bad ? " bad" : ok ? " ok" : ""}`;
     pill.textContent = strataStatusPillText(st);
   }
-  const headPill = card.querySelector("summary .status-pill");
-  if (headPill && st.operationInProgress) {
-    headPill.textContent = strataStatusPillText(st);
-  }
+  patchStrataSummaryHeadPill(st);
   const msg = document.getElementById("le-msg-strata");
   const dlPhase =
     st.download && typeof st.download === "object" ? st.download.phase : undefined;
@@ -793,7 +908,6 @@ function patchStrataStatusDom(st) {
           bar = row.querySelector("[data-strata-progress]");
           row.querySelectorAll("[data-strata-cancel]").forEach((btn) => {
             btn.addEventListener("click", () => {
-              clearPendingLocalOnlyOffer();
               void rpc("home.cancelStrataJob", {}, { timeoutMs: 15_000 }).then(() => {
                 refreshLocalWhenStrataIdle();
               });
@@ -837,6 +951,7 @@ function patchStrataStatusDom(st) {
       );
     }
   }
+  patchStrataActionButtons(st);
   return true;
 }
 
@@ -2426,21 +2541,6 @@ let chatRouteChip = null;
 let chatProviderMetaCache = new Map();
 /** Last Strata status patch from WS (merge download.phase/source across ticks). */
 let lastStrataStatusPatch = null;
-/**
- * After detached Use Strata now — offer Local only when the job finishes selected.
- * @type {string|null}
- */
-let pendingLocalOnlyOfferLabel = null;
-/**
- * True after WS/progress `done` for an armed Use Strata now (not failed/cancelled).
- * Prevents offering when cancel/fail leaves a previously selected provider row.
- */
-let pendingLocalOnlyOfferSuccess = false;
-/** Prevent stacked Local-only offer dialogs. */
-let localOnlyOfferInFlight = false;
-/** Latest engine label if a second select finishes while the dialog is open. */
-let localOnlyOfferQueuedLabel = null;
-
 function markChatTurnStale(turnId) {
   if (!turnId) return;
   chatStaleTurnIds.add(turnId);
@@ -2970,44 +3070,31 @@ function enrichChatRouteFromCache() {
 }
 
 /**
- * After select-as-local (V-LLM-13): if Routing is not Local only, offer to switch.
- * Never silent; Yes → daemon-wide Local only (`shared: true`).
+ * Cloud only: one confirm before enable/start. Cancel aborts — local is not started.
  * @param {string} engineLabel
+ * @returns {Promise<boolean>} false when the user cancels or filter switch fails
  */
-async function maybeOfferLocalOnly(engineLabel) {
+async function confirmLocalEngineBeforeStart(engineLabel) {
   const aid = accountId();
   const label = String(engineLabel || "").trim() || "local";
-  if (!aid) return;
-  if (localOnlyOfferInFlight) {
-    // Keep the latest select-as-local label; retry after the open dialog finishes.
-    localOnlyOfferQueuedLabel = label;
-    return;
-  }
-  localOnlyOfferInFlight = true;
+  if (!aid) return true;
   try {
     const body = await listProvidersRpc(aid);
-    if (body.error) return;
+    if (body.error) return true;
     const result = body.result || {};
     if (result.localOnly === true || result.placementFilter === "local") {
-      showToast(t("models.localEngineReady", { engine: label }), "ok");
-      await seedChatRouteChip(aid, { force: true });
-      patchChatUsingChip();
-      return;
+      return true;
     }
-    const current =
-      result.placementFilter === "any"
-        ? t("models.poolAny")
-        : t("models.poolCloud");
+    if (result.placementFilter !== "cloud") {
+      return true;
+    }
     const ok = await confirmDialog({
-      title: t("models.offerLocalOnlyTitle"),
-      body: t("models.offerLocalOnlyBody", { engine: label, current }),
-      okLabel: t("models.offerLocalOnlyYes"),
-      cancelLabel: t("models.offerLocalOnlyNo"),
+      title: t("models.cloudOnlyStartTitle"),
+      body: t("models.cloudOnlyStartBody", { engine: label }),
+      okLabel: t("models.cloudOnlyStartYes"),
+      cancelLabel: t("models.cloudOnlyStartNo"),
     });
-    if (!ok) {
-      showToast(t("models.offerLocalOnlyKept", { engine: label }), "ok");
-      return;
-    }
+    if (!ok) return false;
     const ans = await rpc("home.setPlacementFilter", {
       accountId: aid,
       filter: "local",
@@ -3015,19 +3102,37 @@ async function maybeOfferLocalOnly(engineLabel) {
     });
     if (ans.error) {
       showToast(errMsg(ans) || t("models.offerLocalOnlyFailed"), "err");
-      return;
+      return false;
     }
-    showToast(t("models.offerLocalOnlyDone", { engine: label }), "ok");
-    await seedChatRouteChip(aid, { force: true });
-    patchChatUsingChip();
+    return true;
   } catch (e) {
     showToast(e instanceof Error ? e.message : String(e), "err");
-  } finally {
-    localOnlyOfferInFlight = false;
-    const queued = localOnlyOfferQueuedLabel;
-    localOnlyOfferQueuedLabel = null;
-    if (queued) void maybeOfferLocalOnly(queued);
+    return false;
   }
+}
+
+/** @param {string} engineLabel */
+async function notifyLocalEngineReady(engineLabel) {
+  const label = String(engineLabel || "").trim() || "local";
+  const aid = accountId();
+  let routing = t("models.poolAny");
+  if (aid) {
+    try {
+      const body = await listProvidersRpc(aid);
+      const pf = body.result?.placementFilter || "any";
+      if (body.result?.localOnly === true || pf === "local") {
+        routing = t("models.poolLocal");
+      } else if (pf === "cloud") {
+        routing = t("models.poolCloud");
+      }
+    } catch {
+      /* toast still useful */
+    }
+  }
+  showToast(t("models.localEngineReady", { engine: label, routing }), "ok");
+  if (!aid) return;
+  await seedChatRouteChip(aid, { force: true });
+  patchChatUsingChip();
 }
 
 /**
@@ -4769,26 +4874,10 @@ function connect() {
         patchDownloadProgressDom(data, name === "home:embed-model-download" ? "embed" : "local");
       }
       if (name === "home:strata-progress") {
-        // Pending Local-only offer flags must update even off the Local tab (V-LLM-13).
         const done =
           data?.status === "done" || data?.status === "failed" || data?.status === "cancelled";
-        if (done) {
-          if (data?.status === "failed" || data?.status === "cancelled") {
-            // Do not offer Local only after abort (provider row may still be selected).
-            clearPendingLocalOnlyOffer();
-          } else if (
-            data?.status === "done" &&
-            pendingLocalOnlyOfferLabel &&
-            (data?.stage === "use-now" || data?.stage === "engine")
-          ) {
-            // Use Strata now or Start (engine) — not install/download alone.
-            pendingLocalOnlyOfferSuccess = true;
-          }
-        }
         if (llmTab !== "local") {
-          if (done && pendingLocalOnlyOfferLabel) {
-            void refreshLocalWhenStrataIdle();
-          }
+          if (done) void refreshLocalWhenStrataIdle();
           return;
         }
         // Live phase updates without rebuilding the Local Model page.
@@ -10831,6 +10920,9 @@ async function showView(id) {
           const ss = await rpc("home.getStrataStatus", {});
           if (ss.error) strataErr = errMsg(ss);
           else strataStatus = ss.result || {};
+          if (strataStatus && typeof strataStatus === "object") {
+            lastStrataFullStatus = { ...strataStatus };
+          }
         } catch (e) {
           strataErr = e instanceof Error ? e.message : String(e);
         }
@@ -10854,22 +10946,23 @@ async function showView(id) {
         const ollamaOn = engineOn && localMode === "ollama";
         const activeLocalId =
           localMode === "ollama" ? "ollama" : spawnOn ? "envoyhome-local" : "";
-        const cloudBlocksDefault = placementFilter === "cloud" && engineOn;
         const activeModelFile =
           typeof localStatus.activeModelFile === "string" ? localStatus.activeModelFile : "";
         const ollamaModels = Array.isArray(localStatus.modelIds) ? localStatus.modelIds : [];
         const strataOn = strataStatus.providerSelected === true;
         const strataBusy = strataStatus.operationInProgress === true;
+        const strataAwaitingStart = strataServingAwaitingSelect(strataStatus);
         // Highlight exactly one engine: Strata when selected; else Ollama; else llama default.
         const spawnSectionActive = !ollamaOn && !strataOn;
         const ollamaSectionActive = ollamaOn && !strataOn;
         const strataSectionActive = strataOn;
-        // One focus engine open: Strata install/use/setup collapses llama.cpp + Ollama.
+        // One focus engine open: Strata setup / jobs / serving-awaiting-Start collapses llama + Ollama.
         // Keep Strata open after CLI install even while llama.cpp is still enabled
-        // (install does not clear other locals — only Use Strata now does).
+        // (install does not clear other locals — only Start does).
         const strataSetupOpen =
           Boolean(strataStatus.cliInstalled) && !strataOn && !ollamaOn;
-        const strataDetailsOpen = strataBusy || strataOn || strataSetupOpen;
+        const strataDetailsOpen =
+          strataBusy || strataOn || strataSetupOpen || strataAwaitingStart;
         const spawnDetailsOpen = !strataDetailsOpen && !ollamaOn;
         const ollamaDetailsOpen = ollamaOn && !strataBusy;
 
@@ -10888,7 +10981,7 @@ async function showView(id) {
           if (activeModelFile && activeModelFile === fileName) {
             return `<span class="status-pill ok">${escapeHtml(t("models.activeModel"))}</span>`;
           }
-          return `<button type="button" class="secondary" data-use-model="${escapeHtml(fileName)}">${escapeHtml(t("models.useModel"))}</button>`;
+          return `<button type="button" data-use-model="${escapeHtml(fileName)}">${escapeHtml(t("models.startModel"))}</button>`;
         };
         for (const job of Array.isArray(localStatus.downloads) ? localStatus.downloads : []) {
           rememberDownloadJob(job);
@@ -10996,11 +11089,17 @@ async function showView(id) {
             : t("models.statusOllamaUnhealthy")
           : t("models.statusOff");
         const activeLine =
-          activeModelFile
+          spawnOn && healthy && activeModelFile
             ? `<p class="muted le-active-line">${escapeHtml(
                 t("models.usingModel", { file: activeModelFile }),
-              )}${spawnOn && healthy ? "" : ` · ${escapeHtml(t("models.selectedNotRunning"))}`}</p>`
+              )}</p>`
             : "";
+        const routingModeLabel =
+          placementFilter === "local"
+            ? t("models.poolLocal")
+            : placementFilter === "cloud"
+              ? t("models.poolCloud")
+              : t("models.poolAny");
         const ollamaModelOpts = ollamaModels
           .map(
             (m) =>
@@ -11016,11 +11115,13 @@ async function showView(id) {
 
         el.innerHTML = shell(`
           <p class="muted le-lede">${escapeHtml(t("models.localHint"))}</p>
-          ${
-            cloudBlocksDefault
-              ? `<p class="muted le-hint">${escapeHtml(t("models.poolCloudOnly"))}</p>`
+          <p class="muted le-routing-banner">${escapeHtml(
+            t("models.localRoutingContext", { mode: routingModeLabel }),
+          )}${
+            placementFilter === "cloud"
+              ? ` ${escapeHtml(t("models.poolCloudOnlyShort"))}`
               : ""
-          }
+          }</p>
           ${localErr ? `<p class="le-error">${escapeHtml(localErr)}</p>` : ""}
 
           <details class="card le-section${spawnSectionActive ? " le-section--active" : ""}${
@@ -11046,11 +11147,7 @@ async function showView(id) {
             <div class="le-spawn-body">
             ${
               !spawnOn && !ollamaOn && !strataOn
-                ? `<ol class="le-setup muted">
-                    <li>${escapeHtml(t("models.spawnSetup1"))}</li>
-                    <li>${escapeHtml(t("models.spawnSetup2"))}</li>
-                    <li>${escapeHtml(t("models.spawnSetup3"))}</li>
-                  </ol>`
+                ? `<p class="muted le-hint">${escapeHtml(t("models.localQuickHint"))}</p>`
                 : ""
             }
             <div class="le-status">
@@ -11061,7 +11158,7 @@ async function showView(id) {
                 ${
                   spawnOn
                     ? `<button type="button" class="secondary" id="le-disable">${escapeHtml(t("models.disable"))}</button>`
-                    : `<button type="button" id="le-enable">${escapeHtml(t("models.enableLocal"))}</button>`
+                    : `<button type="button" id="le-enable">${escapeHtml(t("models.startLocal"))}</button>`
                 }
                 <button type="button" id="le-test" ${spawnOn ? "" : "disabled"}>${escapeHtml(t("models.testLocal"))}</button>
               </div>
@@ -11074,7 +11171,6 @@ async function showView(id) {
                   : t("models.notInstalled"),
               }),
             )}</p>
-            <p class="muted le-hint">${escapeHtml(t("models.spawnHint"))}</p>
             ${
               strataOn || strataBusy
                 ? `<p class="muted le-hint">${escapeHtml(t("models.engineOtherActive", { other: t("models.engineStrata") }))}</p>`
@@ -11104,7 +11200,7 @@ async function showView(id) {
                 <p class="muted">${escapeHtml(t("models.engineStrataDesc"))}</p>
               </div>
               ${
-                strataStatus.providerSelected
+                strataSummaryInUse(strataStatus)
                   ? `<span class="status-pill ok">${escapeHtml(t("models.engineInUse"))}</span>`
                   : strataBusy
                     ? `<span class="status-pill">${escapeHtml(strataStatusPillText(strataStatus))}</span>`
@@ -11112,7 +11208,7 @@ async function showView(id) {
               }
             </summary>
             <div class="le-strata-body">
-              <p class="muted le-hint">${escapeHtml(t("models.strataHint"))}</p>
+              <p class="muted le-hint">${escapeHtml(t("models.strataHintShort"))}</p>
               ${
                 strataErr
                   ? `<p class="le-error">${escapeHtml(strataErr)}</p>`
@@ -11174,34 +11270,12 @@ async function showView(id) {
                       ? `<button type="button" id="le-strata-install">${escapeHtml(t("models.strataInstall"))}</button>`
                       : ""
                   }
-                  ${
-                    !strataStatus.operationInProgress &&
-                    strataStatus.cliInstalled &&
-                    strataStatus.packReady &&
-                    !strataStatus.running
-                      ? `<button type="button" id="le-strata-start">${escapeHtml(t("models.strataStart"))}</button>`
-                      : ""
-                  }
-                  ${
-                    !strataStatus.operationInProgress &&
-                    strataStatus.running &&
-                    !strataStatus.borrowed
-                      ? `<button type="button" class="secondary" id="le-strata-stop">${escapeHtml(t("models.strataStop"))}</button>`
-                      : ""
-                  }
-                  ${
-                    // Keep Use visible after select — re-select refreshes the provider
-                    // row and re-offers Local only when Routing is still Cloud (V-LLM-13).
-                    !strataStatus.operationInProgress &&
-                    strataStatus.packReady &&
-                    !strataStatus.borrowed
-                      ? `<button type="button" id="le-strata-use">${escapeHtml(
-                          strataStatus.providerSelected
-                            ? t("models.strataUseForChat")
-                            : t("models.strataUseNow"),
-                        )}</button>`
-                      : ""
-                  }
+                  <button type="button" id="le-strata-start"${
+                    strataStartVisible(strataStatus) ? "" : " hidden"
+                  }>${escapeHtml(t("models.strataStart"))}</button>
+                  <button type="button" class="secondary" id="le-strata-stop"${
+                    strataStopVisible(strataStatus) ? "" : " hidden"
+                  }>${escapeHtml(t("models.strataStop"))}</button>
                   ${
                     !strataStatus.operationInProgress && strataStatus.cliInstalled
                       ? `<button type="button" class="secondary" id="le-strata-uninstall">${escapeHtml(t("models.strataUninstall"))}</button>`
@@ -11209,9 +11283,6 @@ async function showView(id) {
                   }
                 </div>
               </div>
-              <p class="muted le-hint">${escapeHtml(
-                t("models.strataPortHint", { port: String(strataStatus.port || 18794) }),
-              )}</p>
               ${
                 strataStatus.hardwareSummary
                   ? `<p class="muted le-hint">${escapeHtml(strataStatus.hardwareSummary)}</p>`
@@ -11486,6 +11557,18 @@ async function showView(id) {
           }
         };
         const runLocal = async (method, params, timeoutMs = 120_000, box = leMsgSpawn) => {
+          const engineLabel =
+            method === "home.enableOllama"
+              ? t("models.engineOllama")
+              : method === "home.enableLocalEngine"
+                ? t("models.engineSpawn")
+                : "";
+          if (
+            engineLabel &&
+            !(await confirmLocalEngineBeforeStart(engineLabel))
+          ) {
+            return;
+          }
           setLeBusy(true);
           if (box) box.innerHTML = `<p class="muted">${escapeHtml(t("app.working"))}</p>`;
           try {
@@ -11517,11 +11600,8 @@ async function showView(id) {
                   ans.result?.enabled !== false && ans.result?.healthy !== false;
               }
               await showView("local");
-              // V-LLM-13: select-as-local → offer Local only (never on disable / failed enable).
-              if (method === "home.enableLocalEngine" && localReady) {
-                await maybeOfferLocalOnly(t("models.engineSpawn"));
-              } else if (method === "home.enableOllama" && localReady) {
-                await maybeOfferLocalOnly(t("models.engineOllama"));
+              if (engineLabel && localReady) {
+                await notifyLocalEngineReady(engineLabel);
               }
             }
           } catch (e) {
@@ -11862,7 +11942,7 @@ async function showView(id) {
           // Tauri/WKWebView blocks window.confirm / alert (confirm returns false silently).
           if (!recPrimary?.id) {
             await confirmDialog({
-              title: t("models.enableLocal"),
+              title: t("models.startLocal"),
               body: t("models.noGgufWarn"),
               okLabel: t("workflows.cancel"),
             });
@@ -11938,7 +12018,6 @@ async function showView(id) {
                 const st = await rpc("home.getStrataStatus", {});
                 const result = st.result || {};
                 // Full rebuild only when the job finishes — mid-job rebuilds flash the page.
-                // Keep polling off-tab so a pending Local-only offer still fires (V-LLM-13).
                 if (!result.operationInProgress) {
                   if (strataJobPollTimer) {
                     clearInterval(strataJobPollTimer);
@@ -11946,15 +12025,14 @@ async function showView(id) {
                   }
                   lastStrataStatusPatch = null;
                   if (llmTab === "local") refreshLocalForStrata();
-                  // Shared drain — also used by WS idle path (refreshLocalWhenStrataIdle).
-                  drainPendingLocalOnlyOffer(
-                    result,
-                    pendingLocalOnlyOfferSuccess ? "success" : "idle",
-                  );
+                  if (result.providerSelected === true && result.phase !== "error") {
+                    void notifyLocalEngineReady(t("models.engineStrataShort"));
+                  }
                   return;
                 }
                 if (llmTab !== "local") return;
                 // Prefer poll status (human source labels) over partial WS merges.
+                lastStrataFullStatus = { ...result };
                 lastStrataStatusPatch = {
                   ...(lastStrataStatusPatch && typeof lastStrataStatusPatch === "object"
                     ? lastStrataStatusPatch
@@ -11988,8 +12066,7 @@ async function showView(id) {
             const detached =
               method === "home.installStrata" ||
               method === "home.downloadStrataModel" ||
-              method === "home.startStrata" ||
-              method === "home.useStrataNow";
+              method === "home.startStrata";
             if (method === "home.uninstallStrata") {
               // Rebuild first, then toast only if CLI is actually gone.
               if (llmTab === "local") await showView("local");
@@ -12005,35 +12082,25 @@ async function showView(id) {
                 showToast(t("models.strataUninstallDone"), "ok");
               }
             } else if (detached) {
-              if (
-                method === "home.useStrataNow" ||
-                method === "home.startStrata"
-              ) {
-                // Start and Use both imply want-to-chat — offer Local only (V-LLM-13).
-                pendingLocalOnlyOfferLabel = t("models.engineStrataShort");
-                pendingLocalOnlyOfferSuccess = false;
-              }
               ensureStrataJobPoll();
-              // One refresh so Cancel + installing pill appear; later ticks patch in place.
               refreshLocalForStrata();
-              if (
-                method === "home.useStrataNow" ||
-                method === "home.startStrata"
-              ) {
+              if (method === "home.startStrata") {
                 try {
                   const st = await rpc("home.getStrataStatus", {});
-                  // Blip / missing result — keep pending for WS done + poll.
-                  if (!st.error && st.result && !st.result.operationInProgress) {
-                    if (st.result.providerSelected === true) {
-                      // Sync path: already selected (Start selects; Use no-op when warm).
-                      pendingLocalOnlyOfferSuccess = true;
-                      drainPendingLocalOnlyOffer(st.result, "success");
-                    } else {
-                      clearPendingLocalOnlyOffer();
-                    }
+                  if (!st.error && st.result && typeof st.result === "object") {
+                    lastStrataFullStatus = { ...st.result };
+                    patchStrataStatusDom(st.result);
+                  }
+                  if (
+                    !st.error &&
+                    st.result?.providerSelected === true &&
+                    !st.result?.operationInProgress &&
+                    st.result?.phase !== "error"
+                  ) {
+                    void notifyLocalEngineReady(t("models.engineStrataShort"));
                   }
                 } catch {
-                  // Keep pending for WS / poll — never offer before select finishes.
+                  /* poll / WS refresh */
                 }
               }
             } else {
@@ -12045,23 +12112,37 @@ async function showView(id) {
             showToast(msg, "err");
           } finally {
             setLeBusy(false);
+            if (
+              method === "home.startStrata" ||
+              method === "home.stopStrata" ||
+              method === "home.downloadStrataModel" ||
+              method === "home.installStrata"
+            ) {
+              void rpc("home.getStrataStatus", {}).then((ans) => {
+                if (ans.result && typeof ans.result === "object") {
+                  lastStrataFullStatus = { ...ans.result };
+                  patchStrataActionButtons(ans.result);
+                }
+              });
+            }
           }
         };
         document.getElementById("le-strata-install")?.addEventListener("click", () => {
           void runStrata("home.installStrata", {}, 30_000);
         });
         document.getElementById("le-strata-start")?.addEventListener("click", () => {
-          void runStrata("home.startStrata", {}, 30_000);
+          void (async () => {
+            if (!(await confirmLocalEngineBeforeStart(t("models.engineStrataShort")))) {
+              return;
+            }
+            void runStrata("home.startStrata", {}, 30_000);
+          })();
         });
         document.getElementById("le-strata-stop")?.addEventListener("click", () => {
           void runStrata("home.stopStrata", {}, 60_000);
         });
-        document.getElementById("le-strata-use")?.addEventListener("click", () => {
-          void runStrata("home.useStrataNow", {}, 30_000);
-        });
         el.querySelectorAll("[data-strata-cancel]").forEach((btn) => {
           btn.addEventListener("click", () => {
-            clearPendingLocalOnlyOffer();
             void runStrata("home.cancelStrataJob", {}, 15_000);
           });
         });

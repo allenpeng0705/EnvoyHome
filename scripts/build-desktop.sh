@@ -194,6 +194,43 @@ require_apple_signing_env() {
   fi
 
   echo "  Apple signing: Developer ID + notarization required (enabled)"
+  # Patient defaults for flaky timestamp.apple.com (override in sign-macos-release.env).
+  export CODESIGN_ALLOW_NO_TIMESTAMP="${CODESIGN_ALLOW_NO_TIMESTAMP:-1}"
+  export CODESIGN_REQUIRE_SECURE_TIMESTAMP="${CODESIGN_REQUIRE_SECURE_TIMESTAMP:-1}"
+  export CODESIGN_TIMESTAMP_URL="${CODESIGN_TIMESTAMP_URL:-http://timestamp.apple.com/ts01}"
+  export CODESIGN_TIMESTAMP_RETRIES="${CODESIGN_TIMESTAMP_RETRIES:-15}"
+  export CODESIGN_TIMESTAMP_RETRY_SLEEP="${CODESIGN_TIMESTAMP_RETRY_SLEEP:-6}"
+  export CODESIGN_TIMESTAMP_FIXUP_ROUNDS="${CODESIGN_TIMESTAMP_FIXUP_ROUNDS:-2}"
+  export CODESIGN_TIMESTAMP_FIXUP_SLEEP="${CODESIGN_TIMESTAMP_FIXUP_SLEEP:-20}"
+  export CODESIGN_TIMESTAMP_WAIT_MAX="${CODESIGN_TIMESTAMP_WAIT_MAX:-300}"
+  export NOTARY_SUBMIT_RETRIES="${NOTARY_SUBMIT_RETRIES:-3}"
+  export NOTARY_RETRY_SLEEP="${NOTARY_RETRY_SLEEP:-90}"
+  export MACOS_SIGN_RETRIES="${MACOS_SIGN_RETRIES:-3}"
+  export MACOS_SIGN_RETRY_SLEEP="${MACOS_SIGN_RETRY_SLEEP:-45}"
+}
+
+# Deep-sign + DMG + notarize with retries (timestamp / notary flakes).
+macos_sign_app_and_package_dmg() {
+  local app="$1"
+  local sign_attempt=1
+  local sign_max="${MACOS_SIGN_RETRIES:-3}"
+  while [ "$sign_attempt" -le "$sign_max" ]; do
+    echo "[3.5/4] Signing EnvoyHome.app (attempt ${sign_attempt}/${sign_max})…"
+    if bash "$ROOT/scripts/sign-macos-app-bundle.sh" "$app"; then
+      break
+    fi
+    if [ "$sign_attempt" -ge "$sign_max" ]; then
+      echo "error: app codesign failed after ${sign_max} attempt(s)" >&2
+      return 1
+    fi
+    echo "  Sign failed — waiting ${MACOS_SIGN_RETRY_SLEEP:-45}s before retry…" >&2
+    sleep "${MACOS_SIGN_RETRY_SLEEP:-45}"
+    sign_attempt=$((sign_attempt + 1))
+  done
+  echo ""
+  echo "Packaging DMG from signed .app (not tauri bundle — preserves Developer ID)…"
+  cleanup_stale_bundle_dmg_mounts
+  bash "$ROOT/scripts/package-macos-dmg.sh" "$app"
 }
 
 # Newest EnvoyHome.app under the Cargo target tree (triple or host release).
@@ -240,8 +277,15 @@ if ! node "$ROOT/scripts/fetch-peers.mjs"; then
   exit 1
 fi
 if ! node "$ROOT/scripts/peers-check.mjs"; then
-  echo "error: peers:check failed (wrong branch or incomplete sibling). See messages above." >&2
-  exit 1
+  echo "  peers:check failed — re-fetching peers once and retrying…"
+  node "$ROOT/scripts/fetch-peers.mjs" || {
+    echo "error: fetch-peers failed on retry." >&2
+    exit 1
+  }
+  if ! node "$ROOT/scripts/peers-check.mjs"; then
+    echo "error: peers:check failed (wrong branch or incomplete sibling). See messages above." >&2
+    exit 1
+  fi
 fi
 
 echo "[2/4] Staging Node runtime + packaged daemon + Obscura…"
@@ -306,11 +350,28 @@ fi
 
 if [ "${TARGET}" = "macos" ]; then
   require_apple_signing_env
-  echo "[2.5/4] Signing nested Mach-O in staged resources…"
-  bash "$ROOT/scripts/sign-macos-staged-resources.sh"
+  if [ "${ENVOYHOME_SIGN_STAGED_RESOURCES:-0}" = "1" ]; then
+    echo "[2.5/4] Signing nested Mach-O in staged resources…"
+    bash "$ROOT/scripts/sign-macos-staged-resources.sh"
+  else
+    echo "[2.5/4] Staged resource sign skipped (sign once inside .app after Tauri)"
+  fi
 fi
 
+warn_cargo_registry_permissions() {
+  local bad=""
+  bad="$(find "${HOME}/.cargo/registry" -user root 2>/dev/null | head -1 || true)"
+  if [ -n "$bad" ]; then
+    echo "warning: root-owned Cargo registry files (can cause 'Permission denied' during Tauri build)." >&2
+    echo "  Fix: sudo chown -R \"$(whoami)\" \"${HOME}/.cargo\"" >&2
+    echo "  Example: $bad" >&2
+  fi
+}
+
 echo "[3/4] Building the Tauri app…"
+if [ "${TARGET}" = "macos" ]; then
+  warn_cargo_registry_permissions
+fi
 cd "$ROOT/apps/desktop"
 TAURI="$(resolve_tauri)" || {
   echo "The Tauri CLI is not installed. From the repo root run: pnpm install" >&2
@@ -343,15 +404,7 @@ case "${TARGET}" in
         echo "error: deferred codesign enabled but EnvoyHome.app not found under target/" >&2
         exit 1
       fi
-      echo ""
-      echo "[3.5/4] Signing EnvoyHome.app (deferred from Tauri)…"
-      bash "$ROOT/scripts/sign-macos-app-bundle.sh" "$app"
-      echo ""
-      echo "Packaging DMG from signed .app (not tauri bundle — preserves Developer ID)…"
-      cleanup_stale_bundle_dmg_mounts
-      # Keep APPLE_* for notarytool. Do NOT run `tauri bundle --bundles dmg` —
-      # it re-bundles an adhoc .app and wipes the signature (same trap as Mesh/Dev).
-      bash "$ROOT/scripts/package-macos-dmg.sh" "$app"
+      macos_sign_app_and_package_dmg "$app"
       export APPLE_SIGNING_IDENTITY="$saved_identity"
     else
       cleanup_stale_bundle_dmg_mounts

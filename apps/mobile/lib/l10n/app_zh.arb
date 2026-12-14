@@ -506,7 +506,30 @@
   "modelsNotResponding": "无响应",
   "modelsDisabled": "已禁用",
   "modelsGguf": "磁盘上的 GGUF",
+  "modelsSectionLocalHint": "对话同一时间只用一种本地引擎。默认 llama.cpp；需要时再使用 Strata 或 Ollama。",
+  "modelsRoutingNow": "对话路由：{filter}",
+  "@modelsRoutingNow": {
+    "placeholders": {
+      "filter": { "type": "String" }
+    }
+  },
+  "modelsPoolCloudOnlyShort": "启动本地引擎时会询问是否改为「仅本地」。",
+  "modelsStrata": "Strata",
+  "modelsStrataHint": "在家庭 Mac 上安装模型包后点「启动」— 与桌面相同。",
+  "modelsStrataNotReady": "尚未安装或无包 — 请先在桌面「本地模型 → Strata」完成。",
+  "modelsStrataStart": "启动",
+  "modelsStrataStop": "停止",
   "modelsEnableLocal": "启用本地",
+  "modelsStartLocal": "启动",
+  "modelsCloudOnlyStartTitle": "启动本地模型？",
+  "modelsCloudOnlyStartBody": "当前路由为「仅云端」。要启动 {engine} 并将所有配置文件切换为「仅本地」吗？\n\n取消则保持「仅云端」，不会启动本地引擎。",
+  "@modelsCloudOnlyStartBody": {
+    "placeholders": {
+      "engine": { "type": "String" }
+    }
+  },
+  "modelsCloudOnlyStartYes": "启动并使用仅本地",
+  "modelsCloudOnlyStartNo": "取消",
   "modelsUseOllama": "使用 Ollama",
   "modelsDisable": "禁用",
   "modelsLocalOnly": "仅本地（全部档案）",

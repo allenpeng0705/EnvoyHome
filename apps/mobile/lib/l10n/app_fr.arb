@@ -501,6 +501,17 @@
   "modelsDisabled": "désactivé",
   "modelsGguf": "GGUF sur disque",
   "modelsEnableLocal": "Activer Local",
+  "modelsStartLocal": "Démarrer",
+  "modelsCloudOnlyStartTitle": "Démarrer le modèle local ?",
+  "modelsCloudOnlyStartBody": "Le routage est Cloud uniquement. Démarrer {engine} et passer tous les profils en Local uniquement ?\n\nAnnuler garde Cloud uniquement et ne démarre pas le moteur local.",
+  "@modelsCloudOnlyStartBody": {
+    "placeholders": {
+      "engine": { "type": "String" }
+    }
+  },
+  "modelsCloudOnlyStartYes": "Démarrer et utiliser Local uniquement",
+  "modelsCloudOnlyStartNo": "Annuler",
+  "modelsPoolCloudOnlyShort": "Démarrer le local demande une fois de basculer ici en Local uniquement.",
   "modelsUseOllama": "Utiliser Ollama",
   "modelsDisable": "Désactiver",
   "modelsLocalOnly": "Local uniquement (tous les profils)",

@@ -603,7 +603,7 @@ Every verification ID from Design §3.6, §3.7, §4.5, §5.6, **§5.7.6**, §6.4
 | V-LLM-10 | **B6** | hardware probe recommends curated GGUF; `home.downloadLocalModel` installs under `local-engine/models/` |
 | V-LLM-11 | **B6** | Spawn downloads GPU llama.cpp when NVIDIA present (Win CUDA / Linux Vulkan / Mac Metal); missing accel marker on NVIDIA re-downloads; `-ngl -1` when GPU offload |
 | V-LLM-12 | **B6** | Local only + `localCloudFallback` (default on): prefer healthy local; pick-time / one mid-turn cloud soft-fallback; `forceLocal` never falls back |
-| V-LLM-13 | **B12** | After select-as-local (enableLocal / enableOllama / useStrataNow / Strata Start / switch), if not already Local only → Desktop confirm offer; Yes → `setPlacementFilter(local, shared)`; Strata Start selects + offers; Stop/download/boot never prompt; no silent flip |
+| V-LLM-13 | **B12** | After select-as-local (enableLocal / enableOllama / Strata Start / switch), if not already Local only → confirm offer (Desktop + mobile); Yes → `setPlacementFilter(local, shared)`; Strata Start selects + offers; `stopStrata` deselects; Stop/download/boot never prompt; no silent flip |
 | V-STRATA-1 | **P2-T1** | Install downloads pinned `strata-control`; GitHub/proxy sha256 fail-closed; operator CDN may be HTTPS+size trusted (Adapt Mesh); never executes upstream install scripts |
 | V-STRATA-2 | **P2-T1** | CLI JSON adapter treats upstream exit-0-with-error as failure |
 | V-STRATA-3 | **P2-T2** | Serve on `:18794` only; refuse Mesh ports; loopback `--access local` |
@@ -995,6 +995,7 @@ If you need to change the answer to "in what order we build," edit this doc and 
 
 | Date | Change |
 |------|--------|
+| 2026-12-14 | **Strata UX (V-LLM-13):** Start-only select-as-local UI; `stopStrata` deselects provider; Stop when running+selected. Aligns Design `2026-12-14`. |
 | 2026-12-13r | **Protocol catalogue hygiene:** `home:strata-progress` + §4.3.1 for `repairStrataAccess` / `putUnattendedGrants`. Aligns Design `2026-12-13r`. |
 | 2026-12-13q | **Mobile LLM Settings:** Models provider CRUD/keys + Strata Start/Use; Routing soft-fallback UX. Aligns Design `2026-12-13q`. |
 | 2026-12-13p | **V-LLM-12/13 hygiene:** sticky mid-turn fallback, route-decided on change, shared Local only, single leave RPC, Smart Routing health probe, Used badge, mobile offer. Aligns Design `2026-12-13p`. |

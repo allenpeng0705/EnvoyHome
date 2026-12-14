@@ -91,8 +91,17 @@ if ($LASTEXITCODE -ne 0) {
 }
 node (Join-Path $Root "scripts\peers-check.mjs")
 if ($LASTEXITCODE -ne 0) {
-  Write-Error "peers:check failed (wrong branch or incomplete sibling). See messages above."
-  exit $LASTEXITCODE
+  Write-Host "  peers:check failed - re-fetching peers once and retrying..."
+  node (Join-Path $Root "scripts\fetch-peers.mjs")
+  if ($LASTEXITCODE -ne 0) {
+    Write-Error "fetch-peers failed on retry."
+    exit $LASTEXITCODE
+  }
+  node (Join-Path $Root "scripts\peers-check.mjs")
+  if ($LASTEXITCODE -ne 0) {
+    Write-Error "peers:check failed (wrong branch or incomplete sibling). See messages above."
+    exit $LASTEXITCODE
+  }
 }
 
 Write-Host "[2/4] Staging Node runtime + packaged daemon + Obscura..."
@@ -205,10 +214,37 @@ node_modules was probably installed on macOS and copied here. From the EnvoyHome
   exit 1
 }
 
+$tauriRetries = 2
+if ($env:TAURI_BUILD_RETRIES -match '^\d+$') {
+  $tauriRetries = [int]$env:TAURI_BUILD_RETRIES
+}
+if ($tauriRetries -lt 1) { $tauriRetries = 1 }
+
 Push-Location (Join-Path $Root "apps\desktop")
 try {
-  & $Tauri build --config $BundleConf --bundles nsis
-  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  $built = $false
+  for ($attempt = 1; $attempt -le $tauriRetries; $attempt++) {
+    Write-Host "  Tauri build (attempt $attempt/$tauriRetries)..."
+    & $Tauri build --config $BundleConf --bundles nsis
+    if ($LASTEXITCODE -eq 0) {
+      $built = $true
+      break
+    }
+    if ($attempt -lt $tauriRetries) {
+      Write-Warning "Tauri build failed (exit $LASTEXITCODE). Running pnpm install --force once, then retrying..."
+      Push-Location $Root
+      try {
+        pnpm install --force
+      } finally {
+        Pop-Location
+      }
+      Start-Sleep -Seconds 15
+    }
+  }
+  if (-not $built) {
+    Write-Error "Tauri build failed after $tauriRetries attempt(s)."
+    exit $LASTEXITCODE
+  }
 } finally {
   Pop-Location
 }

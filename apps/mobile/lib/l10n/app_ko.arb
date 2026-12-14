@@ -501,6 +501,17 @@
   "modelsDisabled": "사용 안 함",
   "modelsGguf": "디스크의 GGUF",
   "modelsEnableLocal": "Local 사용",
+  "modelsStartLocal": "시작",
+  "modelsCloudOnlyStartTitle": "로컬 모델을 시작할까요?",
+  "modelsCloudOnlyStartBody": "라우팅이 클라우드 전용입니다. {engine}을(를) 시작하고 모든 프로필을 로컬 전용으로 바꿀까요?\n\n취소하면 클라우드 전용을 유지하고 로컬은 시작하지 않습니다.",
+  "@modelsCloudOnlyStartBody": {
+    "placeholders": {
+      "engine": { "type": "String" }
+    }
+  },
+  "modelsCloudOnlyStartYes": "시작하고 로컬 전용 사용",
+  "modelsCloudOnlyStartNo": "취소",
+  "modelsPoolCloudOnlyShort": "로컬을 시작하면 여기서 한 번 로컬 전용으로 바꿀지 묻습니다.",
   "modelsUseOllama": "Ollama 사용",
   "modelsDisable": "사용 안 함",
   "modelsLocalOnly": "로컬만 (모든 프로필)",

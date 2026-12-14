@@ -3420,7 +3420,7 @@ abstract class AppLocalizations {
   /// No description provided for @modelsSectionLocalHint.
   ///
   /// In en, this message translates to:
-  /// **'One local engine at a time. Enable, then set Routing to Local only if you want chat to use it.'**
+  /// **'One local engine at a time for chat. Default: llama.cpp — Strata or Ollama when you need them.'**
   String get modelsSectionLocalHint;
 
   /// No description provided for @modelsAddProvider.
@@ -3582,7 +3582,7 @@ abstract class AppLocalizations {
   /// No description provided for @modelsStrataHint.
   ///
   /// In en, this message translates to:
-  /// **'Large packs on the home GPU. Install packs on desktop; Start / Use here once ready.'**
+  /// **'Install packs on the home Mac, then tap Start — same as desktop.'**
   String get modelsStrataHint;
 
   /// No description provided for @modelsStrataNotReady.
@@ -3612,8 +3612,14 @@ abstract class AppLocalizations {
   /// No description provided for @modelsRoutingNow.
   ///
   /// In en, this message translates to:
-  /// **'Routing now: {filter}'**
+  /// **'Chat routing: {filter}'**
   String modelsRoutingNow(String filter);
+
+  /// No description provided for @modelsPoolCloudOnlyShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting local asks once to switch here to Local only.'**
+  String get modelsPoolCloudOnlyShort;
 
   /// No description provided for @modelsOpenRouting.
   ///
@@ -3668,6 +3674,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enable Local'**
   String get modelsEnableLocal;
+
+  /// No description provided for @modelsStartLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get modelsStartLocal;
+
+  /// No description provided for @modelsCloudOnlyStartTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Start local model?'**
+  String get modelsCloudOnlyStartTitle;
+
+  /// No description provided for @modelsCloudOnlyStartBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Routing is Cloud only. Start {engine} and switch every profile to Local only?\n\nCancel keeps Cloud only and does not start the engine.'**
+  String modelsCloudOnlyStartBody(String engine);
+
+  /// No description provided for @modelsCloudOnlyStartYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Start and use Local only'**
+  String get modelsCloudOnlyStartYes;
+
+  /// No description provided for @modelsCloudOnlyStartNo.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get modelsCloudOnlyStartNo;
 
   /// No description provided for @modelsUseOllama.
   ///

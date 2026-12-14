@@ -28,6 +28,12 @@ if [ ! -d "$RESOURCES" ]; then
   exit 0
 fi
 
+if [ "${ENVOYHOME_SIGN_STAGED_RESOURCES:-0}" != "1" ]; then
+  echo "  Skipping pre-Tauri resource codesign (default: sign once inside .app after build)."
+  echo "  To sign resources/ before Tauri: ENVOYHOME_SIGN_STAGED_RESOURCES=1"
+  exit 0
+fi
+
 # Fail fast: root-owned natives → errSecInternalComponent (not a cert problem).
 root_sample="$(find "$RESOURCES" -user root 2>/dev/null | head -1 || true)"
 if [ -n "$root_sample" ]; then
@@ -39,6 +45,8 @@ fi
 
 codesign_macos_init
 codesign_macos_unlock_keychain
+export CODESIGN_NODE_ENTITLEMENTS="${SCRIPT_DIR}/macos-node.entitlements"
+codesign_macos_wait_for_timestamp_service "${CODESIGN_TIMESTAMP_WAIT_MAX:-180}" || true
 
 # Node (V8) needs JIT entitlements under hardened runtime; without them the
 # sidecar dies at pthread_jit_write_protect_np and the window shows "Daemon unreachable".
@@ -68,4 +76,13 @@ while IFS= read -r f; do
   esac
 done < <(candidate_paths)
 
+export CODESIGN_REQUIRE_SECURE_TIMESTAMP="${CODESIGN_REQUIRE_SECURE_TIMESTAMP:-1}"
 codesign_macos_print_summary "nested Mach-O file(s) under resources/" || exit 1
+if ! codesign_macos_verify_tree_timestamps "$RESOURCES" 0; then
+  codesign_macos_fixup_tree_timestamps "$RESOURCES" 0 || exit 1
+fi
+if ! codesign_macos_verify_tree_timestamps "$RESOURCES" 0; then
+  echo "error: staged resources still lack secure timestamps (notarization would fail)" >&2
+  exit 1
+fi
+echo "  ✓ Staged resources: all nested Mach-O have secure timestamps"

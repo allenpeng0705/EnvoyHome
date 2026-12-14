@@ -1201,7 +1201,7 @@ export class StrataService {
         { code: "bad_params" },
       );
     }
-    if (probe.running) {
+    if (probe.running && this.probeServesActiveFamily(probe)) {
       // Owner Start = want-to-use (Design 2026-12-13o) — select even when already warm.
       if (this.deps.clearOtherLocals) {
         await this.deps.clearOtherLocals();
@@ -1211,6 +1211,11 @@ export class StrataService {
       await this.save();
       await this.registerProviderRow(apiKey, true);
       return { ok: true };
+    }
+    if (probe.running) {
+      // Serving a different pack than the selected family (e.g. Qwen still
+      // loaded after the operator picked Inkling) — stop and launch the pack.
+      await this.stop();
     }
 
     await this.ensureStrataRuntimeWritable();
@@ -1222,6 +1227,8 @@ export class StrataService {
     // Select as local before detach (same shape as useNow) so Desktop can offer Local only.
     this.config.enabled = true;
     await this.save();
+    // Select Strata for chat before the detached load (Start = select + run; V-LLM-13).
+    await this.registerProviderRow(apiKey, true);
     this.progress({ stage: "engine", status: "started", familyId: family.id });
     this.jobPromise = (async () => {
       try {
@@ -1247,6 +1254,7 @@ export class StrataService {
           message === "cancelled" || controller.signal.aborted || epoch !== this.jobEpoch;
         if (cancelled) {
           this.phase = this.config.packReady ? "installed" : "idle";
+          await this.deselectStrataProviderRow();
           this.progress({ stage: "engine", status: "cancelled" });
           return;
         }
@@ -1255,6 +1263,7 @@ export class StrataService {
           kind: "start-failed",
           message: this.friendlyCliError(message),
         };
+        await this.deselectStrataProviderRow();
         this.progress({
           stage: "engine",
           status: "failed",
@@ -1282,11 +1291,13 @@ export class StrataService {
     if (!cliPath) {
       this.weStarted = false;
       this.phase = this.config.packReady ? "installed" : "idle";
+      await this.deselectStrataProviderRow();
       return { ok: true };
     }
     // Idle CLI — do not spawn `--stop` (can hang ~60s and starve uninstall RPCs).
     if (!status.running && !this.weStarted) {
       this.phase = this.config.packReady ? "installed" : "idle";
+      await this.deselectStrataProviderRow();
       return { ok: true };
     }
     this.phase = "stopping";
@@ -1302,6 +1313,7 @@ export class StrataService {
     });
     this.weStarted = false;
     this.phase = this.config.packReady ? "installed" : "idle";
+    await this.deselectStrataProviderRow();
     return { ok: true };
   }
 
@@ -1327,7 +1339,7 @@ export class StrataService {
       );
     }
 
-    if (probe.running) {
+    if (probe.running && this.probeServesActiveFamily(probe)) {
       // Strata already ready — safe to tear down other locals before register.
       if (this.deps.clearOtherLocals) {
         await this.deps.clearOtherLocals();
@@ -1337,6 +1349,9 @@ export class StrataService {
       await this.save();
       await this.registerProviderRow(apiKey, true);
       return { ok: true, providerId: HOME_STRATA_PROVIDER_ID };
+    }
+    if (probe.running) {
+      await this.stop();
     }
 
     // Engine not up — detach start + enable so desktop RPC does not time out.
@@ -1560,6 +1575,27 @@ export class StrataService {
     this.config.apiKey = key;
     await this.save();
     return key;
+  }
+
+  /** True when /v1/models is the selected pack (or we cannot tell). */
+  private probeServesActiveFamily(probe: {
+    firstModelId?: string;
+  }): boolean {
+    const family = this.config.activeFamilyId
+      ? getHomeStrataCatalogFamily(this.config.activeFamilyId)
+      : undefined;
+    const probed =
+      typeof probe.firstModelId === "string" ? probe.firstModelId.trim() : "";
+    if (!family || !probed) return true;
+    return modelMatchesStrataFamily(probed, family);
+  }
+
+  /** Stop must not leave Strata selected while the sidecar is down (V-LLM-13 UX). */
+  private async deselectStrataProviderRow(): Promise<void> {
+    const provider = this.providers.getRecord(HOME_STRATA_PROVIDER_ID);
+    if (!provider?.enabled) return;
+    const apiKey = await this.ensureApiKey();
+    await this.registerProviderRow(apiKey, false);
   }
 
   private async registerProviderRow(apiKey: string, enable: boolean): Promise<void> {

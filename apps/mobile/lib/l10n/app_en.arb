@@ -783,7 +783,7 @@
   "modelsSectionProviders": "Cloud providers",
   "modelsSectionProvidersHint": "Add API keys and set the cloud default. Chat still follows Routing.",
   "modelsSectionLocal": "Local on this home",
-  "modelsSectionLocalHint": "One local engine at a time. Enable, then set Routing to Local only if you want chat to use it.",
+  "modelsSectionLocalHint": "One local engine at a time for chat. Default: llama.cpp — Strata or Ollama when you need them.",
   "modelsAddProvider": "Add cloud provider",
   "modelsApiKey": "API key",
   "modelsUpdateApiKey": "Update API key",
@@ -810,12 +810,13 @@
   "modelsAddNeedModel": "Enter a model id.",
   "modelsAddNeedBaseUrl": "Enter a base URL.",
   "modelsStrata": "Strata",
-  "modelsStrataHint": "Large packs on the home GPU. Install packs on desktop; Start / Use here once ready.",
+  "modelsStrataHint": "Install packs on the home Mac, then tap Start — same as desktop.",
   "modelsStrataNotReady": "Not installed or no pack yet — use desktop Local Model → Strata first.",
   "modelsStrataStart": "Start",
   "modelsStrataStop": "Stop",
   "modelsStrataUse": "Use for chat",
-  "modelsRoutingNow": "Routing now: {filter}",
+  "modelsRoutingNow": "Chat routing: {filter}",
+  "modelsPoolCloudOnlyShort": "Starting local asks once to switch here to Local only.",
   "@modelsRoutingNow": {
     "placeholders": {
       "filter": { "type": "String" }
@@ -840,6 +841,16 @@
   "modelsDisabled": "disabled",
   "modelsGguf": "GGUF on disk",
   "modelsEnableLocal": "Enable Local",
+  "modelsStartLocal": "Start",
+  "modelsCloudOnlyStartTitle": "Start local model?",
+  "modelsCloudOnlyStartBody": "Routing is Cloud only. Start {engine} and switch every profile to Local only?\n\nCancel keeps Cloud only and does not start the engine.",
+  "@modelsCloudOnlyStartBody": {
+    "placeholders": {
+      "engine": { "type": "String" }
+    }
+  },
+  "modelsCloudOnlyStartYes": "Start and use Local only",
+  "modelsCloudOnlyStartNo": "Cancel",
   "modelsUseOllama": "Use Ollama",
   "modelsDisable": "Disable",
   "modelsLocalOnly": "Local only (every profile)",
