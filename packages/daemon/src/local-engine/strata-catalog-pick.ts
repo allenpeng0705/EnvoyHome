@@ -113,6 +113,16 @@ export function strataLaunchQuantFromInstalledModelId(
 }
 
 /** Pick highest catalog tier present in a set of quant names. */
+/** Minimum on-disk bytes to treat a weight file as a complete pack (not a shard). */
+export function minBytesForStrataCatalogQuant(
+  catalogId: string,
+  quant: string,
+): number | undefined {
+  const row = PICKERS[catalogId]?.find((r) => r.model === quant);
+  if (!row) return undefined;
+  return Math.round(row.downloadGb * GB * 0.85);
+}
+
 export function pickHighestStrataQuant(
   catalogId: string,
   quants: Iterable<string>,

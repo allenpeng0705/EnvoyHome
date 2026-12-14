@@ -3,9 +3,10 @@
  * Primary: `strata models list --installed --install-dir …` (run configs live in STRATA_HOME).
  * Fallback: scan `models/` under the data dir (partial downloads, CLI timeout).
  */
-import { readdir, stat } from "node:fs/promises";
+import { readdir, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
+  minBytesForStrataCatalogQuant,
   pickHighestStrataQuant,
   pickInstalledStrataLaunchQuant,
   strataLaunchQuantFromInstalledModelId,
@@ -34,6 +35,56 @@ const FOLDER_HINTS: readonly { pattern: RegExp; catalogId: string }[] = [
   { pattern: /qwen36|qwen3\.6|35b-a3b/i, catalogId: "qwen3.6-35b-a3b" },
   { pattern: /qwen|flash.?next|iq[0-9_]|q2_0/i, catalogId: "qwen3.8-flash-next" },
 ];
+
+/** True when a `strata-<modelId>.json` stem belongs to a catalog family. */
+export function strataRunConfigModelMatchesCatalog(
+  modelId: string,
+  catalogId: string,
+): boolean {
+  const stem = modelId.trim();
+  if (!stem) return false;
+  const rows = catalogIdsFromStrataModelRecord({
+    id: stem,
+    component_status: "present",
+    missing: [],
+  });
+  if (rows.some((r) => r.catalogId === catalogId)) return true;
+  return catalogIdFromToken(stem) === catalogId;
+}
+
+function pathEntryMatchesCatalog(name: string, catalogId: string): boolean {
+  if (catalogIdFromToken(name) === catalogId) return true;
+  const bare = name.replace(/\.part$/i, "");
+  if (/\.(strata|gguf)$/i.test(bare) && catalogIdFromToken(bare) === catalogId) {
+    return true;
+  }
+  return false;
+}
+
+/** Delete nested shards / MTP folders that belong to one catalog family. */
+async function walkPruneCatalogUnder(
+  dir: string,
+  catalogId: string,
+  removedPaths: string[],
+): Promise<void> {
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const ent of entries) {
+    const p = join(dir, ent.name);
+    if (pathEntryMatchesCatalog(ent.name, catalogId)) {
+      await rm(p, { recursive: true, force: true });
+      removedPaths.push(p);
+      continue;
+    }
+    if (ent.isDirectory()) {
+      await walkPruneCatalogUnder(p, catalogId, removedPaths);
+    }
+  }
+}
 
 function catalogIdFromToken(token: string): string | undefined {
   const t = token.trim().toLowerCase();
@@ -174,10 +225,33 @@ export async function scanStrataDataDirForPacks(
     mergeDiskState(map, catalogId, "partial");
   }
 
+  for (const sub of ["packs"] as const) {
+    const packsRoot = join(dataDir, sub);
+    let packEntries;
+    try {
+      packEntries = await readdir(packsRoot, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const ent of packEntries) {
+      const catalogId = catalogIdFromToken(ent.name);
+      if (!catalogId) continue;
+      const p = join(packsRoot, ent.name);
+      let bytes = 0;
+      try {
+        if (ent.isDirectory()) bytes = await dirSizeBytes(p);
+        else if (ent.isFile()) bytes = (await stat(p)).size;
+      } catch {
+        continue;
+      }
+      if (bytes >= minPartialBytes) mergeDiskState(map, catalogId, "partial");
+    }
+  }
+
   try {
     const rootEntries = await readdir(dataDir, { withFileTypes: true });
     for (const ent of rootEntries) {
-      if (ent.name === "models") continue;
+      if (ent.name === "models" || ent.name === "packs") continue;
       const catalogId = catalogIdFromToken(ent.name);
       if (!catalogId) continue;
       const p = join(dataDir, ent.name);
@@ -229,20 +303,91 @@ export async function scanStrataDataDirForReadyQuant(
   dataDir: string,
   minBytes = STRATA_PARTIAL_PACK_MIN_BYTES,
 ): Promise<string | undefined> {
-  const modelsRoot = join(dataDir, "models");
   const found = new Set<string>();
-  await walkModelWeightFiles(modelsRoot, (filePath, bytes) => {
-    if (bytes < minBytes) return;
-    const rel = filePath.slice(modelsRoot.length + 1);
-    const pathCatalog =
-      catalogIdFromToken(rel.split("/")[0] ?? "") ??
-      catalogIdFromToken(basename(filePath));
-    if (pathCatalog && pathCatalog !== catalogId) return;
-    const stem = basename(filePath);
-    const q = strataLaunchQuantFromInstalledModelId(catalogId, stem);
-    if (q) found.add(q);
-  });
+  const roots = [join(dataDir, "models"), join(dataDir, "packs")];
+  for (const modelsRoot of roots) {
+    await walkModelWeightFiles(modelsRoot, (filePath, bytes) => {
+      if (bytes < minBytes) return;
+      const rel = filePath.slice(modelsRoot.length + 1);
+      const pathCatalog =
+        catalogIdFromToken(rel.split("/")[0] ?? "") ??
+        catalogIdFromToken(basename(filePath));
+      if (pathCatalog && pathCatalog !== catalogId) return;
+      const stem = basename(filePath);
+      const q = strataLaunchQuantFromInstalledModelId(catalogId, stem);
+      if (!q) return;
+      const need = minBytesForStrataCatalogQuant(catalogId, q) ?? minBytes;
+      if (bytes >= need) found.add(q);
+    });
+  }
   return pickHighestStrataQuant(catalogId, found);
+}
+
+/**
+ * Home-owned pack removal — Strata's `models remove` only drops custom builds
+ * (positional model id), not official catalog families.
+ */
+export async function removeStrataCatalogPackFromDisk(opts: {
+  catalogId: string;
+  dataDir: string;
+  installDir: string;
+}): Promise<{ removedConfigs: string[]; removedPaths: string[] }> {
+  const removedConfigs: string[] = [];
+  const removedPaths: string[] = [];
+
+  try {
+    const entries = await readdir(opts.installDir, { withFileTypes: true });
+    for (const ent of entries) {
+      if (!ent.isFile()) continue;
+      if (!ent.name.startsWith("strata-") || !ent.name.endsWith(".json")) continue;
+      if (ent.name.endsWith(".shared-settings.json")) continue;
+      const modelId = ent.name.slice("strata-".length, -".json".length);
+      if (!strataRunConfigModelMatchesCatalog(modelId, opts.catalogId)) continue;
+      const p = join(opts.installDir, ent.name);
+      await rm(p, { force: true });
+      removedConfigs.push(ent.name);
+      const shared = join(opts.installDir, `strata-${modelId}.shared-settings.json`);
+      await rm(shared, { force: true }).catch(() => undefined);
+    }
+  } catch {
+    /* install dir may not exist yet */
+  }
+
+  const modelsRoot = join(opts.dataDir, "models");
+  try {
+    const entries = await readdir(modelsRoot, { withFileTypes: true });
+    for (const ent of entries) {
+      const p = join(modelsRoot, ent.name);
+      const cid = catalogIdFromToken(ent.name);
+      if (cid !== opts.catalogId) continue;
+      if (ent.isDirectory() || ent.isFile()) {
+        await rm(p, { recursive: true, force: true });
+        removedPaths.push(p);
+      }
+    }
+  } catch {
+    /* no models tree */
+  }
+
+  try {
+    const rootEntries = await readdir(opts.dataDir, { withFileTypes: true });
+    for (const ent of rootEntries) {
+      if (ent.name === "models" || ent.name === "packs") continue;
+      if (!pathEntryMatchesCatalog(ent.name, opts.catalogId)) continue;
+      const p = join(opts.dataDir, ent.name);
+      await rm(p, { recursive: true, force: true });
+      removedPaths.push(p);
+    }
+  } catch {
+    /* ignore */
+  }
+
+  for (const sub of ["models", "packs"] as const) {
+    const root = join(opts.dataDir, sub);
+    await walkPruneCatalogUnder(root, opts.catalogId, removedPaths);
+  }
+
+  return { removedConfigs, removedPaths };
 }
 
 export async function listStrataInstalledModels(opts: {
@@ -353,10 +498,10 @@ export async function resolveInstalledStrataLaunchQuant(opts: {
     });
     models = listed.models;
   }
-  const fromConfigs = pickInstalledStrataLaunchQuant(
+  const fromFiles = await scanStrataDataDirForReadyQuant(
     opts.catalogId,
-    models ?? [],
+    opts.dataDir,
   );
-  if (fromConfigs) return fromConfigs;
-  return scanStrataDataDirForReadyQuant(opts.catalogId, opts.dataDir);
+  if (fromFiles) return fromFiles;
+  return pickInstalledStrataLaunchQuant(opts.catalogId, models ?? []);
 }

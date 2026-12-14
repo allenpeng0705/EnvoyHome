@@ -278,8 +278,15 @@ test("start: must not wire Inkling catalog id while Qwen is still serving", asyn
   await writeFile(
     join(paths.localEngineStrataDir, process.platform === "win32" ? "strata.cmd" : "strata"),
     process.platform === "win32"
-      ? "@echo off\necho {\"schema_version\":1,\"ok\":true}\nexit /b 0\n"
-      : "#!/bin/sh\necho '{\"schema_version\":1,\"ok\":true}'\nexit 0\n",
+      ? "@echo off\r\nif \"%1\"==\"models\" if \"%2\"==\"list\" (echo {\"schema_version\":1,\"ok\":true,\"scope\":\"local_run_configs\",\"model_count\":1,\"models\":[{\"id\":\"inkling-2-mini-sq-10\",\"component_status\":\"present\",\"missing\":[]}]} & exit /b 0)\r\necho {\"schema_version\":1,\"ok\":true,\"serving\":true}\r\nexit /b 0\r\n"
+      : `#!/bin/sh
+if [ "$1" = "models" ] && [ "$2" = "list" ]; then
+  echo '{"schema_version":1,"ok":true,"scope":"local_run_configs","model_count":1,"models":[{"id":"inkling-2-mini-sq-10","component_status":"present","missing":[]}]}'
+  exit 0
+fi
+echo '{"schema_version":1,"ok":true,"serving":true}'
+exit 0
+`,
     { mode: 0o755 },
   );
   const strata = new StrataService(paths, providers, undefined, {
@@ -298,6 +305,7 @@ test("start: must not wire Inkling catalog id while Qwen is still serving", asyn
       enabled: true,
       packReady: true,
       activeFamilyId: "inkling-2-mini",
+      activeLaunchQuant: "SQ-10",
       activeModelId: "Inkling-2-Mini",
       downloadRegion: "auto",
       apiKey: "e".repeat(32),
@@ -324,8 +332,15 @@ test("start/useNow: warm Qwen sidecar relaunches when Inkling is selected", asyn
   await writeFile(
     join(paths.localEngineStrataDir, process.platform === "win32" ? "strata.cmd" : "strata"),
     process.platform === "win32"
-      ? "@echo off\necho {\"schema_version\":1,\"ok\":true}\nexit /b 0\n"
-      : "#!/bin/sh\necho '{\"schema_version\":1,\"ok\":true}'\nexit 0\n",
+      ? "@echo off\r\nif \"%1\"==\"models\" if \"%2\"==\"list\" (echo {\"schema_version\":1,\"ok\":true,\"scope\":\"local_run_configs\",\"model_count\":1,\"models\":[{\"id\":\"inkling-2-mini-sq-10\",\"component_status\":\"present\",\"missing\":[]}]} & exit /b 0)\r\necho {\"schema_version\":1,\"ok\":true,\"serving\":true}\r\nexit /b 0\r\n"
+      : `#!/bin/sh
+if [ "$1" = "models" ] && [ "$2" = "list" ]; then
+  echo '{"schema_version":1,"ok":true,"scope":"local_run_configs","model_count":1,"models":[{"id":"inkling-2-mini-sq-10","component_status":"present","missing":[]}]}'
+  exit 0
+fi
+echo '{"schema_version":1,"ok":true,"serving":true}'
+exit 0
+`,
     { mode: 0o755 },
   );
   let probeModel = "qwen3.8-flash-next-q2_0";
@@ -700,6 +715,10 @@ test("V-STRATA-4/5/7: useNow clears other locals; key reclaim; borrowed refuse",
     fakeCli,
     `#!/bin/sh
 if echo "$@" | grep -q -- '--version'; then echo 'strata 0.0.0-test'; exit 0; fi
+if [ "$1" = "models" ] && [ "$2" = "list" ]; then
+  echo '{"schema_version":1,"ok":true,"scope":"local_run_configs","model_count":1,"models":[{"id":"inkling-2-mini-sq-10","component_status":"present","missing":[]}]}'
+  exit 0
+fi
 if echo "$@" | grep -q -- '--stop'; then echo '{"schema_version":1,"ok":true}'; exit 0; fi
 if echo "$@" | grep -q -- '--plan'; then echo '{"schema_version":1,"ok":true,"plan":{"download":{"download_gb":1}}}'; exit 0; fi
 echo '{"schema_version":1,"ok":true,"serving":true}'
@@ -1215,6 +1234,62 @@ exit 0
   assert.notEqual(st.phase, "starting");
 });
 
+test("removeModel cancels an in-flight download then deletes partial bytes", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "eh-strata-rm-dl-"));
+  const paths = homePaths(stateDir);
+  await mkdir(paths.providersDir, { recursive: true });
+  await mkdir(paths.secretsDir, { recursive: true });
+  await mkdir(paths.localEngineStrataDir, { recursive: true });
+  const providers = new ProviderStore(paths);
+  await providers.load();
+
+  const fakeCli = join(paths.localEngineStrataDir, "strata");
+  await writeFile(
+    fakeCli,
+    `#!/bin/sh
+if echo "$@" | grep -q -- '--plan'; then
+  echo '{"schema_version":1,"ok":true,"plan":{"download":{"download_gb":1}}}'
+  exit 0
+fi
+if echo "$@" | grep -q -- 'launch'; then
+  sleep 120
+  echo '{"schema_version":1,"ok":true,"serving":true}'
+  exit 0
+fi
+echo '{"schema_version":1,"ok":true}'
+exit 0
+`,
+    { mode: 0o755 },
+  );
+  await chmod(fakeCli, 0o755);
+
+  const strata = new StrataService(paths, providers, undefined, {
+    probeModels: async () => ({ running: false, modelCount: 0 }),
+    freeBytes: async () => 100 * 1024 * 1024 * 1024,
+    waitForReady: async () => undefined,
+  });
+  await strata.load();
+
+  const partialDir = join(paths.localEngineStrataDataDir, "models", "inkling-2-mini");
+  await mkdir(partialDir, { recursive: true });
+  await writeFile(
+    join(partialDir, "Inkling-2-Mini-SQ-10.strata.part"),
+    Buffer.alloc(60 * 1024 * 1024),
+  );
+
+  await strata.downloadModel("inkling-2-mini");
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal((await strata.getStatus()).operationInProgress, true);
+
+  const rm = await strata.removeModel("inkling-2-mini");
+  assert.equal(rm.ok, true);
+  assert.ok(rm.removedPaths >= 1);
+  const st = await strata.getStatus();
+  assert.equal(st.operationInProgress, false);
+  assert.ok(!st.catalog?.find((e) => e.id === "inkling-2-mini")?.installed);
+  assert.equal(existsSync(partialDir), false);
+});
+
 test("setActiveModel + removeModel: multi-pack switch and delete", async () => {
   const stateDir = await mkdtemp(join(tmpdir(), "eh-strata-multi-"));
   const paths = homePaths(stateDir);
@@ -1288,15 +1363,24 @@ exit 0
   assert.equal(st.activeFamilyId, "inkling-2-mini");
   assert.equal(st.packReady, true);
 
+  await mkdir(paths.localEngineStrataDataDir, { recursive: true });
+  const qwenDir = join(paths.localEngineStrataDataDir, "models", "qwen");
+  await mkdir(qwenDir, { recursive: true });
+  await writeFile(
+    join(qwenDir, "shard.part"),
+    Buffer.alloc(60 * 1024 * 1024),
+  );
+  await mkdir(paths.localEngineStrataXdgHome, { recursive: true });
+  const strataHome = join(paths.localEngineStrataXdgHome, "strata-home");
+  await mkdir(strataHome, { recursive: true });
+  await writeFile(join(strataHome, "strata-qwen3.8-flash-next-q2_0.json"), "{}\n");
+
   await strata.removeModel("qwen3.8-flash-next");
   st = await strata.getStatus();
   assert.ok(
     !st.catalog?.find((e) => e.id === "qwen3.8-flash-next")?.installed,
   );
-  const log = await readFile(removeLog, "utf8");
-  assert.match(log, /remove/);
-  assert.match(log, /--family/);
-  assert.match(log, /\bqwen\b/);
+  assert.equal(existsSync(qwenDir), false);
 });
 
 test("start: launch uses installed SQ-10, not hardware-pick SQ-20", async () => {

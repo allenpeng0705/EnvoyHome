@@ -2698,9 +2698,16 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
     group: "channels",
     scope: "owner-scope",
     paramsOptional: false,
-    summary: "Remove one Strata pack via strata models remove (keeps CLI)",
+    summary: "Remove one Strata pack (Home deletes run configs + strata-data; keeps CLI)",
     params: obj({ familyId: str({ minLength: 1 }) }, ["familyId"]),
-    result: obj({ ok: bool() }, ["ok"]),
+    result: obj(
+      {
+        ok: bool(),
+        removedPaths: int({ minimum: 0 }),
+        removedConfigs: int({ minimum: 0 }),
+      },
+      ["ok", "removedPaths", "removedConfigs"],
+    ),
   },
   "home.cancelStrataJob": {
     group: "channels",

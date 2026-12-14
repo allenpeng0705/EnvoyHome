@@ -361,7 +361,7 @@ export async function runStrataCliStreaming(
     let timedOut = false;
     timer = setTimeout(() => {
       timedOut = true;
-      child?.kill("SIGTERM");
+      killStrataProcessTree(child);
     }, timeoutMs);
     timer.unref?.();
 

@@ -7,9 +7,11 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { existsSync } from "node:fs";
 import {
   catalogIdsFromStrataModelRecord,
   isStrataModelsListPayload,
+  removeStrataCatalogPackFromDisk,
   scanStrataDataDirForPacks,
   scanStrataDataDirForReadyQuant,
   STRATA_PARTIAL_PACK_MIN_BYTES,
@@ -58,6 +60,25 @@ test("scanStrataDataDirForPacks finds folder under models/", async () => {
   assert.equal(map.get("qwen3.8-flash-next"), "partial");
 });
 
+test("removeStrataCatalogPackFromDisk deletes configs and model folders", async () => {
+  const root = await mkdtemp(join(tmpdir(), "eh-strata-rm-"));
+  const dataDir = join(root, "data");
+  const installDir = join(root, "home");
+  const modelsDir = join(dataDir, "models", "inkling-2-mini");
+  await mkdir(modelsDir, { recursive: true });
+  await mkdir(installDir, { recursive: true });
+  await writeFile(join(modelsDir, "Inkling-2-Mini-SQ-10.strata"), Buffer.alloc(1024));
+  await writeFile(join(installDir, "strata-inkling-2-mini-sq-10.json"), "{}");
+  const out = await removeStrataCatalogPackFromDisk({
+    catalogId: "inkling-2-mini",
+    dataDir,
+    installDir,
+  });
+  assert.ok(out.removedPaths.length >= 1);
+  assert.ok(out.removedConfigs.length >= 1);
+  assert.equal(existsSync(modelsDir), false);
+});
+
 test("scanStrataDataDirForReadyQuant maps inkling strata filename", async () => {
   const root = await mkdtemp(join(tmpdir(), "eh-strata-q-"));
   const dir = join(root, "models", "inkling-2-mini");
@@ -67,9 +88,34 @@ test("scanStrataDataDirForReadyQuant maps inkling strata filename", async () => 
     Buffer.alloc(STRATA_PARTIAL_PACK_MIN_BYTES),
   );
   assert.equal(
-    await scanStrataDataDirForReadyQuant("inkling-2-mini", root),
-    "SQ-10",
+    await scanStrataDataDirForReadyQuant(
+      "inkling-2-mini",
+      root,
+      STRATA_PARTIAL_PACK_MIN_BYTES,
+    ),
+    undefined,
+    "partial-sized file must not count as a complete quant",
   );
+});
+
+test("removeStrataCatalogPackFromDisk prunes nested packs/ shards", async () => {
+  const root = await mkdtemp(join(tmpdir(), "eh-strata-rm-packs-"));
+  const dataDir = join(root, "data");
+  const installDir = join(root, "home");
+  const nested = join(dataDir, "packs", "inkling-2-mini", "mtp");
+  await mkdir(nested, { recursive: true });
+  await mkdir(installDir, { recursive: true });
+  await writeFile(
+    join(nested, "Inkling-2-Mini-SQ-10.strata.part"),
+    Buffer.alloc(1024),
+  );
+  const out = await removeStrataCatalogPackFromDisk({
+    catalogId: "inkling-2-mini",
+    dataDir,
+    installDir,
+  });
+  assert.ok(out.removedPaths.some((p) => p.includes("packs")));
+  assert.equal(existsSync(join(dataDir, "packs", "inkling-2-mini")), false);
 });
 
 test("scanStrataDataDirForPacks maps inkling folder name", async () => {
