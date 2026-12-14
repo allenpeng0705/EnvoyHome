@@ -3465,6 +3465,18 @@ abstract class AppLocalizations {
   /// **'Used'**
   String get modelsUsed;
 
+  /// No description provided for @modelsChatEngine.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat engine'**
+  String get modelsChatEngine;
+
+  /// No description provided for @modelsManagedOnHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Managed on home'**
+  String get modelsManagedOnHome;
+
   /// No description provided for @modelsHasKey.
   ///
   /// In en, this message translates to:
@@ -3602,6 +3614,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stop'**
   String get modelsStrataStop;
+
+  /// No description provided for @modelsStrataStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting…'**
+  String get modelsStrataStarting;
+
+  /// No description provided for @modelsStrataInUse.
+  ///
+  /// In en, this message translates to:
+  /// **'In use for chat'**
+  String get modelsStrataInUse;
+
+  /// No description provided for @modelsStrataRunningIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'Running — tap Start for chat'**
+  String get modelsStrataRunningIdle;
 
   /// No description provided for @modelsStrataUse.
   ///

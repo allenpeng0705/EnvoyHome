@@ -27,6 +27,16 @@ import {
   resolvedTheme,
   setThemePreference,
 } from "./theme.js";
+import {
+  isLocalChatEngineProvider,
+  mergeStrataStatusForActions,
+  strataChatEngineSignature,
+  strataInstallVisible,
+  strataPrimaryAction,
+  strataServingAwaitingSelect,
+  strataSummaryInUse,
+  strataUninstallVisible,
+} from "./strata-ui.js";
 import { graphToYaml, yamlToGraph } from "./workflow-model.js";
 import {
   SCENE_TEMPLATES,
@@ -519,6 +529,30 @@ let strataLocalRefreshInFlight = false;
 let strataLocalRefreshQueued = false;
 /** Latest full `home.getStrataStatus` — WS poll patches omit running/selected. */
 let lastStrataFullStatus = null;
+/** Re-render Model Provider tab when Strata chat-engine signature changes. */
+let lastStrataChatSig = "";
+let lastLocalChatSig = "";
+
+function refreshLlmModelsTabIfNeeded() {
+  if (llmTab === "models") void showView("llm");
+}
+
+function noteLocalEngineChatSig(localStatus) {
+  if (!localStatus || typeof localStatus !== "object") return;
+  const sig = `${localStatus.enabled === true ? 1 : 0}:${localStatus.healthy === true ? 1 : 0}:${String(localStatus.mode || "")}`;
+  if (sig !== lastLocalChatSig) {
+    lastLocalChatSig = sig;
+    refreshLlmModelsTabIfNeeded();
+  }
+}
+
+function noteStrataChatSig(st) {
+  const sig = strataChatEngineSignature(st);
+  if (sig && sig !== lastStrataChatSig) {
+    lastStrataChatSig = sig;
+    refreshLlmModelsTabIfNeeded();
+  }
+}
 
 /** Full Local Model refresh — coalesces concurrent completion/poll rebuilds. */
 function refreshLocalForStrata() {
@@ -571,6 +605,7 @@ async function refreshLocalWhenStrataIdle() {
     strataJobPollTimer = null;
   }
   refreshLocalForStrata();
+  if (last) noteStrataChatSig(last);
   if (last?.providerSelected === true && last?.phase !== "error") {
     void notifyLocalEngineReady(t("models.engineStrataShort"));
   }
@@ -606,7 +641,11 @@ function strataStatusPillText(st) {
     return t("app.working");
   }
   // Summary shows engineInUse / Serving when selected or awaiting Start — body pill is runtime only.
-  if (st.running) return st.sleeping ? t("models.strataSleeping") : t("models.strataServing");
+  if (st.running) {
+    if (st.sleeping) return t("models.strataSleeping");
+    if (st.providerSelected) return t("models.strataInUse");
+    return t("models.strataRunningIdle");
+  }
   if (st.cliInstalled) {
     return st.packReady ? t("models.strataReady") : t("models.strataCliInstalled");
   }
@@ -689,65 +728,47 @@ function strataPackProgressHtml(st) {
   </div>`;
 }
 
+/** Short next-step line under the Strata action row. */
+function strataActionHintText(st) {
+  const action = strataPrimaryAction(st);
+  switch (action) {
+    case "install":
+      return t("models.strataHintInstall");
+    case "starting":
+      return t("models.strataHintStarting");
+    case "stop":
+      return t("models.strataHintStop");
+    case "start":
+      if (st?.running && !st.providerSelected) {
+        return t("models.strataHintStartWarm");
+      }
+      if (st?.providerSelected && !st?.running) {
+        return t("models.strataHintStartRestart");
+      }
+      return t("models.strataHintStart");
+    case "busy":
+      if (st?.phase === "installing-cli") return t("models.strataHintInstalling");
+      if (st?.phase === "downloading-model") return t("models.strataHintDownloading");
+      return t("models.strataHintWorking");
+    default:
+      return st?.borrowed ? t("models.strataHintBorrowed") : "";
+  }
+}
+
 /**
  * @param {Record<string, unknown>} st
  */
 function strataStartVisible(st) {
-  if (!st || typeof st !== "object") return false;
-  const running = st.running === true;
-  const selected = st.providerSelected === true;
-  const busy = st.operationInProgress === true;
-  if (!st.cliInstalled || !st.packReady || st.borrowed) return false;
-  if (selected && (running || busy)) return false;
-  return Boolean(!busy && !(running && selected));
+  const a = strataPrimaryAction(st);
+  return a === "start" || a === "starting";
 }
 
-/** Merge WS poll patches onto the last full getStrataStatus snapshot. */
-function strataStatusForActions(st) {
-  if (!st || typeof st !== "object") return st;
-  if (!lastStrataFullStatus || typeof lastStrataFullStatus !== "object") return st;
-  return {
-    ...lastStrataFullStatus,
-    ...st,
-    running:
-      typeof st.running === "boolean" ? st.running : lastStrataFullStatus.running,
-    providerSelected:
-      typeof st.providerSelected === "boolean"
-        ? st.providerSelected
-        : lastStrataFullStatus.providerSelected,
-    operationInProgress:
-      typeof st.operationInProgress === "boolean"
-        ? st.operationInProgress
-        : lastStrataFullStatus.operationInProgress,
-  };
-}
-
-/**
- * @param {Record<string, unknown>} st
- */
 function strataStopVisible(st) {
-  if (!st || typeof st !== "object") return false;
-  return Boolean(
-    !st.borrowed &&
-      st.providerSelected === true &&
-      (st.running === true || st.operationInProgress === true),
-  );
+  return strataPrimaryAction(st) === "stop";
 }
 
-/**
- * @param {Record<string, unknown>} st
- */
-function strataSummaryInUse(st) {
-  if (!st || typeof st !== "object") return false;
-  return Boolean(
-    st.providerSelected && (st.running || st.operationInProgress),
-  );
-}
-
-/** Sidecar up, pack ready, not yet selected for chat — show Start and expand card. */
-function strataServingAwaitingSelect(st) {
-  if (!st || typeof st !== "object") return false;
-  return Boolean(st.packReady && st.running && !st.providerSelected && !st.borrowed);
+function strataStatusForActions(st) {
+  return mergeStrataStatusForActions(st, lastStrataFullStatus);
 }
 
 /**
@@ -755,31 +776,35 @@ function strataServingAwaitingSelect(st) {
  */
 function patchStrataActionButtons(st) {
   const merged = strataStatusForActions(st);
+  const action = strataPrimaryAction(merged);
   const startBtn = document.getElementById("le-strata-start");
   const stopBtn = document.getElementById("le-strata-stop");
-  const busy = merged?.operationInProgress === true;
-  const starting =
-    busy &&
-    (merged?.phase === "starting" ||
-      (merged?.download && merged.download.phase === "starting"));
-  const showStart = strataStartVisible(merged);
-  const showStop = strataStopVisible(merged);
+  const uninstallBtn = document.getElementById("le-strata-uninstall");
+  const installBtn = document.getElementById("le-strata-install");
+  const showStart = action === "start" || action === "starting";
+  if (installBtn) {
+    installBtn.hidden = !strataInstallVisible(merged);
+  }
   if (startBtn) {
-    if (starting && !showStop) {
-      startBtn.hidden = false;
-      startBtn.disabled = true;
-      startBtn.textContent = t("models.strataStarting");
-    } else {
-      startBtn.textContent = t("models.strataStart");
-      startBtn.hidden = !showStart;
-      startBtn.disabled = false;
-    }
+    startBtn.textContent =
+      action === "starting" ? t("models.strataStarting") : t("models.strataStart");
+    startBtn.hidden = !showStart;
+    startBtn.disabled = action === "starting";
   }
   if (stopBtn) {
-    stopBtn.hidden = !showStop;
+    stopBtn.hidden = action !== "stop";
     if (stopBtn.textContent !== t("models.strataStop")) {
       stopBtn.textContent = t("models.strataStop");
     }
+  }
+  if (uninstallBtn) {
+    uninstallBtn.hidden = !strataUninstallVisible(merged);
+  }
+  const hintEl = document.getElementById("le-strata-action-hint");
+  if (hintEl) {
+    const hint = strataActionHintText(merged);
+    hintEl.textContent = hint;
+    hintEl.hidden = !hint;
   }
 }
 
@@ -818,14 +843,14 @@ function patchStrataSummaryHeadPill(st) {
       );
     }
   } else if (awaiting) {
-    const text = t("models.strataServing");
+    const text = t("models.strataRunningIdle");
     if (headPill) {
-      headPill.className = "status-pill ok";
+      headPill.className = "status-pill";
       headPill.textContent = text;
     } else {
       summary.insertAdjacentHTML(
         "beforeend",
-        `<span class="status-pill ok">${escapeHtml(text)}</span>`,
+        `<span class="status-pill">${escapeHtml(text)}</span>`,
       );
     }
   } else if (headPill) {
@@ -952,6 +977,7 @@ function patchStrataStatusDom(st) {
     }
   }
   patchStrataActionButtons(st);
+  noteStrataChatSig(strataStatusForActions(st));
   return true;
 }
 
@@ -4885,6 +4911,7 @@ function connect() {
           lastStrataStatusPatch = null;
           // Progress "done" races ahead of operationInProgress clearing — wait for idle.
           void refreshLocalWhenStrataIdle();
+          refreshLlmModelsTabIfNeeded();
         } else if (document.getElementById("le-strata-card")) {
           // Prefer daemon `phase` (authoritative); stage alone mis-labels model→starting.
           const phase =
@@ -10913,6 +10940,7 @@ async function showView(id) {
           const st = await rpc("home.getLocalEngineStatus", {});
           if (st.error) localErr = errMsg(st);
           else localStatus = st.result || {};
+          noteLocalEngineChatSig(localStatus);
         } catch (e) {
           localErr = e instanceof Error ? e.message : String(e);
         }
@@ -10922,6 +10950,7 @@ async function showView(id) {
           else strataStatus = ss.result || {};
           if (strataStatus && typeof strataStatus === "object") {
             lastStrataFullStatus = { ...strataStatus };
+            lastStrataChatSig = strataChatEngineSignature(strataStatus);
           }
         } catch (e) {
           strataErr = e instanceof Error ? e.message : String(e);
@@ -11266,9 +11295,9 @@ async function showView(id) {
                       : ""
                   }
                   ${
-                    !strataStatus.operationInProgress && !strataStatus.cliInstalled
-                      ? `<button type="button" id="le-strata-install">${escapeHtml(t("models.strataInstall"))}</button>`
-                      : ""
+                    `<button type="button" id="le-strata-install"${
+                      strataInstallVisible(strataStatus) ? "" : " hidden"
+                    }>${escapeHtml(t("models.strataInstall"))}</button>`
                   }
                   <button type="button" id="le-strata-start"${
                     strataStartVisible(strataStatus) ? "" : " hidden"
@@ -11276,13 +11305,14 @@ async function showView(id) {
                   <button type="button" class="secondary" id="le-strata-stop"${
                     strataStopVisible(strataStatus) ? "" : " hidden"
                   }>${escapeHtml(t("models.strataStop"))}</button>
-                  ${
-                    !strataStatus.operationInProgress && strataStatus.cliInstalled
-                      ? `<button type="button" class="secondary" id="le-strata-uninstall">${escapeHtml(t("models.strataUninstall"))}</button>`
-                      : ""
-                  }
+                  <button type="button" class="secondary" id="le-strata-uninstall"${
+                    strataUninstallVisible(strataStatus) ? "" : " hidden"
+                  }>${escapeHtml(t("models.strataUninstall"))}</button>
                 </div>
               </div>
+              <p class="muted le-hint" id="le-strata-action-hint"${
+                strataActionHintText(strataStatus) ? "" : " hidden"
+              }>${escapeHtml(strataActionHintText(strataStatus))}</p>
               ${
                 strataStatus.hardwareSummary
                   ? `<p class="muted le-hint">${escapeHtml(strataStatus.hardwareSummary)}</p>`
@@ -11598,6 +11628,12 @@ async function showView(id) {
               } else if (method === "home.enableOllama") {
                 localReady =
                   ans.result?.enabled !== false && ans.result?.healthy !== false;
+              }
+              try {
+                const lst = await rpc("home.getLocalEngineStatus", {});
+                if (lst.result) noteLocalEngineChatSig(lst.result);
+              } catch {
+                /* models tab badge */
               }
               await showView("local");
               if (engineLabel && localReady) {
@@ -12082,29 +12118,55 @@ async function showView(id) {
                 showToast(t("models.strataUninstallDone"), "ok");
               }
             } else if (detached) {
-              ensureStrataJobPoll();
-              refreshLocalForStrata();
+              let strataSnap = null;
               if (method === "home.startStrata") {
                 try {
                   const st = await rpc("home.getStrataStatus", {});
                   if (!st.error && st.result && typeof st.result === "object") {
+                    strataSnap = st.result;
                     lastStrataFullStatus = { ...st.result };
-                    patchStrataStatusDom(st.result);
-                  }
-                  if (
-                    !st.error &&
-                    st.result?.providerSelected === true &&
-                    !st.result?.operationInProgress &&
-                    st.result?.phase !== "error"
-                  ) {
-                    void notifyLocalEngineReady(t("models.engineStrataShort"));
                   }
                 } catch {
                   /* poll / WS refresh */
                 }
               }
+              if (strataSnap && !strataSnap.operationInProgress) {
+                lastStrataStatusPatch = null;
+                if (llmTab === "local") {
+                  if (patchStrataStatusDom(strataSnap)) {
+                    /* patched in place */
+                  } else {
+                    await showView("local");
+                  }
+                } else {
+                  refreshLocalForStrata();
+                }
+                if (
+                  strataSnap.providerSelected === true &&
+                  strataSnap.phase !== "error"
+                ) {
+                  void notifyLocalEngineReady(t("models.engineStrataShort"));
+                }
+              } else {
+                ensureStrataJobPoll();
+                refreshLocalForStrata();
+              }
             } else {
-              refreshLocalForStrata();
+              try {
+                const st = await rpc("home.getStrataStatus", {});
+                if (!st.error && st.result && typeof st.result === "object") {
+                  lastStrataFullStatus = { ...st.result };
+                  if (llmTab === "local" && patchStrataStatusDom(st.result)) {
+                    /* e.g. Stop — patch without full flash */
+                  } else {
+                    refreshLocalForStrata();
+                  }
+                } else {
+                  refreshLocalForStrata();
+                }
+              } catch {
+                refreshLocalForStrata();
+              }
             }
           } catch (e) {
             const msg = e instanceof Error ? e.message : String(e);
@@ -12241,6 +12303,10 @@ async function showView(id) {
         let providers = [];
         let defaultId = "";
         let listErr = null;
+        /** @type {Record<string, unknown>|null} */
+        let strataStatusForModels = null;
+        /** @type {Record<string, unknown>|null} */
+        let localEngineForModels = null;
         if (aid) {
           const body = await listProvidersRpc(aid);
           if (body.error) listErr = errMsg(body);
@@ -12248,9 +12314,36 @@ async function showView(id) {
             providers = body.result?.providers || [];
             defaultId = body.result?.defaultProviderId || "";
           }
+          const needsStrata = providers.some((p) => p.id === "envoyhome-strata");
+          const needsLocal = providers.some(
+            (p) => p.id === "envoyhome-local" || p.id === "ollama",
+          );
+          if (needsStrata) {
+            try {
+              const ss = await rpc("home.getStrataStatus", {});
+              if (ss.result && typeof ss.result === "object") {
+                strataStatusForModels = ss.result;
+                lastStrataFullStatus = { ...ss.result };
+              }
+            } catch {
+              /* optional */
+            }
+          }
+          if (needsLocal) {
+            try {
+              const le = await rpc("home.getLocalEngineStatus", {});
+              if (le.result && typeof le.result === "object") {
+                localEngineForModels = le.result;
+              }
+            } catch {
+              /* optional */
+            }
+          }
         }
 
         const hasProviders = providers.length > 0;
+        const localChatEngineUsed = (p) =>
+          isLocalChatEngineProvider(p, strataStatusForModels, localEngineForModels);
 
         const pickerPresets = listProviderPresets({ includeLocal: false });
         const presetOpts = pickerPresets
@@ -12313,8 +12406,8 @@ async function showView(id) {
                 <strong>${escapeHtml(p.label || p.id)}</strong>
                 ${isDefault ? `<span class="status-pill ok">${escapeHtml(t("channels.default"))}</span>` : ""}
                 ${
-                  !isCloud && p.enabled
-                    ? `<span class="status-pill ok">${escapeHtml(t("models.localUsed"))}</span>`
+                  localChatEngineUsed(p)
+                    ? `<span class="status-pill ok">${escapeHtml(t("models.localChatEngine"))}</span>`
                     : ""
                 }
                 ${p.enabled ? "" : `<span class="muted">· ${escapeHtml(t("channels.disabled"))}</span>`}

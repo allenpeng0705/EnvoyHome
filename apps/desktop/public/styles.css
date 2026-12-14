@@ -2788,6 +2788,10 @@ details.le-section[open] > .le-section-summary::before {
   gap: 0.5rem;
 }
 
+.le-status-actions > button[hidden] {
+  display: none !important;
+}
+
 .le-hint {
   margin: 0 0 0.65rem;
   font-size: 0.85rem;

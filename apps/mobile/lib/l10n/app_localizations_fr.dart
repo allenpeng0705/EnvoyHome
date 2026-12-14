@@ -1888,6 +1888,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get modelsUsed => 'Used';
 
   @override
+  String get modelsChatEngine => 'Chat engine';
+
+  @override
+  String get modelsManagedOnHome => 'Managed on home';
+
+  @override
   String get modelsHasKey => 'Key on file';
 
   @override
@@ -1958,6 +1964,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get modelsStrataStop => 'Stop';
+
+  @override
+  String get modelsStrataStarting => 'Starting…';
+
+  @override
+  String get modelsStrataInUse => 'In use for chat';
+
+  @override
+  String get modelsStrataRunningIdle => 'Running — tap Start for chat';
 
   @override
   String get modelsStrataUse => 'Use for chat';

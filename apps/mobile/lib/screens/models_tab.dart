@@ -328,6 +328,35 @@ class _ModelsTabState extends State<ModelsTab> {
     }
   }
 
+  static bool _strataNeedsStart({
+    required bool running,
+    required bool selected,
+  }) {
+    return !(selected && running);
+  }
+
+  // Mirror apps/desktop/public/strata-ui.js `isLocalChatEngineProvider`.
+  bool _providerIsChatEngine(Map<String, dynamic> p) {
+    if (p['enabled'] != true) return false;
+    final id = p['id']?.toString() ?? '';
+    final strata = _strata;
+    final local = _local;
+    final strataActive =
+        strata?['providerSelected'] == true && strata?['running'] == true;
+    if (id == 'envoyhome-strata') return strataActive;
+    if (strataActive) return false;
+    if (id == 'envoyhome-local') {
+      return local?['enabled'] == true &&
+          local?['healthy'] == true &&
+          local?['mode']?.toString() == 'spawn';
+    }
+    if (id == 'ollama') {
+      return local?['enabled'] == true &&
+          local?['mode']?.toString() == 'ollama';
+    }
+    return false;
+  }
+
   String _modeLabel(AppLocalizations l10n, String? mode) {
     switch (mode) {
       case 'attach':
@@ -487,6 +516,7 @@ class _ModelsTabState extends State<ModelsTab> {
             return _ProviderCard(
               provider: p,
               isDefault: p['id']?.toString() == defaultId,
+              chatEngineActive: _providerIsChatEngine(p),
               ownerScope: _ownerScope,
               busy: _busy,
               onTest: !_ownerScope
@@ -537,8 +567,9 @@ class _ModelsTabState extends State<ModelsTab> {
             // Active local provider rows (Used badge).
             ...locals.map((raw) {
               final p = Map<String, dynamic>.from(raw);
-              final on = p['enabled'] == true;
-              if (!on) return const SizedBox.shrink();
+              if (!_providerIsChatEngine(p)) {
+                return const SizedBox.shrink();
+              }
               return Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
@@ -549,7 +580,7 @@ class _ModelsTabState extends State<ModelsTab> {
                     overflow: TextOverflow.ellipsis,
                   ),
                   trailing: Chip(
-                    label: Text(l10n.modelsUsed),
+                    label: Text(l10n.modelsChatEngine),
                     visualDensity: VisualDensity.compact,
                     backgroundColor: theme.colorScheme.primaryContainer,
                   ),
@@ -696,19 +727,16 @@ class _ModelsTabState extends State<ModelsTab> {
                         children: [
                           Chip(
                             label: Text(
-                              strataRunning
-                                  ? l10n.modelsResponding
-                                  : l10n.modelsDisabled,
+                              strataBusy
+                                  ? l10n.modelsStrataStarting
+                                  : strataRunning && strataSelected
+                                      ? l10n.modelsStrataInUse
+                                      : strataRunning
+                                          ? l10n.modelsStrataRunningIdle
+                                          : l10n.modelsDisabled,
                             ),
                             visualDensity: VisualDensity.compact,
                           ),
-                          if (strataSelected && strataRunning)
-                            Chip(
-                              label: Text(l10n.modelsUsed),
-                              visualDensity: VisualDensity.compact,
-                              backgroundColor:
-                                  theme.colorScheme.primaryContainer,
-                            ),
                         ],
                       ),
                       const SizedBox(height: 10),
@@ -717,7 +745,11 @@ class _ModelsTabState extends State<ModelsTab> {
                         runSpacing: 8,
                         children: [
                           if (strataReady &&
-                              (!strataRunning || !strataSelected))
+                              !strataBusy &&
+                              (_strataNeedsStart(
+                                running: strataRunning,
+                                selected: strataSelected,
+                              )))
                             FilledButton(
                               onPressed: _busy || strataBusy
                                   ? null
@@ -742,7 +774,7 @@ class _ModelsTabState extends State<ModelsTab> {
                                     },
                               child: Text(l10n.modelsStrataStart),
                             ),
-                          if (strataRunning && strataSelected)
+                          if (strataRunning && strataSelected && !strataBusy)
                             OutlinedButton(
                               onPressed: _busy || strataBusy
                                   ? null
@@ -798,6 +830,7 @@ class _ProviderCard extends StatelessWidget {
   const _ProviderCard({
     required this.provider,
     required this.isDefault,
+    required this.chatEngineActive,
     required this.ownerScope,
     required this.busy,
     required this.onTest,
@@ -808,6 +841,7 @@ class _ProviderCard extends StatelessWidget {
 
   final Map<String, dynamic> provider;
   final bool isDefault;
+  final bool chatEngineActive;
   final bool ownerScope;
   final bool busy;
   final VoidCallback? onTest;
@@ -865,13 +899,17 @@ class _ProviderCard extends StatelessWidget {
               ),
             const SizedBox(height: 4),
             Text(
-              managed
-                  ? l10n.modelsUsed
-                  : (hasSecret ? l10n.modelsHasKey : l10n.modelsMissingKey),
+              chatEngineActive
+                  ? l10n.modelsChatEngine
+                  : managed
+                      ? l10n.modelsManagedOnHome
+                      : (hasSecret ? l10n.modelsHasKey : l10n.modelsMissingKey),
               style: theme.textTheme.labelSmall?.copyWith(
-                color: hasSecret || managed
+                color: chatEngineActive || hasSecret
                     ? theme.colorScheme.primary
-                    : theme.colorScheme.error,
+                    : managed
+                        ? theme.colorScheme.onSurfaceVariant
+                        : theme.colorScheme.error,
               ),
             ),
             const SizedBox(height: 4),

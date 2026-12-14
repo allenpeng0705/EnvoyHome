@@ -1787,6 +1787,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get modelsUsed => 'Used';
 
   @override
+  String get modelsChatEngine => '对话引擎';
+
+  @override
+  String get modelsManagedOnHome => '由家庭主机管理';
+
+  @override
   String get modelsHasKey => 'Key on file';
 
   @override
@@ -1855,6 +1861,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get modelsStrataStop => '停止';
+
+  @override
+  String get modelsStrataStarting => '启动中…';
+
+  @override
+  String get modelsStrataInUse => '对话使用中';
+
+  @override
+  String get modelsStrataRunningIdle => '已运行 — 点「启动」用于对话';
 
   @override
   String get modelsStrataUse => 'Use for chat';

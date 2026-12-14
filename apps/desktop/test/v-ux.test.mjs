@@ -44,7 +44,9 @@ test("desktop setup guide: first-launch + re-open hooks", async () => {
 
 test("local model: Strata card hooks (V-STRATA-6)", async () => {
   const appJs = await readFile(join(root, "public", "app.js"), "utf8");
+  const strataUi = await readFile(join(root, "public", "strata-ui.js"), "utf8");
   const en = await readFile(join(root, "public", "i18n", "en.js"), "utf8");
+  assert.match(strataUi, /export function strataServingAwaitingSelect/);
   assert.match(appJs, /home\.getStrataStatus/);
   assert.match(appJs, /home\.installStrata/);
   assert.match(appJs, /home\.downloadStrataModel/);
@@ -61,8 +63,9 @@ test("local model: Strata card hooks (V-STRATA-6)", async () => {
   assert.match(appJs, /le-strata-cancel|ensureStrataJobPoll/);
   // Mid-job polls must patch in place — full showView("local") every 1s flashes the UI.
   assert.match(appJs, /patchStrataStatusDom/);
+  assert.match(appJs, /from "\.\/strata-ui\.js"/);
   assert.match(appJs, /function strataStartVisible/);
-  assert.match(appJs, /function strataServingAwaitingSelect/);
+  assert.match(appJs, /strataServingAwaitingSelect/);
   assert.match(appJs, /strataAwaitingStart/);
   assert.match(appJs, /patchStrataActionButtons/);
   assert.match(appJs, /confirmLocalEngineBeforeStart/);
@@ -191,8 +194,11 @@ test("models provider cards: edit API key UX", async () => {
   assert.match(appJs, /envoyhome-strata/);
   assert.match(appJs, /!isManagedLocal &&/);
   // Active local shows Used (not buried "local instance").
-  assert.match(appJs, /models\.localUsed/);
-  assert.match(en, /"models\.localUsed"/);
+  assert.match(appJs, /models\.localChatEngine/);
+  assert.match(en, /"models\.localChatEngine"/);
+  const strataUi = await readFile(join(root, "public", "strata-ui.js"), "utf8");
+  assert.match(strataUi, /export function strataPrimaryAction/);
+  assert.match(appJs, /strataUninstallVisible/);
   assert.match(en, /"models\.addApiKey"/);
   assert.match(en, /"models\.updateApiKey"/);
   assert.match(en, /"models\.savingApiKey"/);
@@ -371,8 +377,11 @@ test("V-UX-1..5 smoke: nav + account + memory + advanced + pairing QR", async (t
     assert.equal(strataBeforeOllama, true);
     assert.ok(await page.locator("#local-engine-card").getByRole("heading", { name: "llama.cpp" }).isVisible());
     assert.ok(await page.locator("#local-engine-card").getByText("Default", { exact: true }).isVisible());
-    assert.ok(await page.locator("#local-engine-card .le-setup").isVisible());
-    assert.ok(await page.locator("#local-engine-card").getByRole("button", { name: "Enable", exact: true }).isVisible());
+    assert.ok(await page.locator("#local-engine-card .le-hint").first().isVisible());
+    assert.ok(await page.locator("#le-enable").isVisible());
+    await page.waitForFunction(
+      () => document.getElementById("le-enable")?.textContent?.trim() === "Start",
+    );
     assert.equal(await page.locator("#le-strata-card").getAttribute("open"), null);
     assert.equal(await page.locator("#le-ollama-card").getAttribute("open"), null);
     assert.ok(await page.locator("#le-ollama-card").getByText("optional", { exact: true }).isVisible());
