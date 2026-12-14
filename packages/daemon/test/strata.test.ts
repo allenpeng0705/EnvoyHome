@@ -35,7 +35,12 @@ import {
   modelMatchesStrataFamily,
   sha256Buffer,
 } from "../dist/local-engine/strata-service.js";
-import { listHomeStrataCatalogWithFit } from "../dist/local-engine/strata-catalog.js";
+import {
+  getHomeStrataCatalogFamily,
+  HOME_STRATA_CATALOG,
+  listHomeStrataCatalogWithFit,
+  resolveHomeStrataLaunchSpec,
+} from "../dist/local-engine/strata-catalog.js";
 import { detectLocalPlatform } from "../dist/local-engine/platform.js";
 
 /** Mirrors CDN Windows zip (`bin/strata.cmd`); Unix uses root `strata`. */
@@ -99,24 +104,56 @@ test("resolveStrataCliPath: finds bin/strata.cmd (Windows CDN control zip layout
   );
 });
 
+test("strata catalog: CLI family ids + hardware-picked launch argv", () => {
+  const coder = getHomeStrataCatalogFamily("qwen3.8-flash-next-coder");
+  assert.ok(coder);
+  assert.equal(coder!.family, "coder");
+  const spec = resolveHomeStrataLaunchSpec(coder!.id, coder!.family, {
+    effectiveMemoryBytes: 64 * 1024 ** 3,
+  });
+  assert.ok(spec);
+  assert.equal(spec!.model, "IQ1_M");
+  const planArgs = buildStrataLaunchArgs({
+    family: spec!.family,
+    model: spec!.model,
+    dataDir: "/tmp/strata-data",
+    apiKey: "k".repeat(32),
+    plan: true,
+  });
+  assert.ok(planArgs.includes("coder"));
+  assert.ok(planArgs.includes("IQ1_M"));
+  assert.equal(planArgs.includes("Coder"), false);
+  for (const entry of HOME_STRATA_CATALOG) {
+    assert.ok(entry.family.length > 0, entry.id);
+    assert.match(entry.family, /^[a-z0-9][a-z0-9.-]*$/);
+  }
+});
+
 test("modelMatchesStrataFamily: Inkling/Qwen served ids; rejects cross-family stale probe", () => {
   assert.equal(
     modelMatchesStrataFamily("Inkling-2-Mini-SQ-10", {
-      family: "Inkling-2-Mini",
+      family: "inkling-2-mini",
       id: "inkling-2-mini",
     }),
     true,
   );
   assert.equal(
     modelMatchesStrataFamily("qwen3.8-flash-next-q2_0", {
-      family: "Qwen3.8-Flash-Next",
+      family: "qwen",
       id: "qwen3.8-flash-next",
     }),
     true,
   );
   assert.equal(
+    modelMatchesStrataFamily("qwen3.8-flash-next-coder-iq1_m", {
+      family: "coder",
+      id: "qwen3.8-flash-next-coder",
+    }),
+    true,
+  );
+  assert.equal(
     modelMatchesStrataFamily("qwen3.8-flash-next-q2_0", {
-      family: "Inkling-2-Mini",
+      family: "inkling-2-mini",
       id: "inkling-2-mini",
     }),
     false,
@@ -124,7 +161,7 @@ test("modelMatchesStrataFamily: Inkling/Qwen served ids; rejects cross-family st
   // Shared short tokens ("flash", "qwen3") must not cross-match packs.
   assert.equal(
     modelMatchesStrataFamily("qwen3.8-flash-next-q2_0", {
-      family: "Hy4-Flash",
+      family: "hy4-flash",
       id: "hy4-flash",
     }),
     false,
@@ -599,7 +636,8 @@ exit 0
 
 test("V-STRATA-3: launch args use :18794, access local, refuse Mesh ports", () => {
   const args = buildStrataLaunchArgs({
-    family: "Qwen3.8-Flash-Next",
+    family: "qwen",
+    model: "IQ3_S",
     dataDir: "/tmp/strata-data",
     apiKey: "secret-key",
     port: HOME_STRATA_PORT,
@@ -860,7 +898,8 @@ test("V-STRATA-8: embed ports untouched by Strata module", async () => {
   assert.notEqual(ports.HOME_STRATA_PORT, ports.HOME_EMBED_ENGINE_PORT);
   // Launch args never point at embed.
   const args = buildStrataLaunchArgs({
-    family: "Inkling-2-Mini",
+    family: "inkling-2-mini",
+    model: "SQ-10",
     dataDir: "/tmp/x",
     apiKey: "k",
   });

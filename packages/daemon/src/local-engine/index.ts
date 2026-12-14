@@ -23,9 +23,13 @@ export {
   getHomeStrataCatalogFamily,
   listHomeStrataCatalogWithFit,
   classifyHomeStrataFit,
+  materializeHomeStrataCatalogEntry,
+  pickHomeStrataQuant,
+  resolveHomeStrataLaunchSpec,
   type HomeStrataCatalogFamily,
   type HomeStrataCatalogEntry,
   type HomeStrataFit,
+  type HomeStrataLaunchSpec,
 } from "./strata-catalog.js";
 export {
   HOME_STRATA_RELEASE_TAG,

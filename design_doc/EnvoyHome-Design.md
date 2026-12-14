@@ -22,6 +22,7 @@
 
 | Date | Change |
 |------|--------|
+| 2026-12-14c | **Hygiene (§8.5.2 Strata catalog):** Curated families use Strata CLI ids (`qwen`, `coder`, `inkling-2-mini`, `hy4-flash`, `qwen36`) and setup.py quant tiers for `--model` (hardware pick + persisted `activeLaunchQuant` after download). Fixes Coder downloads (`coder` + `IQ1_M`, not display family + `Coder`). Peer: EnvoyMesh `envoy-local-strata-catalog`. No `protocolApiVersion` bump. |
 | 2026-12-14b | **Hygiene (§8.5 / §8.5.2 UX):** Settings **Local Model** lists **Strata first** (guided default badge); llama.cpp / Ollama stay optional tiers. Daemon prefers `envoyhome-strata` for default local provider + `listProviders` local order; boot restores Strata before llama and skips llama spawn when Strata is the enabled provider. One local at a time unchanged; embed `:18793` unchanged. No `protocolApiVersion` bump. |
 | 2026-12-14 | **Normative (§8.5.2 / V-LLM-13 UX):** Drop Desktop/mobile **Use Strata now** — **Start** (and llama **Enable** / Ollama **Connect**) is the sole select-as-local control. `home.useStrataNow` remains an additive RPC alias for thin clients. **`home.stopStrata`** clears `envoyhome-strata` selection when the sidecar stops (no “In use” while down). Stop UI only when running **and** selected. No `protocolApiVersion` bump. |
 | 2026-12-13r | **Hygiene (protocol catalogue):** `home:strata-progress` event schema; §4.3.1 lists `home.repairStrataAccess` (owner-scope) + `home.putUnattendedGrants` (account-scoped). No `protocolApiVersion` bump. |

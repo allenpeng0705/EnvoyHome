@@ -32,6 +32,8 @@ import {
 import {
   getHomeStrataCatalogFamily,
   listHomeStrataCatalogWithFit,
+  resolveHomeStrataLaunchSpec,
+  type HomeStrataLaunchSpec,
   type HomeStrataCatalogEntry,
 } from "./strata-catalog.js";
 import {
@@ -83,6 +85,8 @@ export interface HomeStrataConfig {
   cliVersion?: string;
   activeFamilyId?: string;
   activeModelId?: string;
+  /** Strata `--model` quant used for the installed pack (IQ3_S, SQ-10, …). */
+  activeLaunchQuant?: string;
   packReady: boolean;
   downloadRegion: HomeStrataDownloadRegion;
   /** Daemon-generated API key (also stored in secrets for the provider). */
@@ -953,10 +957,12 @@ export class StrataService {
     this.job = controller;
     this.phase = "downloading-model";
     this.lastError = undefined;
+    const launch = this.launchSpecForCatalogId(familyId);
     this.config.activeFamilyId = familyId;
+    this.config.activeLaunchQuant = launch.model;
     // Drop prior pack's served id immediately (Model Provider card must not keep Qwen
     // after the operator picks Inkling).
-    this.config.activeModelId = family.family;
+    this.config.activeModelId = family.id;
     await this.save();
     try {
       const existing = this.providers.getRecord(HOME_STRATA_PROVIDER_ID);
@@ -966,7 +972,7 @@ export class StrataService {
           kind: "local_openai_compat",
           label: `Strata · ${family.label}`,
           baseUrl: HOME_STRATA_BASE,
-          model: family.family,
+          model: family.id,
           // Keep enabled state until Use Strata now / download finish re-registers.
           enabled: existing.enabled === true,
           placement: "local",
@@ -980,7 +986,7 @@ export class StrataService {
 
     this.jobPromise = this.runDownloadModel(
       cliPath,
-      family,
+      { ...launch, label: family.label },
       apiKey,
       controller.signal,
       epoch,
@@ -992,15 +998,40 @@ export class StrataService {
     return { ok: true };
   }
 
+  private launchSpecForCatalogId(catalogId: string): HomeStrataLaunchSpec {
+    const base = getHomeStrataCatalogFamily(catalogId);
+    if (!base) {
+      throw Object.assign(new Error(`unknown strata family ${catalogId}`), {
+        code: "bad_params",
+      });
+    }
+    const spec = resolveHomeStrataLaunchSpec(
+      catalogId,
+      base.family,
+      detectHomeLocalHardware(),
+    );
+    if (!spec) {
+      throw Object.assign(new Error(`no strata quant for ${catalogId}`), {
+        code: "bad_params",
+      });
+    }
+    return spec;
+  }
+
+  /** Persisted quant wins after a pack is installed; else hardware tier pick. */
+  private launchSpecForActivePack(): HomeStrataLaunchSpec | undefined {
+    const id = this.config.activeFamilyId;
+    if (!id) return undefined;
+    const spec = this.launchSpecForCatalogId(id);
+    if (this.config.activeLaunchQuant) {
+      return { ...spec, model: this.config.activeLaunchQuant };
+    }
+    return spec;
+  }
+
   private async runDownloadModel(
     cliPath: string,
-    family: {
-      id: string;
-      family: string;
-      model?: string;
-      label?: string;
-      approxBytes: number;
-    },
+    launch: HomeStrataLaunchSpec & { label?: string },
     apiKey: string,
     signal: AbortSignal,
     epoch: number,
@@ -1010,17 +1041,17 @@ export class StrataService {
       if (this.jobStale(signal, epoch)) throw new Error("cancelled");
       await mkdir(this.paths.localEngineStrataDataDir, { recursive: true });
 
-      const familyLabel = family.label ?? family.family;
+      const familyLabel = launch.label ?? launch.family;
       const planArgs = buildStrataLaunchArgs({
-        family: family.family,
-        ...(family.model ? { model: family.model } : {}),
+        family: launch.family,
+        model: launch.model,
         dataDir: this.paths.localEngineStrataDataDir,
         apiKey,
         plan: true,
       });
       const launchArgs = buildStrataLaunchArgs({
-        family: family.family,
-        ...(family.model ? { model: family.model } : {}),
+        family: launch.family,
+        model: launch.model,
         dataDir: this.paths.localEngineStrataDataDir,
         port: HOME_STRATA_PORT,
         apiKey,
@@ -1050,13 +1081,13 @@ export class StrataService {
           label: isRetry
             ? `Falling back to ${attempt.label}`
             : `Preparing ${familyLabel}`,
-          familyId: family.id,
+          familyId: launch.catalogId,
           source: attempt.label,
         };
         this.progress({
           stage: "model",
           status: isRetry ? "fallback" : "preparing",
-          familyId: family.id,
+          familyId: launch.catalogId,
           // Human label (matches downloadProgress.source) — UI shows this live.
           source: attempt.label,
         });
@@ -1084,7 +1115,7 @@ export class StrataService {
         }
         const need =
           parseStrataPlanBytes(planResult.data) ??
-          Math.round(family.approxBytes * 1.15);
+          Math.round(launch.approxBytes * 1.15);
         const free = await this.deps.freeBytes(this.paths.localEngineStrataDataDir);
         if (free !== undefined && free < need) {
           throw new Error(
@@ -1101,7 +1132,7 @@ export class StrataService {
           this.paths.localEngineStrataDataDir,
           need,
           `Downloading ${familyLabel}`,
-          family.id,
+          launch.catalogId,
           baselineBytes,
           attempt.label,
         );
@@ -1143,9 +1174,9 @@ export class StrataService {
       this.downloadProgress = {
         phase: "starting",
         label: `Starting ${familyLabel}`,
-        familyId: family.id,
+        familyId: launch.catalogId,
       };
-      this.progress({ stage: "model", status: "starting", familyId: family.id });
+      this.progress({ stage: "model", status: "starting", familyId: launch.catalogId });
       await this.deps.waitForReady({
         baseUrl: HOME_STRATA_BASE,
         apiKey,
@@ -1164,7 +1195,7 @@ export class StrataService {
       await this.registerProviderRow(apiKey, alreadyOn);
       this.downloadProgress = undefined;
       this.phase = "serving";
-      this.progress({ stage: "model", status: "done", familyId: family.id });
+      this.progress({ stage: "model", status: "done", familyId: launch.catalogId });
     } catch (err) {
       stopPoll?.();
       this.downloadProgress = undefined;
@@ -1194,14 +1225,14 @@ export class StrataService {
    */
   private async runLaunchAndWait(
     cliPath: string,
-    family: { family: string; model?: string; label?: string },
+    launch: HomeStrataLaunchSpec,
     apiKey: string,
     signal: AbortSignal,
     opts?: { timeoutMs?: number },
   ): Promise<void> {
     const args = buildStrataLaunchArgs({
-      family: family.family,
-      ...(family.model ? { model: family.model } : {}),
+      family: launch.family,
+      model: launch.model,
       dataDir: this.paths.localEngineStrataDataDir,
       port: HOME_STRATA_PORT,
       apiKey,
@@ -1249,6 +1280,10 @@ export class StrataService {
     if (!cliPath || !this.config.packReady || !this.config.activeFamilyId) {
       throw Object.assign(new Error("strata pack not ready"), { code: "bad_params" });
     }
+    const launch = this.launchSpecForActivePack();
+    if (!launch) {
+      throw Object.assign(new Error("unknown active family"), { code: "bad_params" });
+    }
     const family = getHomeStrataCatalogFamily(this.config.activeFamilyId);
     if (!family) {
       throw Object.assign(new Error("unknown active family"), { code: "bad_params" });
@@ -1295,7 +1330,9 @@ export class StrataService {
     this.progress({ stage: "engine", status: "started", familyId: family.id });
     this.jobPromise = (async () => {
       try {
-        await this.runLaunchAndWait(cliPath, family, apiKey, controller.signal);
+        const packLaunch = this.launchSpecForActivePack();
+        if (!packLaunch) throw new Error("unknown active family");
+        await this.runLaunchAndWait(cliPath, packLaunch, apiKey, controller.signal);
         if (this.jobStale(controller.signal, epoch) || !this.config.enabled) {
           try {
             await this.stop();
@@ -1423,7 +1460,8 @@ export class StrataService {
     const family = this.config.activeFamilyId
       ? getHomeStrataCatalogFamily(this.config.activeFamilyId)
       : undefined;
-    if (!cliPath || !family) {
+    const packLaunch = this.launchSpecForActivePack();
+    if (!cliPath || !family || !packLaunch) {
       throw Object.assign(new Error("strata pack not ready"), { code: "bad_params" });
     }
     const controller = new AbortController();
@@ -1436,7 +1474,7 @@ export class StrataService {
     this.progress({ stage: "use-now", status: "started", familyId: family.id });
     this.jobPromise = (async () => {
       try {
-        await this.runLaunchAndWait(cliPath, family, apiKey, controller.signal);
+        await this.runLaunchAndWait(cliPath, packLaunch, apiKey, controller.signal);
         if (this.jobStale(controller.signal, epoch) || !this.config.enabled) {
           // Switched away (clearAsLocalEngine) or uninstalled mid-launch.
           try {
@@ -1647,8 +1685,7 @@ export class StrataService {
     if (!row?.enabled || !this.config.activeFamilyId) return;
     const family = getHomeStrataCatalogFamily(this.config.activeFamilyId);
     if (!family) return;
-    const catalogModel =
-      family.family?.trim() || family.model?.trim() || undefined;
+    const catalogModel = family.id?.trim() || family.family?.trim() || undefined;
     try {
       const apiKey = await this.ensureApiKey();
       const probe = await this.deps.probeModels(HOME_STRATA_BASE, apiKey);
@@ -1657,7 +1694,7 @@ export class StrataService {
       if (
         !probe.running ||
         !probed ||
-        modelMatchesStrataFamily(probed, family)
+        modelMatchesStrataFamily(probed, this.familyMatchShape(family))
       ) {
         return;
       }
@@ -1683,7 +1720,20 @@ export class StrataService {
       typeof probe.firstModelId === "string" ? probe.firstModelId.trim() : "";
     if (!family) return true;
     if (!probed) return false;
-    return modelMatchesStrataFamily(probed, family);
+    return modelMatchesStrataFamily(probed, this.familyMatchShape(family));
+  }
+
+  private familyMatchShape(family: {
+    id: string;
+    family: string;
+  }): { family: string; model?: string; id?: string } {
+    return {
+      id: family.id,
+      family: family.family,
+      ...(this.config.activeLaunchQuant
+        ? { model: this.config.activeLaunchQuant }
+        : {}),
+    };
   }
 
   /** Stop must not leave Strata selected while the sidecar is down (V-LLM-13 UX). */
@@ -1701,7 +1751,7 @@ export class StrataService {
     // Catalog baseline from the active pack — never keep a prior pack's served id
     // as the fallback (e.g. qwen3.8-flash-next-q2_0 after switching to Inkling).
     const catalogModel =
-      family?.family?.trim() || family?.model?.trim() || undefined;
+      family?.id?.trim() || family?.family?.trim() || undefined;
     let model = catalogModel || this.config.activeModelId?.trim() || "strata";
     let effectiveEnable = enable;
     try {
@@ -1710,7 +1760,7 @@ export class StrataService {
         typeof probe.firstModelId === "string" ? probe.firstModelId.trim() : "";
       if (probed) {
         const matches =
-          !family || modelMatchesStrataFamily(probed, family);
+          !family || modelMatchesStrataFamily(probed, this.familyMatchShape(family));
         // Prefer the served id only when it belongs to the active family.
         // A stale /v1/models first entry from a previous pack must not stick.
         if (matches) {
@@ -1782,7 +1832,7 @@ export function modelMatchesStrataFamily(
 ): boolean {
   const idCompact = modelId.toLowerCase().replace(/[^a-z0-9]+/g, "");
   if (!idCompact) return false;
-  const candidates = [family.family, family.id, family.model].filter(
+  const candidates = [family.id, family.family, family.model].filter(
     (x): x is string => typeof x === "string" && x.trim().length > 0,
   );
   for (const raw of candidates) {
