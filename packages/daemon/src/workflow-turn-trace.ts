@@ -48,9 +48,18 @@ export class WorkflowTurnTraceStore {
     row.pending = { name, args };
   }
 
-  recordToolResult(turnId: string, name: string, resultText: string | undefined): void {
+  recordToolResult(
+    turnId: string,
+    name: string,
+    resultText: string | undefined,
+    durationMs?: number,
+  ): void {
     const row = this.byTurn.get(turnId);
     if (!row) return;
+    const dur =
+      typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs >= 0
+        ? Math.floor(durationMs)
+        : undefined;
     const pending = row.pending;
     if (pending && pending.name === name) {
       row.steps.push({
@@ -58,6 +67,7 @@ export class WorkflowTurnTraceStore {
         args: pending.args,
         ok: true,
         ...(resultText !== undefined ? { resultText } : {}),
+        ...(dur !== undefined ? { durationMs: dur } : {}),
       });
       delete row.pending;
       return;
@@ -67,6 +77,7 @@ export class WorkflowTurnTraceStore {
       args: {},
       ok: true,
       ...(resultText !== undefined ? { resultText } : {}),
+      ...(dur !== undefined ? { durationMs: dur } : {}),
     });
   }
 

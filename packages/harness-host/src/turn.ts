@@ -27,6 +27,8 @@ export interface TurnEvent {
   tool?: string;
   /** Present on tool_call when the model used native API tools vs envoyhome-tools fence. */
   toolInvokeStyle?: ToolInvokeStyle;
+  /** Harness wall time for tool_result (parent Agent path). */
+  durationMs?: number;
 }
 
 export interface SandboxFs {
@@ -1187,7 +1189,16 @@ export function formatSandboxToolResultLines(
             : "";
         lines.push(`web_search: 0 hits${kind} — ${hint.slice(0, 400)}`);
       } catch {
-        lines.push(`${r.tool} → ${r.output.slice(0, 500)}`);
+        const harness = /^tool timed out after (\d+)ms/i.exec(r.output.trim());
+        if (harness) {
+          const capSec = Math.round(Number(harness[1]) / 1000);
+          lines.push(
+            `web_search: 0 hits [harness_tool_timeout] — executor cap ~${capSec}s reached; ` +
+              "SERP may still be running. Retry once; check grounding for real wall time (not the cap).",
+          );
+        } else {
+          lines.push(`${r.tool} → ${r.output.slice(0, 500)}`);
+        }
       }
     } else if (r.tool === "table_transform") {
       try {

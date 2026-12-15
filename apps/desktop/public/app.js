@@ -3165,9 +3165,23 @@ function chatWebGroundingLabel(g) {
       typeof /** @type {{ elapsedMs?: number }} */ (g).elapsedMs === "number"
         ? /** @type {{ elapsedMs?: number }} */ (g).elapsedMs
         : undefined;
-    const timing =
+    const budgetMs =
+      typeof /** @type {{ budgetMs?: number }} */ (g).budgetMs === "number"
+        ? /** @type {{ budgetMs?: number }} */ (g).budgetMs
+        : undefined;
+    const wall =
       elapsedMs !== undefined && Number.isFinite(elapsedMs)
-        ? ` · ${(elapsedMs / 1000).toFixed(1)}s`
+        ? `${(elapsedMs / 1000).toFixed(1)}s`
+        : "";
+    const cap =
+      failureKind === "harness_tool_timeout" &&
+      budgetMs !== undefined &&
+      Number.isFinite(budgetMs)
+        ? `cap ${(budgetMs / 1000).toFixed(0)}s`
+        : "";
+    const timing =
+      wall || cap
+        ? ` · ${[wall && `wall ${wall}`, cap].filter(Boolean).join(" · ")}`
         : "";
     const kindSuffix = failureKind ? ` · ${failureKind}` : "";
     return t("chat.groundingSearchEmpty", {

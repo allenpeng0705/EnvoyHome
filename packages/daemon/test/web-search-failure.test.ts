@@ -11,9 +11,11 @@ import {
 test("classify: harness tool timeout (plain text)", () => {
   const c = classifyWebSearchFailure({
     resultText: "tool timed out after 240000ms",
+    toolDurationMs: 8_200,
   });
   assert.equal(c.failureKind, "harness_tool_timeout");
-  assert.equal(c.elapsedMs, 240_000);
+  assert.equal(c.harnessExecutorBudgetMs, 240_000);
+  assert.equal(c.elapsedMs, 8_200);
 });
 
 test("classify: serp wall vs inner timeout from timing", () => {

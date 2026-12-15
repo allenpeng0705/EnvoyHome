@@ -209,6 +209,9 @@ class LiveTurnTracer implements Tracer {
         kind: "tool_result",
         tool: event.toolName,
         text: content,
+        ...(typeof event.durationMs === "number" && Number.isFinite(event.durationMs)
+          ? { durationMs: event.durationMs }
+          : {}),
       });
       return;
     }

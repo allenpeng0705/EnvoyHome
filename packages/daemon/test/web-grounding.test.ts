@@ -63,10 +63,13 @@ test("summarizeWebGrounding: harness timeout → failureKind not serp timeout", 
       args: { query: "电影" },
       ok: true,
       resultText: "tool timed out after 120000ms",
+      durationMs: 9_500,
     },
   ];
   const g = summarizeWebGrounding(steps);
   assert.equal(g.failureKind, "harness_tool_timeout");
+  assert.equal(g.elapsedMs, 9_500);
+  assert.equal(g.budgetMs, 120_000);
   assert.equal(g.ok, false);
 });
 

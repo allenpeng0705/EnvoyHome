@@ -3489,6 +3489,7 @@ ${lines.join("\n")}
           text?: string;
           tool?: string;
           toolInvokeStyle?: "native" | "fence";
+          durationMs?: number;
         }>,
       ): Promise<void> => {
         for await (const ev of turnEvents) {
@@ -3525,6 +3526,7 @@ ${lines.join("\n")}
               input.turnId,
               ev.tool ?? "unknown",
               ev.text,
+              typeof ev.durationMs === "number" ? ev.durationMs : undefined,
             );
             this.emit("home:turn-delta", {
               turnId: input.turnId,

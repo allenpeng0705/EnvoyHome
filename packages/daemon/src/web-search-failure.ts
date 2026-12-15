@@ -15,6 +15,16 @@ export type WebGroundingFailureKind =
 
 const HARNESS_TIMEOUT_RE = /^tool timed out after (\d+)ms/i;
 
+/** Harness error text embeds the configured executor budget, not wall time. */
+export function parseHarnessToolTimeoutBudgetMs(
+  resultText: string | undefined,
+): number | undefined {
+  const m = HARNESS_TIMEOUT_RE.exec((resultText ?? "").trim());
+  if (!m) return undefined;
+  const ms = Number(m[1]);
+  return Number.isFinite(ms) ? ms : undefined;
+}
+
 export function parseWebSearchResultText(
   resultText: string | undefined,
 ): Record<string, unknown> | undefined {
@@ -31,19 +41,28 @@ export function parseWebSearchResultText(
 export function classifyWebSearchFailure(input: {
   resultText?: string;
   payload?: Record<string, unknown>;
+  /** Harness-measured tool execute duration (truthful wall clock). */
+  toolDurationMs?: number;
 }): {
   failureKind?: WebGroundingFailureKind;
   elapsedMs?: number;
   budgetMs?: number;
+  /** Executor budget from harness error text (not wall time). */
+  harnessExecutorBudgetMs?: number;
   errorSnippet?: string;
 } {
   const raw = (input.resultText ?? "").trim();
   const harness = HARNESS_TIMEOUT_RE.exec(raw);
   if (harness) {
-    const ms = Number(harness[1]);
+    const budgetMs = Number(harness[1]);
+    const wall =
+      typeof input.toolDurationMs === "number" && Number.isFinite(input.toolDurationMs)
+        ? input.toolDurationMs
+        : undefined;
     return {
       failureKind: "harness_tool_timeout",
-      ...(Number.isFinite(ms) ? { elapsedMs: ms } : {}),
+      ...(wall !== undefined ? { elapsedMs: wall } : {}),
+      ...(Number.isFinite(budgetMs) ? { harnessExecutorBudgetMs: budgetMs, budgetMs } : {}),
       errorSnippet: raw.slice(0, 160),
     };
   }

@@ -95,11 +95,18 @@ function groundingFromSearchStep(step: TracedToolStep): WebGrounding {
   const diag = classifyWebSearchFailure({
     ...(step.resultText ? { resultText: step.resultText } : {}),
     ...(payload ? { payload } : {}),
+    ...(typeof step.durationMs === "number" ? { toolDurationMs: step.durationMs } : {}),
   });
   const elapsedMs =
-    typeof payload?.elapsedMs === "number" ? payload.elapsedMs : diag.elapsedMs;
+    typeof step.durationMs === "number"
+      ? step.durationMs
+      : typeof payload?.elapsedMs === "number"
+        ? payload.elapsedMs
+        : diag.elapsedMs;
   const budgetMs =
-    typeof payload?.budgetMs === "number" ? payload.budgetMs : diag.budgetMs;
+    typeof payload?.budgetMs === "number"
+      ? payload.budgetMs
+      : diag.harnessExecutorBudgetMs ?? diag.budgetMs;
   return {
     source: "web_search",
     hitCount,

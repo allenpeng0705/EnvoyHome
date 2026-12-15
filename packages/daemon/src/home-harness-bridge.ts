@@ -84,7 +84,8 @@ const HOME_CHILD_DEADLINE_MS = 120_000;
 function homeToolTimeoutMs(toolName: string): number | undefined {
   switch (toolName) {
     case "web_search":
-      return 240_000;
+      // DDG (~20s) + SERP gate (~60s) + Obscura leg (up to 180s on Windows) + grace
+      return 420_000;
     case "web_research":
       return 300_000;
     case "web_extract":

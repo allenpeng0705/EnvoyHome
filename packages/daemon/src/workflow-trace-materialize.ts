@@ -14,6 +14,8 @@ export interface TracedToolStep {
   args: Record<string, unknown>;
   ok: boolean;
   resultText?: string;
+  /** Wall ms for tool execute (harness tool_result.durationMs). */
+  durationMs?: number;
 }
 
 const AUTO_SAVE_SKIP = new Set([

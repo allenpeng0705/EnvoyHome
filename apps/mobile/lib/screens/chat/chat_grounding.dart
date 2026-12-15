@@ -28,9 +28,18 @@ String? chatWebGroundingLabel(AppLocalizations l10n, Map<String, dynamic>? g) {
       final code = g['code']?.toString().trim() ?? '';
       final failureKind = g['failureKind']?.toString().trim() ?? '';
       final elapsedMs = g['elapsedMs'];
-      final timing = elapsedMs is num && elapsedMs.isFinite
-          ? ' · ${(elapsedMs / 1000).toStringAsFixed(1)}s'
+      final budgetMs = g['budgetMs'];
+      final wall = elapsedMs is num && elapsedMs.isFinite
+          ? 'wall ${(elapsedMs / 1000).toStringAsFixed(1)}s'
           : '';
+      final cap = failureKind == 'harness_tool_timeout' &&
+              budgetMs is num &&
+              budgetMs.isFinite
+          ? 'cap ${(budgetMs / 1000).round()}s'
+          : '';
+      final timingParts = [if (wall.isNotEmpty) wall, if (cap.isNotEmpty) cap];
+      final timing =
+          timingParts.isNotEmpty ? ' · ${timingParts.join(' · ')}' : '';
       final kindSuffix = failureKind.isNotEmpty ? ' · $failureKind' : '';
       final label = code.isNotEmpty ? code : (failureKind.isNotEmpty ? 'fail' : '');
       final codeSuffix =
