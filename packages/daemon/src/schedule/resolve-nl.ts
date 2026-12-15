@@ -319,7 +319,7 @@ function parseCnNum(raw: string): number | undefined {
 
 /** Match 早上九点 / 八点半 / 下午3点 (Arabic or Chinese digits). */
 const CN_CLOCK_RE =
-  /(早上|上午|中午|下午|晚上|凌晨)?\s*((?:\d{1,2})|[零〇一二两三四五六七八九十]+)\s*点\s*(半|一刻|((?:\d{1,2})|[零〇一二三四五六七八九十]+))?/;
+  /(早上|上午|中午|下午|晚上|今晚|凌晨)?\s*((?:\d{1,2})|[零〇一二两三四五六七八九十]+)\s*点\s*(半|一刻|((?:\d{1,2})|[零〇一二两三四五六七八九十]+))?/;
 
 function parseCnClockMatch(
   cn: RegExpExecArray,
@@ -332,7 +332,7 @@ function parseCnClockMatch(
   else if (cn[3] === "一刻") minute = 15;
   else if (cn[4]) minute = parseCnNum(cn[4]) ?? 0;
   const tod = cn[1] ?? "";
-  if (tod === "下午" || tod === "晚上") {
+  if (tod === "下午" || tod === "晚上" || tod === "今晚") {
     if (h < 12) h += 12;
   } else if (tod === "中午" && h < 12) h = 12;
   else if (tod === "凌晨" && h === 12) h = 0;
@@ -429,11 +429,118 @@ function parseClock(fragment: string): { hour: number; minute: number } | undefi
 }
 
 /**
+ * User led with a concrete remind clock ("Remind me at 3 pm …") — not event-first compound.
+ * Trailing meeting text is notify context only; do not bare-ask or re-split as event+remind (`2026-12-15i`).
+ */
+function isRemindFirstExplicitProposal(text: string): boolean {
+  const t = text.trim();
+  if (
+    /^(?:please\s+|can you\s+|could you\s+|would you\s+)?remind\s+me\s+(?:at|on)\s+/i.test(
+      t,
+    )
+  ) {
+    return true;
+  }
+  if (/^(?:请|麻烦|帮我)?\s*提醒我\s*(?:在|于)?/u.test(t)) {
+    const head = (t.split(/[,，]/)[0] ?? t).trim();
+    const lower = head.toLowerCase();
+    if (resolveClockFromFragment(head, lower) ?? CN_CLOCK_RE.exec(head)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function extractRemindFirstContextMessage(text: string): string | undefined {
+  const t = text.trim();
+  const enAnd =
+    /^(?:please\s+|can you\s+|could you\s+|would you\s+)?remind\s+me\s+(?:at|on)\s+.+?\s+and\s+(.+)$/is.exec(
+      t,
+    );
+  if (enAnd?.[1]?.trim()) {
+    let body = enAnd[1].replace(/[?.!]+$/g, "").trim();
+    if (body.length >= 3) return body.length > 120 ? body.slice(0, 120) : body;
+  }
+  const enComma =
+    /^(?:please\s+|can you\s+|could you\s+|would you\s+)?remind\s+me\s+(?:at|on)\s+[^,]+[,，]\s*(.+)$/is.exec(
+      t,
+    );
+  if (enComma?.[1]?.trim()) {
+    let body = enComma[1].replace(/[?.!]+$/g, "").trim();
+    if (body.length >= 3) return body.length > 120 ? body.slice(0, 120) : body;
+  }
+  const zh =
+    /^(?:请|麻烦|帮我)?\s*提醒我\s*(?:在|于)?\s*[^,，]+[,，]\s*(.+)$/u.exec(t);
+  if (zh?.[1]?.trim()) {
+    let body = zh[1].replace(/[?.!？。！]+$/gu, "").trim();
+    if (body.length >= 3) return body.length > 120 ? body.slice(0, 120) : body;
+  }
+  return undefined;
+}
+
+/**
+ * When the user names an event time and a separate reminder time ("meeting at 3pm … remind me at 14:30"),
+ * the schedule WHEN is the reminder anchor — not the first bare "at" in the sentence.
+ */
+function resolveReminderAtClock(
+  text: string,
+  lower: string,
+): { hour: number; minute: number } | undefined {
+  const anchors = [
+    /(?:(?:can you|could you|would you)(?:\s+please)?|please)\s+remind\s+me\s+at\s+([^,]+?)(?:\s*[,，.?]|$)/i.exec(
+      text,
+    ),
+    /\bremind\s+me\s+at\s+([^,]+?)(?:\s*[,，.?]|$)/i.exec(text),
+    /提醒我\s*(?:在|于)?\s*([^\s,，]+(?:\s*点[^\s,，]*)?)/u.exec(text),
+  ];
+  for (const m of anchors) {
+    if (!m?.[1]) continue;
+    const frag = m[1].trim();
+    const fragLower = frag.toLowerCase();
+    const clock =
+      parseClock(fragLower) ??
+      resolveClockFromFragment(frag, fragLower) ??
+      parseClock(frag);
+    if (clock) return clock;
+  }
+  return undefined;
+}
+
+/** Clock parsing without re-entering `resolveReminderAtClock` (avoids recursion). */
+function resolveClockFromFragment(
+  text: string,
+  lower: string,
+): { hour: number; minute: number } | undefined {
+  let clock = parseClock(lower);
+  if (!clock) clock = parseCnQuarterTo(text);
+  if (!clock) {
+    const cn = CN_CLOCK_RE.exec(text);
+    if (cn) clock = parseCnClockMatch(cn);
+  }
+  if (!clock) {
+    const bare =
+      /\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(lower) ||
+      /\b(\d{1,2}):(\d{2})\b/.exec(lower);
+    if (bare) {
+      const frag =
+        bare[3] !== undefined
+          ? `${bare[1]}${bare[2] ? `:${bare[2]}` : ""}${bare[3]}`
+          : `${bare[1]}:${bare[2]}`;
+      clock = parseClock(frag);
+    }
+  }
+  return clock;
+}
+
+/**
  * Explicit clock or recognized period-of-day (morning/tonight/noon).
  * Period words are user-supplied WHEN — not silent invent of a bare day.
  * Bare day/weekday/recurring without clock or period → undefined (caller → missing_time).
  */
 function resolveClock(text: string, lower: string): { hour: number; minute: number } | undefined {
+  const remindAt = resolveReminderAtClock(text, lower);
+  if (remindAt) return remindAt;
+
   const atFrag = lower.match(/at\s+(.+?)(?:\s+to\b|$)/i)?.[1] ?? "";
   let clock = parseClock(atFrag);
   // Quarter-to before bare 「N点」 so 「差一刻四点」 is not stolen as 4:00.
@@ -549,7 +656,706 @@ export function extractScheduleMessage(text: string): string {
   return extractMessage(text);
 }
 
+/** Reminder rule omitted — user must pick lead time or state a clock (never default silently). */
+function isBareRemindClause(remind: string): boolean {
+  const s = remind.replace(/[?.!？。！]+$/gu, "").trim();
+  if (!s) return true;
+  if (/^提醒我$/u.test(s)) return true;
+  if (/^(please|thanks|thank you)$/i.test(s)) return true;
+  return false;
+}
+
+function eventSegmentHasClock(segment: string): boolean {
+  const lower = segment.toLowerCase();
+  if (
+    resolveClockFromFragment(segment, lower) ??
+    resolveClock(segment, lower) ??
+    CN_CLOCK_RE.exec(segment)
+  ) {
+    return true;
+  }
+  return /\bat\s+(?:\d{1,2}(?::\d{2})?\s*(?:am|pm)|noon|midnight)\b/i.test(segment);
+}
+
+/** Avoid treating bare WHEN lines (“9点前提醒我”) as event+reminder compounds. */
+function eventSegmentLooksLikeNamedEvent(segment: string): boolean {
+  const s = segment.trim();
+  if (/^meeting\b/i.test(s)) return true;
+  return /meeting|appointment|call|interview|lunch|dentist|sync|doctor|flight|train|会|会议|开会|面试|聚餐|球|课|航班|火车|牙|复试/u.test(
+    segment,
+  );
+}
+
+function compoundEventSegmentOk(segment: string): boolean {
+  return eventSegmentHasClock(segment) && eventSegmentLooksLikeNamedEvent(segment);
+}
+
+function matchEnglishLooseCompound(
+  t: string,
+): { event: string; remind: string } | undefined {
+  if (isRemindFirstExplicitProposal(t)) return undefined;
+
+  const tryTailMatch = (tailMatch: RegExpExecArray): { event: string; remind: string } | undefined => {
+    const splitAt = tailMatch.index!;
+    let event = t.slice(0, splitAt).trim();
+    event = event
+      .replace(/\s+(?:(?:can you|could you|would you)(?:\s+please)?|please)$/i, "")
+      .trim();
+    const remind = (tailMatch[1] ?? "").replace(/[?.!]+$/g, "").trim();
+    if (!compoundEventSegmentOk(event)) return undefined;
+    if (remind || isBareRemindClause(tailMatch[1] ?? "")) {
+      return { event, remind };
+    }
+    return undefined;
+  };
+
+  const polite =
+    /\s+(?:(?:can you|could you|would you)(?:\s+please)?|please)\s+remind\s+me\s*(.*)$/is.exec(
+      t,
+    );
+  if (polite) {
+    const hit = tryTailMatch(polite);
+    if (hit) return hit;
+  }
+  const plain = /\s+remind\s+me\s*(.*)$/is.exec(t);
+  if (plain) return tryTailMatch(plain);
+  return undefined;
+}
+
+function splitCompoundReminder(text: string): { event: string; remind: string } | undefined {
+  const t = text.trim();
+
+  if (!/[,，]/.test(t)) {
+    const looseFirst = matchEnglishLooseCompound(t);
+    if (looseFirst) return looseFirst;
+  }
+
+  const en =
+    /^(.*?)(?:[,，]\s*)(?:(?:(?:can you|could you|would you)(?:\s+please)?|please)\s+)?remind\s+me\s*(.*)$/is.exec(
+      t,
+    );
+  if (en?.[1]?.trim()) {
+    const remind = (en[2] ?? "").replace(/[?.!]+$/g, "").trim();
+    if (remind || isBareRemindClause(en[2] ?? "")) {
+      return { event: en[1].trim(), remind };
+    }
+  }
+
+  const enInline =
+    /^(.*?)\s+(?:(?:can you|could you|would you)(?:\s+please)?|please)\s+remind\s+me\s*(.*)$/is.exec(
+      t,
+    );
+  if (enInline?.[1]?.trim() && isBareRemindClause(enInline[2] ?? "")) {
+    const event = enInline[1].trim();
+    if (compoundEventSegmentOk(event)) {
+      return { event, remind: (enInline[2] ?? "").replace(/[?.!]+$/g, "").trim() };
+    }
+  }
+
+  // ZH: 「…会议，请提前半小时提醒我」「…开会，提醒我下午两点半」
+  const zhComma =
+    /^(.*?)(?:[,，]\s*)(?:请|麻烦|帮我|能否|能不能)?\s*(.+)$/u.exec(t);
+  if (zhComma?.[1]?.trim() && zhComma[2]?.trim() && /提醒/u.test(zhComma[2])) {
+    const tail = zhComma[2].replace(/[?.!？。！]+$/gu, "").trim();
+    const leadThenRemind = /^(?:请|麻烦|帮我)?\s*(.+?)\s*提醒我\s*$/u.exec(tail);
+    if (leadThenRemind?.[1]?.trim()) {
+      return { event: zhComma[1].trim(), remind: leadThenRemind[1].trim() };
+    }
+    const remindThenWhen = /^提醒我\s*(.*)$/u.exec(tail);
+    if (remindThenWhen) {
+      const r = (remindThenWhen[1] ?? "").trim();
+      if (r || isBareRemindClause(tail)) {
+        return { event: zhComma[1].trim(), remind: r };
+      }
+    }
+    if (/提前|之前/u.test(tail)) {
+      return { event: zhComma[1].trim(), remind: tail };
+    }
+  }
+
+  const enLoose = matchEnglishLooseCompound(t);
+  if (enLoose) return enLoose;
+
+  const zhLeadTail =
+    /^(.*?)(?:请|麻烦)?(提前[^提醒我]+)提醒我\s*$/u.exec(t);
+  if (zhLeadTail?.[1]?.trim() && zhLeadTail[2]?.trim() && compoundEventSegmentOk(zhLeadTail[1])) {
+    return { event: zhLeadTail[1].trim(), remind: zhLeadTail[2].trim() };
+  }
+  const zhLagTail =
+    /^(.*?)((?:会议)?(?:之后|过后|结束后)[^提醒我]*)提醒我\s*$/u.exec(t);
+  if (zhLagTail?.[1]?.trim() && zhLagTail[2]?.trim() && compoundEventSegmentOk(zhLagTail[1])) {
+    return { event: zhLagTail[1].trim(), remind: zhLagTail[2].trim() };
+  }
+
+  // ZH without comma: “…开会 提醒我” (bare / clock in tail)
+  const zhLoose =
+    /^(.*?)\s*(?:请|麻烦|帮我)?\s*提醒我\s*(.*)$/u.exec(t);
+  if (zhLoose?.[1]?.trim() && zhLoose[2] !== undefined && !isRemindFirstExplicitProposal(t)) {
+    const event = zhLoose[1].trim();
+    const tail = zhLoose[2].replace(/[?.!？。！]+$/gu, "").trim();
+    if (compoundEventSegmentOk(event)) {
+      if (/提前|之前|之后|过后|结束后/u.test(tail) || tail || isBareRemindClause(tail)) {
+        if (/提前|之前/u.test(tail) && !/提醒我/.test(tail)) {
+          return { event, remind: tail };
+        }
+        const leadThenRemind = /^(?:请|麻烦|帮我)?\s*(.+?)\s*提醒我\s*$/u.exec(tail);
+        if (leadThenRemind?.[1]?.trim()) {
+          return { event, remind: leadThenRemind[1].trim() };
+        }
+        return { event, remind: tail };
+      }
+    }
+  }
+
+  return undefined;
+}
+
+/** Canonical comma form for near-miss re-parse (V-UX-14 / `2026-12-15k`). */
+function compoundCanonicalRephrase(event: string, remind: string, locale: ProductLocale): string {
+  const r = remind.trim();
+  if (!r) {
+    return locale === "zh" ? `${event}，请提醒我` : `${event}, please remind me`;
+  }
+  if (locale === "zh") {
+    if (/提前|之前|之后|过后|分钟后|小时后/u.test(r) && !/提醒我/.test(r)) {
+      return `${event}，${r}提醒我`;
+    }
+    if (/^提醒我/.test(r)) return `${event}，${r}`;
+    return `${event}，提醒我${r}`;
+  }
+  if (/^remind\s+me\b/i.test(r)) return `${event}, ${r}`;
+  return `${event}, remind me ${r}`;
+}
+
+function splitCompoundRelaxed(
+  text: string,
+  locale: ProductLocale,
+): { event: string; remind: string; canonical: string } | undefined {
+  const parts = splitCompoundReminder(text);
+  if (parts) return undefined;
+  const t = text.trim();
+  const loose = matchEnglishLooseCompound(t);
+  if (loose) {
+    return {
+      event: loose.event,
+      remind: loose.remind,
+      canonical: compoundCanonicalRephrase(loose.event, loose.remind, locale),
+    };
+  }
+  const zh = /^(.*?)\s*(?:请|麻烦)?\s*提醒我\s*(.*)$/u.exec(t);
+  if (zh?.[1]?.trim() && compoundEventSegmentOk(zh[1]) && !isRemindFirstExplicitProposal(t)) {
+    const event = zh[1].trim();
+    const remind = (zh[2] ?? "").replace(/[?.!？。！]+$/gu, "").trim();
+    return { event, remind, canonical: compoundCanonicalRephrase(event, remind, locale) };
+  }
+  return undefined;
+}
+
+/**
+ * Loose phrasing failed strict split — try canonical comma rephrase (same resolver pass).
+ * No LLM; agent may still rewrite and propose again on remaining ambiguity.
+ */
+function tryResolveCompoundNearMiss(input: {
+  text: string;
+  referenceNow: Date;
+  timeZone: string;
+  locale: ProductLocale;
+}): ResolveNlResult | undefined {
+  const relaxed = splitCompoundRelaxed(input.text, input.locale);
+  if (!relaxed) return undefined;
+  if (relaxed.canonical === input.text) return undefined;
+  const re = resolveScheduleFromText({
+    text: relaxed.canonical,
+    referenceNow: input.referenceNow,
+    timeZone: input.timeZone,
+    locale: input.locale,
+  });
+  if (re.ok) return re;
+  if (!re.ok && re.candidates?.length) {
+    return {
+      ok: false,
+      reason: re.reason,
+      detail:
+        (re.detail ?? re.reason) +
+        (input.locale === "zh"
+          ? " — 也可改用选项中的整句，或加逗号后再说一次"
+          : " — pick a candidate phrase or propose again with comma-separated wording"),
+      candidates: dedupeStrings([relaxed.canonical, ...re.candidates]),
+    };
+  }
+  return {
+    ok: false,
+    reason: "ambiguous",
+    detail:
+      input.locale === "zh"
+        ? "听起来像「活动 + 提醒」，但格式不清楚。请用逗号分开，或从下面整句里选一句再 propose。"
+        : "Sounds like event + reminder — rephrase with a comma or pick a canonical line below, then schedule propose again.",
+    candidates: [relaxed.canonical],
+  };
+}
+
+function dedupeStrings(items: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const s of items) {
+    if (seen.has(s)) continue;
+    seen.add(s);
+    out.push(s);
+  }
+  return out;
+}
+
+/** Example lead phrases for choice cards — not a silent default (`2026-12-15h`). */
+const COMPOUND_LEAD_MINUTE_OPTIONS = [10, 15, 30, 60] as const;
+const COMPOUND_LAG_MINUTE_OPTIONS = [0, 5, 10, 15] as const;
+
+function compoundLeadPhrase(
+  eventSegment: string,
+  locale: ProductLocale,
+  leadMinutes: number,
+): string {
+  switch (locale) {
+    case "zh":
+      return `${eventSegment}，提前${leadMinutes}分钟提醒我`;
+    case "de":
+      return `${eventSegment}, erinnere mich ${leadMinutes} Minuten vorher`;
+    case "fr":
+      return `${eventSegment}, rappelle-moi ${leadMinutes} minutes avant`;
+    case "it":
+      return `${eventSegment}, ricordami ${leadMinutes} minuti prima`;
+    case "ja":
+      return `${eventSegment}、${leadMinutes}分前にリマインドして`;
+    case "ko":
+      return `${eventSegment}, ${leadMinutes}분 전에 알려줘`;
+    default:
+      return `${eventSegment}, remind me ${leadMinutes} minutes before`;
+  }
+}
+
+function compoundLagPhrase(
+  eventSegment: string,
+  locale: ProductLocale,
+  lagMinutes: number,
+): string {
+  switch (locale) {
+    case "zh":
+      return lagMinutes === 0
+        ? `${eventSegment}，会议结束后提醒我`
+        : `${eventSegment}，结束后${lagMinutes}分钟提醒我`;
+    case "de":
+      return `${eventSegment}, erinnere mich ${lagMinutes} Minuten danach`;
+    case "fr":
+      return `${eventSegment}, rappelle-moi ${lagMinutes} minutes après`;
+    case "it":
+      return `${eventSegment}, ricordami ${lagMinutes} minuti dopo`;
+    case "ja":
+      return `${eventSegment}、${lagMinutes}分後にリマインドして`;
+    case "ko":
+      return `${eventSegment}, ${lagMinutes}분 후에 알려줘`;
+    default:
+      return lagMinutes === 0
+        ? `${eventSegment}, remind me after the meeting`
+        : `${eventSegment}, remind me ${lagMinutes} minutes after`;
+  }
+}
+
+function compoundBareRemindAsk(input: {
+  eventSegment: string;
+  eventWhen: Date;
+  now: Date;
+  tz: string;
+  locale: ProductLocale;
+}): Extract<ResolveNlResult, { ok: false }> {
+  const eventLabel = formatLocal(input.eventWhen, input.tz);
+  const refDay = zonedParts(input.now, input.tz);
+  const eventDay = zonedParts(input.eventWhen, input.tz);
+  const dayLabel: "today" | "tomorrow" =
+    eventDay.year === refDay.year &&
+    eventDay.month === refDay.month &&
+    eventDay.day === refDay.day
+      ? "today"
+      : "tomorrow";
+
+  const candidates: string[] = [];
+  const seen = new Set<string>();
+
+  for (const mins of COMPOUND_LEAD_MINUTE_OPTIONS) {
+    const when = new Date(input.eventWhen.getTime() - mins * 60_000);
+    if (when.getTime() <= input.now.getTime()) continue;
+
+    const leadPhrase = compoundLeadPhrase(input.eventSegment, input.locale, mins);
+    const leadProbe = resolveScheduleFromText({
+      text: leadPhrase,
+      referenceNow: input.now,
+      timeZone: input.tz,
+      locale: input.locale,
+    });
+    if (leadProbe.ok && !seen.has(leadPhrase)) {
+      seen.add(leadPhrase);
+      candidates.push(leadPhrase);
+    }
+
+    const wp = zonedParts(when, input.tz);
+    const abs = formatRelativeDayClock(input.locale, dayLabel, wp.hour, wp.minute);
+    if (!seen.has(abs)) {
+      const absProbe = resolveScheduleFromText({
+        text: abs,
+        referenceNow: input.now,
+        timeZone: input.tz,
+        locale: input.locale,
+      });
+      if (absProbe.ok) {
+        seen.add(abs);
+        candidates.push(abs);
+      }
+    }
+  }
+
+  for (const mins of COMPOUND_LAG_MINUTE_OPTIONS) {
+    const when = new Date(input.eventWhen.getTime() + mins * 60_000);
+    if (when.getTime() <= input.now.getTime()) continue;
+    const lagPhrase = compoundLagPhrase(input.eventSegment, input.locale, mins);
+    const lagProbe = resolveScheduleFromText({
+      text: lagPhrase,
+      referenceNow: input.now,
+      timeZone: input.tz,
+      locale: input.locale,
+    });
+    if (lagProbe.ok && !seen.has(lagPhrase)) {
+      seen.add(lagPhrase);
+      candidates.push(lagPhrase);
+    }
+  }
+
+  if (!candidates.length) {
+    return {
+      ok: false,
+      reason: "missing_time",
+      detail:
+        input.locale === "zh"
+          ? "离活动时间太近，请直接说想几点提醒（或改活动/提醒时间）"
+          : "too close to the event — say when to remind (clock time or minutes before)",
+    };
+  }
+
+  const detail =
+    input.locale === "zh"
+      ? `活动约在 ${eventLabel}，还没说何时提醒。请从选项中选一句（提前/之后均可），或直接说「提前7分钟」「结束后10分钟」或具体钟点。`
+      : `Event is around ${eventLabel}; reminder time is not set. Pick an option (before or after the event), or say e.g. 7 minutes before / 10 minutes after / a clock time.`;
+
+  return {
+    ok: false,
+    reason: "ambiguous",
+    detail,
+    candidates,
+  };
+}
+
+function eventDayOffsetFromSegment(segment: string, fullText: string): number {
+  const s = segment.toLowerCase();
+  const all = fullText.toLowerCase();
+  if (/\bday after tomorrow\b/.test(s) || /后天/.test(segment)) return 2;
+  if (/\btomorrow\b/.test(s) || /明天/.test(segment)) return 1;
+  if (
+    /\btoday\b/.test(s) ||
+    /今天|今晚|今日/.test(segment) ||
+    (/\btoday\b/.test(all) && /\bat\s+\d/.test(s))
+  ) {
+    return 0;
+  }
+  return 0;
+}
+
+/** Minutes to fire **before** a named event clock (advance notice). */
+function parseReminderLeadMinutes(remindClause: string): number | undefined {
+  const lower = remindClause.toLowerCase();
+  const hasLeadCue =
+    /\b(ahead|before|in advance|early|advance notice)\b/i.test(lower) ||
+    /提前|之前|预先|提早/u.test(remindClause);
+  if (!hasLeadCue) return undefined;
+
+  if (/\bhalf\s+(?:an\s+)?hour\b/i.test(lower) || /半小时|半個小時|半小時/u.test(remindClause)) {
+    return 30;
+  }
+  if (
+    /\bquarter\s+(?:of\s+an\s+)?hour\b/i.test(lower) ||
+    /一刻钟|15\s*分钟|15\s*分鐘/u.test(remindClause) ||
+    (/提前|之前/u.test(remindClause) && /一刻钟|一刻/u.test(remindClause))
+  ) {
+    return 15;
+  }
+
+  const hourLead =
+    /\b(?:an?\s+)?(\d+)?\s*hours?\s+(?:ahead|before|early)\b/i.exec(lower) ||
+    /\b(?:ahead|before|in advance|by)\s+(?:an?\s+)?(\d+)\s*hours?\b/i.exec(lower) ||
+    /\b(?:ahead|before|in advance|by)\s+(?:an?\s+)?hour\b/i.exec(lower);
+  if (hourLead) {
+    const n = hourLead[1] ? parseInt(hourLead[1], 10) : 1;
+    if (n >= 1 && n <= 48) return n * 60;
+  }
+
+  const minLead =
+    /\b(\d+)\s*(?:minutes?|mins?)\s+(?:ahead|before|early)\b/i.exec(lower) ||
+    /\b(?:ahead|before|in advance|by)\s+(\d+)\s*(?:minutes?|mins?)\b/i.exec(lower);
+  if (minLead) {
+    const n = parseInt(minLead[1]!, 10);
+    if (n >= 1 && n <= 24 * 60) return n;
+  }
+
+  const zhMin =
+    /提前\s*(\d+)\s*分钟/u.exec(remindClause) ||
+    /(\d+)\s*分钟\s*之前/u.exec(remindClause) ||
+    /之前\s*(\d+)\s*分钟/u.exec(remindClause);
+  if (zhMin) {
+    const n = parseInt(zhMin[1]!, 10);
+    if (n >= 1 && n <= 24 * 60) return n;
+  }
+
+  const zhHour =
+    /提前\s*(\d+)\s*(?:个|個)?\s*小时/u.exec(remindClause) ||
+    /提前\s*(\d+)\s*(?:个|個)?\s*小時/u.exec(remindClause) ||
+    /(\d+)\s*小时\s*之前/u.exec(remindClause);
+  if (zhHour) {
+    const n = parseInt(zhHour[1]!, 10);
+    if (n >= 1 && n <= 48) return n * 60;
+  }
+
+  if (
+    hasLeadCue &&
+    (/\bhalf\s+an?\s+hour\s+early\b/i.test(lower) || /提前\s*半\s*(?:个|個)?\s*小时/u.test(remindClause))
+  ) {
+    return 30;
+  }
+
+  return undefined;
+}
+
+/** Minutes to fire **after** a named event clock (post-event / follow-up). Compound clause only. */
+function parseReminderLagMinutes(remindClause: string): number | undefined {
+  const lower = remindClause.toLowerCase();
+  const hasLagCue =
+    /\b(after(?:wards)?|following|post|later)\b/i.test(lower) ||
+    /之后|过后|结束后|事后/u.test(remindClause);
+  if (!hasLagCue) return undefined;
+
+  if (/\bhalf\s+(?:an\s+)?hour\s+after\b/i.test(lower) || /半小时\s*之后|过后半\s*小时/u.test(remindClause)) {
+    return 30;
+  }
+
+  const minLag =
+    /\b(\d+)\s*(?:minutes?|mins?)\s+after\b/i.exec(lower) ||
+    /\bafter\s+(\d+)\s*(?:minutes?|mins?)\b/i.exec(lower) ||
+    /(\d+)\s*分钟\s*之后/u.exec(remindClause) ||
+    /之后\s*(\d+)\s*分钟/u.exec(remindClause) ||
+    /结束后\s*(\d+)\s*分钟/u.exec(remindClause) ||
+    /过后\s*(\d+)\s*分钟/u.exec(remindClause);
+  if (minLag) {
+    const n = parseInt(minLag[1]!, 10);
+    if (n >= 0 && n <= 24 * 60) return n;
+  }
+
+  if (
+    /\b(right\s+)?after\s+(?:the\s+)?(?:meeting|call|appointment|event|class|interview)\b/i.test(
+      lower,
+    ) ||
+    (/会议\s*之后|开完会|会后/u.test(remindClause) && !/\d+\s*分钟/u.test(remindClause))
+  ) {
+    return 0;
+  }
+
+  const hourLag =
+    /\b(\d+)\s*hours?\s+after\b/i.exec(lower) ||
+    /\bafter\s+(\d+)\s*hours?\b/i.exec(lower) ||
+    /(\d+)\s*(?:个|個)?\s*小时\s*之后/u.exec(remindClause);
+  if (hourLag) {
+    const n = parseInt(hourLag[1]!, 10);
+    if (n >= 1 && n <= 48) return n * 60;
+  }
+
+  return undefined;
+}
+
+/** Same-calendar-day PM event + bare 「2点30」 → 14:30 when that is still before the event. */
+function alignRemindClockToEvent(
+  remind: { hour: number; minute: number },
+  eventWhen: Date,
+  tz: string,
+): { hour: number; minute: number } {
+  const ep = zonedParts(eventWhen, tz);
+  if (ep.hour < 12 || remind.hour >= 12) return remind;
+  const pmHour = remind.hour + 12;
+  if (pmHour < ep.hour || (pmHour === ep.hour && remind.minute < ep.minute)) {
+    return { hour: pmHour, minute: remind.minute };
+  }
+  return remind;
+}
+
+function eventInstantFromSegment(
+  eventSegment: string,
+  now: Date,
+  tz: string,
+  fullText: string,
+): Date | undefined {
+  const segLower = eventSegment.toLowerCase();
+  const clock =
+    resolveClockFromFragment(eventSegment, segLower) ??
+    resolveClock(eventSegment, segLower);
+  if (!clock) return undefined;
+  const dayOff = eventDayOffsetFromSegment(eventSegment, fullText);
+  const wall = addDaysWall(now, tz, dayOff);
+  return atInstant(wall.year, wall.month, wall.day, clock.hour, clock.minute, tz) ?? undefined;
+}
+
+/**
+ * "Meeting at 3pm today, remind me at 14:30 / ahead half an hour" — event clock + reminder rule.
+ */
+function tryResolveCompoundEventReminder(input: {
+  text: string;
+  lower: string;
+  now: Date;
+  tz: string;
+  locale: ProductLocale;
+}): ResolveNlResult | undefined {
+  if (isRemindFirstExplicitProposal(input.text)) {
+    return undefined;
+  }
+
+  const parts = splitCompoundReminder(input.text);
+  if (!parts) return undefined;
+
+  const eventWhen = eventInstantFromSegment(
+    parts.event,
+    input.now,
+    input.tz,
+    input.text,
+  );
+  if (!eventWhen) return undefined;
+
+  const body =
+    parts.event.length > 120 ? parts.event.slice(0, 120) : parts.event;
+
+  const remindLower = parts.remind.toLowerCase();
+
+  if (isBareRemindClause(parts.remind)) {
+    if (resolveReminderAtClock(input.text, input.lower)) {
+      return undefined;
+    }
+    return compoundBareRemindAsk({
+      eventSegment: parts.event,
+      eventWhen,
+      now: input.now,
+      tz: input.tz,
+      locale: input.locale,
+    });
+  }
+
+  const leadMin = parseReminderLeadMinutes(parts.remind);
+  if (leadMin !== undefined) {
+    const when = new Date(eventWhen.getTime() - leadMin * 60_000);
+    if (when.getTime() <= input.now.getTime()) {
+      return {
+        ok: false,
+        reason: "missing_time",
+        detail: "that advance notice time already passed — pick another lead or event time",
+      };
+    }
+    return okAt(when, input.tz, body);
+  }
+
+  const lagMin = parseReminderLagMinutes(parts.remind);
+  if (lagMin !== undefined) {
+    const when = new Date(eventWhen.getTime() + lagMin * 60_000);
+    if (when.getTime() <= input.now.getTime()) {
+      return {
+        ok: false,
+        reason: "missing_time",
+        detail: "that follow-up time already passed — pick another offset or event time",
+      };
+    }
+    return okAt(when, input.tz, body);
+  }
+
+  let remindAtClock = resolveClockFromFragment(parts.remind, remindLower);
+  if (!remindAtClock && /\bat\s+/i.test(parts.remind)) {
+    const frag = parts.remind.replace(/^.*?\bat\s+/i, "").trim();
+    remindAtClock = resolveClockFromFragment(frag, frag.toLowerCase());
+  }
+
+  if (remindAtClock) {
+    remindAtClock = alignRemindClockToEvent(remindAtClock, eventWhen, input.tz);
+    const dayOff = eventDayOffsetFromSegment(parts.event, input.text);
+    const wall = addDaysWall(input.now, input.tz, dayOff);
+    let when = atInstant(
+      wall.year,
+      wall.month,
+      wall.day,
+      remindAtClock.hour,
+      remindAtClock.minute,
+      input.tz,
+    );
+    if (!when) return civilHole();
+    if (when.getTime() > eventWhen.getTime()) {
+      const prev = addDaysWall(input.now, input.tz, Math.max(0, dayOff - 1));
+      when =
+        atInstant(
+          prev.year,
+          prev.month,
+          prev.day,
+          remindAtClock.hour,
+          remindAtClock.minute,
+          input.tz,
+        ) ?? when;
+    }
+    if (when.getTime() <= input.now.getTime()) {
+      const tom = addDaysWall(input.now, input.tz, dayOff + 1);
+      when =
+        atInstant(
+          tom.year,
+          tom.month,
+          tom.day,
+          remindAtClock.hour,
+          remindAtClock.minute,
+          input.tz,
+        ) ?? when;
+    }
+    if (when.getTime() <= input.now.getTime()) {
+      return {
+        ok: false,
+        reason: "missing_time",
+        detail: "that reminder time already passed — pick another",
+      };
+    }
+    return okAt(when, input.tz, body);
+  }
+
+  return undefined;
+}
+
+/** Event description before a trailing "remind me …" clause (compound utterances). */
+function extractCompoundReminderBody(text: string): string | undefined {
+  const parts = splitCompoundReminder(text);
+  if (parts?.event && parts.event.length >= 3) {
+    return parts.event.length > 120 ? parts.event.slice(0, 120) : parts.event;
+  }
+  const m =
+    /^(.*?)(?:[,，]\s*)?(?:(?:can you|could you|would you)(?:\s+please)?|please)\s+remind\s+me\s+(?:at|on)\s+[^,?]+(?:[,.?]|$)/i.exec(
+      text.trim(),
+    );
+  if (!m?.[1]?.trim()) return undefined;
+  let body = m[1].trim();
+  body = body.replace(/^(please\s+)?(can you|could you|would you)\s+/i, "");
+  body = body.replace(/\s+/g, " ").trim();
+  if (body.length < 3) return undefined;
+  return body.length > 120 ? body.slice(0, 120) : body;
+}
+
 function extractMessage(text: string): string {
+  if (isRemindFirstExplicitProposal(text)) {
+    const ctx = extractRemindFirstContextMessage(text);
+    if (ctx) return ctx;
+  }
+  const compound = extractCompoundReminderBody(text);
+  if (compound) return compound;
   let s = text.trim();
   s = s.replace(/^(please\s+)?(can you|could you|would you)\s+/i, "");
   s = s.replace(/^remind\s+me\s+(to\s+)?/i, "");
@@ -849,7 +1655,35 @@ export function resolveScheduleFromText(input: ResolveNlInput): ResolveNlResult 
   const msg = extractMessage(text);
   const locale: ProductLocale = normalizeProductLocale(input.locale);
 
-  // --- multi-locale recurring (every day/month/year/weekend/weekday) ---
+  // No-comma event+reminder → canonical comma form, then one recursive resolve (`2026-12-15k`).
+  if (!/[,，]/.test(text)) {
+    const looseEn = matchEnglishLooseCompound(text);
+    if (looseEn) {
+      const canonical = compoundCanonicalRephrase(looseEn.event, looseEn.remind, locale);
+      if (canonical !== text) {
+        return resolveScheduleFromText({ ...input, text: canonical });
+      }
+    }
+  }
+
+  const compoundEvent = tryResolveCompoundEventReminder({
+    text,
+    lower,
+    now,
+    tz,
+    locale,
+  });
+  if (compoundEvent) return compoundEvent;
+
+  const compoundNearMiss = tryResolveCompoundNearMiss({
+    text,
+    referenceNow: now,
+    timeZone: tz,
+    locale,
+  });
+  if (compoundNearMiss) return compoundNearMiss;
+
+  // --- multi-locale recurring (every day/month/year/weekday) ---
   const recurring = matchRecurring(text);
   if (recurring) {
     if (recurring.kind === "every_weekend") {
@@ -930,6 +1764,21 @@ export function resolveScheduleFromText(input: ResolveNlInput): ResolveNlResult 
   // So "in 2 hours" is never confused with day/month packs; "in 2 days" stays calendar.
   const durationEarly = matchDurationOffset(text);
   if (durationEarly) {
+    const looseBlock = matchEnglishLooseCompound(text);
+    if (looseBlock) {
+      const canonical = compoundCanonicalRephrase(
+        looseBlock.event,
+        looseBlock.remind,
+        locale,
+      );
+      const canonRes = resolveScheduleFromText({
+        text: canonical,
+        referenceNow: now,
+        timeZone: tz,
+        locale,
+      });
+      if (canonRes.ok) return canonRes;
+    }
     return okAt(new Date(now.getTime() + durationEarly.ms), tz, msg);
   }
 

@@ -155,6 +155,8 @@ interface ActiveTurn {
   approvalWaiters: Map<string, (d: "allow" | "deny") => void>;
   /** ask_user tool parks until home.answerChoice (or cancel/expire). */
   choiceWaiters: Map<string, (a: ChoiceAnswer | null | "expired") => void>;
+  /** Process-global `active` is shared across daemon instances in tests — scope drains. */
+  turnService: TurnService;
 }
 
 const active = new Map<string, ActiveTurn>();
@@ -918,6 +920,7 @@ export class TurnService {
       abort,
       approvalWaiters: new Map(),
       choiceWaiters: new Map(),
+      turnService: this,
     });
 
     const at = new Date().toISOString();
@@ -1039,6 +1042,7 @@ export class TurnService {
       abort,
       approvalWaiters: new Map(),
       choiceWaiters: new Map(),
+      turnService: this,
     });
     this.emit("home:turn-started", {
       turnId,
@@ -1094,6 +1098,7 @@ export class TurnService {
       abort,
       approvalWaiters: new Map(),
       choiceWaiters: new Map(),
+      turnService: this,
     });
     this.emit("home:turn-started", {
       turnId,
@@ -1212,6 +1217,7 @@ export class TurnService {
       abort,
       approvalWaiters: new Map(),
       choiceWaiters: new Map(),
+      turnService: this,
     });
     this.emit("home:turn-started", {
       turnId,
@@ -1296,6 +1302,7 @@ export class TurnService {
       abort,
       approvalWaiters: new Map(),
       choiceWaiters: new Map(),
+      turnService: this,
     });
     this.emit("home:turn-started", {
       turnId,
@@ -1368,6 +1375,7 @@ export class TurnService {
       abort,
       approvalWaiters: new Map(),
       choiceWaiters: new Map(),
+      turnService: this,
     });
     this.emit("home:turn-started", {
       turnId,
@@ -2316,6 +2324,7 @@ ${lines.join("\n")}
       abort,
       approvalWaiters: new Map(),
       choiceWaiters: new Map(),
+      turnService: this,
     });
 
     const forceLocal = await this.resolveForceLocal(
@@ -3661,13 +3670,16 @@ ${lines.join("\n")}
 
   /** Tests: let background turns finish (or abort) before deleting stateDir. */
   async drainForTests(ms = 4_000): Promise<void> {
+    const belongs = (id: string) => active.get(id)?.turnService === this;
     const deadline = Date.now() + ms;
-    while (active.size > 0 && Date.now() < deadline) {
+    while ([...active.keys()].some(belongs) && Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 20));
     }
-    for (const id of [...active.keys()]) this.cancelTurn(id);
+    for (const id of [...active.keys()]) {
+      if (belongs(id)) this.cancelTurn(id);
+    }
     const abortDeadline = Date.now() + 1_000;
-    while (active.size > 0 && Date.now() < abortDeadline) {
+    while ([...active.keys()].some(belongs) && Date.now() < abortDeadline) {
       await new Promise((r) => setTimeout(r, 20));
     }
   }
@@ -4462,6 +4474,7 @@ ${lines.join("\n")}
       abort,
       approvalWaiters: new Map(),
       choiceWaiters,
+      turnService: this,
     });
     return { abort, choiceWaiters };
   }

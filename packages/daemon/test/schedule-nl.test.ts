@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolveScheduleFromText } from "../dist/schedule/resolve-nl.js";
+import {
+  extractScheduleMessage,
+  resolveScheduleFromText,
+} from "../dist/schedule/resolve-nl.js";
 import { zonedParts } from "../dist/schedule/cron-next.js";
 
 const TZ = "Asia/Shanghai";
@@ -10,6 +13,211 @@ const REF = new Date("2026-10-09T06:00:00.000Z");
 function at(text: string, timeZone = TZ) {
   return resolveScheduleFromText({ text, referenceNow: REF, timeZone });
 }
+
+test("V-CRON-NL: compound — meeting at 3pm, remind ahead half an hour → 14:30", () => {
+  const ref = new Date("2026-12-15T02:00:00.000Z"); // 10:00 Asia/Shanghai
+  const r = resolveScheduleFromText({
+    text: "I have a meeting at 3 pm today, can you remind me ahead half an hour?",
+    referenceNow: ref,
+    timeZone: TZ,
+  });
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  assert.match(r.resolvedLocal, /14:30/);
+  assert.doesNotMatch(r.resolvedLocal, /15:00/);
+  assert.match(r.payload.message ?? "", /meeting at 3 pm today/i);
+});
+
+test("V-CRON-NL: compound — meeting at 3pm, remind at 14:30 uses reminder clock + event body", () => {
+  const ref = new Date("2026-12-15T02:00:00.000Z"); // 10:00 Asia/Shanghai
+  const r = resolveScheduleFromText({
+    text: "I have a meeting at 3 pm today, can you remind me at 14:30",
+    referenceNow: ref,
+    timeZone: TZ,
+  });
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  assert.equal(r.spec.kind, "at");
+  assert.match(r.resolvedLocal, /14:30/);
+  assert.doesNotMatch(r.resolvedLocal, /15:00/);
+  assert.match(r.payload.message ?? "", /meeting at 3/i);
+  assert.doesNotMatch(r.payload.message ?? "", /, can you remind me$/);
+});
+
+/** Shared ref: 10:00 local on 2026-12-15 — event later same day. */
+const COMPOUND_REF = new Date("2026-12-15T02:00:00.000Z");
+
+function compoundAt(text: string, locale?: string) {
+  return resolveScheduleFromText({
+    text,
+    referenceNow: COMPOUND_REF,
+    timeZone: TZ,
+    ...(locale ? { locale } : {}),
+  });
+}
+
+test("V-CRON-NL: compound corpus — event clock + reminder rule (EN)", () => {
+  const cases: Array<{ text: string; localMatch: RegExp; notMatch?: RegExp; msg?: RegExp }> =
+    [
+      {
+        text: "I have a meeting at 3 pm today, can you remind me ahead half an hour?",
+        localMatch: /14:30/,
+        notMatch: /15:00/,
+        msg: /meeting at 3 pm today/i,
+      },
+      {
+        text: "I have a meeting at 3 pm today, can you remind me at 14:30",
+        localMatch: /14:30/,
+        notMatch: /15:00/,
+      },
+      {
+        text: "I have a meeting tomorrow at 10am, remind me 30 minutes before",
+        localMatch: /2026-12-16 09:30/,
+      },
+      {
+        text: "I have a meeting tomorrow at 10am, remind me an hour before",
+        localMatch: /2026-12-16 09:00/,
+      },
+      {
+        text: "Dentist at 4pm tomorrow, could you remind me 15 minutes early?",
+        localMatch: /2026-12-16 15:45/,
+      },
+      {
+        text: "Team sync at 3 pm today, remind me half an hour early",
+        localMatch: /14:30/,
+      },
+    ];
+  for (const { text, localMatch, notMatch, msg } of cases) {
+    const r = compoundAt(text);
+    assert.equal(r.ok, true, `${text} → ${JSON.stringify(r)}`);
+    if (!r.ok) continue;
+    assert.equal(r.spec.kind, "at", text);
+    assert.match(r.resolvedLocal, localMatch, text);
+    if (notMatch) assert.doesNotMatch(r.resolvedLocal, notMatch, text);
+    if (msg) assert.match(r.payload.message ?? "", msg, text);
+  }
+});
+
+test("V-CRON-NL: compound corpus — event clock + reminder rule (ZH)", () => {
+  const cases: Array<{ text: string; localMatch: RegExp; msg?: RegExp }> = [
+    {
+      text: "我今天下午3点有个会议，请提前半小时提醒我",
+      localMatch: /2026-12-15 14:30/,
+      msg: /会议/,
+    },
+    {
+      text: "我今天下午3点开会，提醒我2点30",
+      localMatch: /2026-12-15 14:30/,
+      msg: /开会/,
+    },
+    {
+      text: "今天下午3点有个会，提前15分钟提醒我",
+      localMatch: /2026-12-15 14:45/,
+    },
+    {
+      text: "明天上午10点面试，提前1个小时提醒我",
+      localMatch: /2026-12-16 09:00/,
+    },
+    {
+      text: "后天晚上8点聚餐，提前30分钟提醒我",
+      localMatch: /2026-12-17 19:30/,
+    },
+  ];
+  for (const { text, localMatch, msg } of cases) {
+    const r = compoundAt(text);
+    assert.equal(r.ok, true, `${text} → ${JSON.stringify(r)}`);
+    if (!r.ok) continue;
+    assert.match(r.resolvedLocal, localMatch, text);
+    if (msg) assert.match(r.payload.message ?? "", msg, text);
+  }
+});
+
+test("V-CRON-NL: compound — lead half hour must not become referenceNow + 30m", () => {
+  const r = compoundAt(
+    "I have a meeting at 3 pm today, can you remind me ahead half an hour?",
+  );
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  const when = new Date(r.spec.whenInstant!);
+  assert.notEqual(
+    when.getTime(),
+    COMPOUND_REF.getTime() + 30 * 60_000,
+    "must anchor to event−lead, not now+duration",
+  );
+});
+
+test("V-CRON-NL: compound — past advance notice asks (fail closed)", () => {
+  const ref = new Date("2026-12-15T07:00:00.000Z"); // 15:00 Shanghai
+  const r = resolveScheduleFromText({
+    text: "Meeting at 3 pm today, remind me an hour before",
+    referenceNow: ref,
+    timeZone: TZ,
+  });
+  assert.equal(r.ok, false);
+  if (!r.ok) assert.equal(r.reason, "missing_time");
+});
+
+test("V-CRON-NL: remind-first explicit clock — use proposal, do not bare-ask", () => {
+  const cases = [
+    {
+      text: "Remind me at 3 pm and I have a meeting",
+      when: /15:00/,
+      msg: /I have a meeting/i,
+    },
+    {
+      text: "Remind me at 3 pm, I have a meeting",
+      when: /15:00/,
+      msg: /I have a meeting/i,
+    },
+    {
+      text: "Can you remind me at 3 pm? I have a meeting",
+      when: /15:00/,
+      msg: /meeting/i,
+    },
+    {
+      text: "提醒我下午3点，我有个会",
+      when: /15:00/,
+      msg: /会/,
+    },
+  ];
+  for (const { text, when, msg } of cases) {
+    const r = compoundAt(text);
+    assert.equal(r.ok, true, `${text} → ${JSON.stringify(r)}`);
+    if (!r.ok) continue;
+    assert.match(r.resolvedLocal, when, text);
+    assert.match(r.payload.message ?? "", msg, text);
+    assert.doesNotMatch(r.payload.message ?? "", /^and\s/i, text);
+  }
+});
+
+test("V-CRON-NL: compound — bare remind asks (never fire at event clock)", () => {
+  const cases = [
+    "I have a meeting at 3 pm today, can you remind me?",
+    "I have a meeting at 3 pm today can you remind me",
+    "我今天下午3点有个会议，请提醒我",
+    "我今天下午3点有个会议，提醒我",
+  ];
+  for (const text of cases) {
+    const r = compoundAt(text);
+    assert.equal(r.ok, false, `${text} → ${JSON.stringify(r)}`);
+    if (r.ok) continue;
+    assert.equal(r.reason, "ambiguous", text);
+    assert.ok(r.candidates && r.candidates.length >= 2, text);
+    assert.match(r.detail ?? "", /lead|提前|分钟|minutes before/i, text);
+    const ten = r.candidates!.find((c) => /10\s*minutes|提前10分钟/.test(c));
+    assert.ok(ten, `${text} should offer 10-minute option`);
+    const picked = resolveScheduleFromText({
+      text: ten!,
+      referenceNow: COMPOUND_REF,
+      timeZone: TZ,
+    });
+    assert.equal(picked.ok, true, ten);
+    if (picked.ok) {
+      assert.match(picked.resolvedLocal, /14:50/);
+      assert.doesNotMatch(picked.resolvedLocal, /15:00/);
+    }
+  }
+});
 
 test("V-CRON-NL: paraphrase corpus → same whenInstant (EN)", () => {
   const variants = [
@@ -522,6 +730,315 @@ test("V-CRON-NL: Monday morning cron is a human label", () => {
   assert.equal(r.spec.cronExpr, "0 9 * * 1");
   assert.match(r.resolvedLocal, /每周一 09:00/);
   assert.doesNotMatch(r.resolvedLocal, /cron /);
+});
+
+test("V-CRON-NL: compound — event vs remind clock (explicit reminder wins)", () => {
+  const cases: Array<{
+    text: string;
+    when: RegExp;
+    notWhen?: RegExp;
+    msg?: RegExp;
+  }> = [
+    {
+      text: "I have a meeting at 4 pm today, can you remind me at 3 pm",
+      when: /15:00/,
+      notWhen: /16:00/,
+      msg: /meeting at 4/i,
+    },
+    {
+      text: "I have a meeting at 3 pm today, remind me at 2:30 pm",
+      when: /14:30/,
+      notWhen: /15:00/,
+    },
+    {
+      text: "Remind me at 2:30 pm, I have a meeting at 3 pm today",
+      when: /14:30/,
+      msg: /meeting at 3/i,
+    },
+    {
+      text: "I have a meeting at 3 pm today, remind me 10 minutes before",
+      when: /14:50/,
+    },
+    {
+      text: "我今天下午3点开会，提前10分钟提醒我",
+      when: /14:50/,
+    },
+  ];
+  for (const { text, when, notWhen, msg } of cases) {
+    const r = compoundAt(text);
+    assert.equal(r.ok, true, `${text} → ${JSON.stringify(r)}`);
+    if (!r.ok) continue;
+    assert.match(r.resolvedLocal, when, text);
+    if (notWhen) assert.doesNotMatch(r.resolvedLocal, notWhen, text);
+    if (msg) assert.match(r.payload.message ?? "", msg, text);
+  }
+});
+
+test("V-CRON-NL: compound — polite bare remind still asks (not event fire time)", () => {
+  for (const text of [
+    "I have a meeting at 3 pm today, could you please remind me",
+    "I have a meeting at 3 pm today, would you please remind me",
+    "I have a meeting at 3 pm today, please remind me",
+  ]) {
+    const r = compoundAt(text);
+    assert.equal(r.ok, false, text);
+    if (!r.ok) {
+      assert.equal(r.reason, "ambiguous", text);
+      assert.ok(r.candidates && r.candidates.length >= 2, text);
+    }
+  }
+});
+
+test("V-CRON-NL: compound — bare-ask candidates all resolve before event", () => {
+  const seed =
+    "I have a meeting at 3 pm today, can you remind me?";
+  const r = compoundAt(seed);
+  assert.equal(r.ok, false);
+  if (r.ok || !r.candidates?.length) return;
+  const eventMs = new Date("2026-12-15T07:00:00.000Z").getTime(); // 15:00 local
+  for (const c of r.candidates) {
+    const picked = resolveScheduleFromText({
+      text: c,
+      referenceNow: COMPOUND_REF,
+      timeZone: TZ,
+    });
+    assert.equal(picked.ok, true, `candidate ${c}`);
+    if (!picked.ok) continue;
+    const t = new Date(picked.spec.whenInstant!).getTime();
+    const isAfter = /after|之后|结束后/.test(c);
+    if (isAfter) {
+      assert.ok(t >= eventMs, `${c} post-event must be at/after event`);
+    } else {
+      assert.ok(t < eventMs, `${c} must fire before 15:00 event`);
+    }
+    assert.ok(t > COMPOUND_REF.getTime(), `${c} must be in the future`);
+  }
+});
+
+test("V-CRON-NL: compound — message extraction (notify body)", () => {
+  const cases: Array<{ text: string; msg: RegExp }> = [
+    {
+      text: "I have a meeting at 3 pm today, can you remind me at 14:30",
+      msg: /meeting at 3 pm today/i,
+    },
+    {
+      text: "Remind me at 3 pm and I have a meeting with the board",
+      msg: /meeting with the board/i,
+    },
+    {
+      text: "提醒我下午3点，明天要交报告",
+      msg: /报告/,
+    },
+  ];
+  for (const { text, msg } of cases) {
+    const r = compoundAt(text);
+    assert.equal(r.ok, true, text);
+    if (!r.ok) continue;
+    assert.match(r.payload.message ?? "", msg, text);
+    assert.match(extractScheduleMessage(text), msg, `extractScheduleMessage: ${text}`);
+  }
+});
+
+test("V-CRON-NL: compound — does not break simple non-compound reminds", () => {
+  const simple = at("Remind me tomorrow at 9am to stretch");
+  assert.ok(simple.ok);
+  if (!simple.ok) return;
+  const p = zonedParts(new Date(simple.spec.whenInstant!), TZ);
+  assert.equal(p.day, 10);
+  assert.equal(p.hour, 9);
+  assert.match(simple.payload.message ?? "", /stretch/i);
+
+  const dur = compoundAt("Remind me in 45 minutes to check email");
+  assert.ok(dur.ok);
+  if (dur.ok) {
+    assert.equal(
+      new Date(dur.spec.whenInstant!).getTime(),
+      COMPOUND_REF.getTime() + 45 * 60_000,
+    );
+  }
+});
+
+test("V-CRON-NL: compound — remind-first stays ok when later clause names another clock", () => {
+  const r = compoundAt("Remind me at 2 pm and I have a meeting at 3 pm");
+  assert.ok(r.ok, JSON.stringify(r));
+  if (!r.ok) return;
+  assert.match(r.resolvedLocal, /14:00/);
+  assert.doesNotMatch(r.resolvedLocal, /15:00/);
+});
+
+test("V-CRON-NL: compound — ZH lead paraphrases", () => {
+  const cases = [
+    {
+      text: "明天下午两点面试，提前45分钟提醒我",
+      when: /2026-12-16 13:15/,
+    },
+    {
+      text: "今晚8点看球，提前一刻钟提醒我",
+      when: /19:45/,
+    },
+  ];
+  for (const { text, when } of cases) {
+    const r = compoundAt(text);
+    assert.ok(r.ok, `${text} → ${JSON.stringify(r)}`);
+    if (!r.ok) continue;
+    assert.match(r.resolvedLocal, when, text);
+  }
+});
+
+test("V-CRON-NL: compound — EN ahead/before paraphrase same instant", () => {
+  const a = compoundAt(
+    "Lunch at noon tomorrow, remind me 30 minutes ahead",
+  );
+  const b = compoundAt(
+    "Lunch at noon tomorrow, remind me 30 minutes before",
+  );
+  assert.ok(a.ok && b.ok, `${JSON.stringify(a)} ${JSON.stringify(b)}`);
+  if (!a.ok || !b.ok) return;
+  assert.equal(a.spec.whenInstant, b.spec.whenInstant);
+  assert.match(a.resolvedLocal, /11:30/);
+});
+
+test("V-CRON-NL: compound — bare ask near event → missing_time when no future lead", () => {
+  const ref = new Date("2026-12-15T06:45:00.000Z"); // 14:45 Shanghai
+  const r = resolveScheduleFromText({
+    text: "Meeting at 3 pm today, remind me",
+    referenceNow: ref,
+    timeZone: TZ,
+  });
+  assert.equal(r.ok, false);
+  if (!r.ok) {
+    assert.ok(
+      r.reason === "missing_time" || r.reason === "ambiguous",
+      r.reason,
+    );
+    if (r.reason === "ambiguous") {
+      for (const c of r.candidates ?? []) {
+        const p = resolveScheduleFromText({ text: c, referenceNow: ref, timeZone: TZ });
+        if (p.ok) {
+          assert.ok(new Date(p.spec.whenInstant!).getTime() > ref.getTime());
+        }
+      }
+    }
+  }
+});
+
+test("V-CRON-NL: compound — choice pick absolute clock phrase from bare ask", () => {
+  const r = compoundAt("I have a meeting at 3 pm today, can you remind me?");
+  assert.equal(r.ok, false);
+  if (r.ok || !r.candidates) return;
+  const clockPick =
+    r.candidates.find((c) => /^today at 2:30/i.test(c)) ??
+    r.candidates.find((c) => /^today at /i.test(c));
+  assert.ok(clockPick, r.candidates.join(" | "));
+  const picked = resolveScheduleFromText({
+    text: clockPick!,
+    referenceNow: COMPOUND_REF,
+    timeZone: TZ,
+  });
+  assert.ok(picked.ok);
+  if (picked.ok) {
+    const t = new Date(picked.spec.whenInstant!).getTime();
+    assert.ok(t < new Date("2026-12-15T07:00:00.000Z").getTime());
+    assert.ok(t > COMPOUND_REF.getTime());
+  }
+});
+
+test("V-CRON-NL: compound — post-event lag (after / 之后)", () => {
+  const cases = [
+    {
+      text: "Meeting at 3 pm today, remind me 10 minutes after",
+      when: /15:10/,
+    },
+    {
+      text: "I have a meeting at 3 pm today, remind me after the meeting",
+      when: /15:00/,
+    },
+    {
+      text: "我今天下午3点开会，结束后15分钟提醒我",
+      when: /15:15/,
+    },
+    {
+      text: "今天下午3点有个会，会议之后10分钟提醒我",
+      when: /15:10/,
+    },
+  ];
+  for (const { text, when } of cases) {
+    const r = compoundAt(text);
+    assert.equal(r.ok, true, `${text} → ${JSON.stringify(r)}`);
+    if (!r.ok) continue;
+    assert.match(r.resolvedLocal, when, text);
+    assert.ok(
+      new Date(r.spec.whenInstant!).getTime() >=
+        new Date("2026-12-15T07:00:00.000Z").getTime(),
+      "post-event must be at or after event instant",
+    );
+  }
+});
+
+test("V-CRON-NL: compound — custom lead 7 minutes (user-stated)", () => {
+  const en = compoundAt(
+    "I have a meeting at 3 pm today, remind me 7 minutes before",
+  );
+  assert.ok(en.ok, JSON.stringify(en));
+  if (en.ok) assert.match(en.resolvedLocal, /14:53/);
+
+  const zh = compoundAt("我今天下午3点开会，提前7分钟提醒我");
+  assert.ok(zh.ok, JSON.stringify(zh));
+  if (zh.ok) assert.match(zh.resolvedLocal, /14:53/);
+
+  const loose = compoundAt(
+    "I have a meeting at 3 pm today remind me 7 minutes before",
+  );
+  assert.ok(loose.ok, JSON.stringify(loose));
+  if (loose.ok) assert.match(loose.resolvedLocal, /14:53/);
+});
+
+test("V-CRON-NL: compound — loose ZH without comma (提前)", () => {
+  const r = compoundAt("我今天下午3点开会请提前10分钟提醒我", "zh");
+  assert.ok(r.ok, JSON.stringify(r));
+  if (r.ok) assert.match(r.resolvedLocal, /14:50/);
+});
+
+test("V-CRON-NL: compound — near-miss rephrase resolves (no comma)", () => {
+  const r = compoundAt(
+    "I have a meeting at 3 pm today can you remind me 15 minutes before",
+  );
+  assert.equal(r.ok, true, JSON.stringify(r));
+  if (r.ok) assert.match(r.resolvedLocal, /14:45/);
+});
+
+test("V-CRON-NL: compound — bare ask includes after-meeting candidates", () => {
+  const r = compoundAt("I have a meeting at 3 pm today, can you remind me?");
+  assert.equal(r.ok, false);
+  if (!r.ok && r.candidates) {
+    const after = r.candidates.find((c) =>
+      /minutes after|after the meeting|结束后|之后/.test(c),
+    );
+    assert.ok(after, r.candidates.join(" | "));
+    const picked = resolveScheduleFromText({
+      text: after!,
+      referenceNow: COMPOUND_REF,
+      timeZone: TZ,
+    });
+    assert.ok(picked.ok, after);
+    if (picked.ok) {
+      assert.ok(
+        new Date(picked.spec.whenInstant!).getTime() >=
+          new Date("2026-12-15T07:00:00.000Z").getTime(),
+      );
+    }
+  }
+});
+
+test("V-CRON-NL: post-event must not steal global duration after N hours", () => {
+  const r = compoundAt("Remind me after 2 hours to stretch");
+  assert.ok(r.ok);
+  if (r.ok) {
+    assert.equal(
+      new Date(r.spec.whenInstant!).getTime(),
+      COMPOUND_REF.getTime() + 2 * 3_600_000,
+    );
+  }
 });
 
 test("V-CRON-NL: DST spring gap civil time → ambiguous", () => {

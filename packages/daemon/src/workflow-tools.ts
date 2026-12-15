@@ -2533,7 +2533,7 @@ async function runScheduleTool(input: {
       // Choice chips are already emitted when onScheduleCandidates is wired —
       // prefer that path; do not also open ask_user (duplicate cards).
       note:
-        "Time is ambiguous — a choice card was offered to the user with these candidates. Wait for their pick (or quote one candidate exactly) and schedule propose again with that phrase as text. Do not call ask_user for the same options.",
+        "Time is ambiguous — a choice card was offered to the user with these candidates. Wait for their pick (or quote one candidate exactly) and schedule propose again with that phrase as text. Do not call ask_user for the same options. For event+reminder lines the user can also rewrite with a comma (or pick a canonical candidate) and call schedule propose again — the resolver still owns WHEN; do not pass whenInstant.",
     });
   };
   if (!input.schedules) {

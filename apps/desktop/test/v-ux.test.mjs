@@ -53,9 +53,9 @@ test("local model: Strata card hooks (V-STRATA-6)", async () => {
   assert.match(appJs, /le-strata-card/);
   assert.doesNotMatch(appJs, /le-strata-use/);
   assert.doesNotMatch(appJs, /home\.useStrataNow/);
-  // Exactly one engine highlighted — Strata selection clears llama default pill.
+  // Active section follows the selected engine; Strata defaults open when none selected.
   assert.match(appJs, /const strataOn = strataStatus\.providerSelected === true/);
-  assert.match(appJs, /spawnSectionActive = !ollamaOn && !strataOn/);
+  assert.match(appJs, /const spawnSectionActive = spawnOn/);
   assert.match(appJs, /data-le-was-disabled/);
   assert.match(appJs, /strataShowTooBig|le-strata-show-too-big/);
   assert.match(appJs, /home\.setStrataDownloadRegion/);
@@ -69,7 +69,8 @@ test("local model: Strata card hooks (V-STRATA-6)", async () => {
   assert.match(appJs, /strataAwaitingStart/);
   assert.match(appJs, /patchStrataActionButtons/);
   assert.match(appJs, /confirmLocalEngineBeforeStart/);
-  assert.match(appJs, /models\.localQuickHint/);
+  assert.match(appJs, /models\.runtimeStatus/);
+  assert.match(appJs, /models\.strataHintShort/);
   assert.match(appJs, /strataSummaryInUse/);
   assert.match(appJs, /id="le-strata-start"/);
   assert.match(appJs, /id="le-strata-stop"/);
@@ -100,9 +101,9 @@ test("local model: Strata card hooks (V-STRATA-6)", async () => {
   assert.match(appJs, /refreshLocalForStrata|refreshLocalWhenStrataIdle/);
   assert.match(appJs, /Prefer daemon `phase`/);
   // Tauri blocks window.confirm — Download + Uninstall CLI must use confirmDialog.
-  const strataDlIdx = appJs.indexOf("[data-strata-dl]");
+  const strataDlIdx = appJs.indexOf('querySelectorAll("[data-strata-dl]")');
   assert.ok(strataDlIdx > 0);
-  const strataDlChunk = appJs.slice(strataDlIdx, strataDlIdx + 1200);
+  const strataDlChunk = appJs.slice(strataDlIdx, strataDlIdx + 1600);
   assert.match(strataDlChunk, /confirmDialog/);
   assert.doesNotMatch(strataDlChunk, /\bconfirm\(t\(/);
   const strataUnIdx = appJs.indexOf("le-strata-uninstall");
@@ -384,12 +385,13 @@ test("V-UX-1..5 smoke: nav + account + memory + advanced + pairing QR", async (t
     assert.ok(await page.locator("#le-strata-card").getByRole("heading", { name: /Strata/i }).isVisible());
     assert.ok(await page.locator("#le-strata-card").getByText("Default", { exact: true }).isVisible());
     assert.ok(await page.locator("#local-engine-card").getByRole("heading", { name: "llama.cpp" }).isVisible());
+    assert.notEqual(await page.locator("#le-strata-card").getAttribute("open"), null);
+    assert.equal(await page.locator("#local-engine-card").getAttribute("open"), null);
+    await page.locator("#local-engine-card > summary").click();
     assert.ok(await page.locator("#le-enable").isVisible());
     await page.waitForFunction(
       () => document.getElementById("le-enable")?.textContent?.trim() === "Start",
     );
-    assert.notEqual(await page.locator("#le-strata-card").getAttribute("open"), null);
-    assert.equal(await page.locator("#local-engine-card").getAttribute("open"), null);
     assert.equal(await page.locator("#le-ollama-card").getAttribute("open"), null);
     assert.ok(await page.locator("#le-ollama-card").getByText("optional", { exact: true }).isVisible());
     await page.locator("#le-ollama-card > summary").click();

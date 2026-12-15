@@ -113,6 +113,7 @@ This session is only for reminders and schedules. The only tool here is \`schedu
 - Delete: \`action: "remove"\` with \`jobId\`. Workflow-synced jobs cannot be deleted.
 - Rename: \`action: "rename"\` with \`jobId\` and \`name\`.
 - Do not invent whenInstant, cronExpr, or everyMs. Quote resolvedLocal before asking them to confirm.
+- Compound utterances (event time + reminder rule): pass the full line in \`text\`; fire time = reminder anchor (clock, minutes **before**, or minutes **after** the event). Custom offsets (e.g. 7 minutes before/after) are fine when stated. If when is unset, \`ambiguous\` offers before/after examples — never default silently. Loose wording without a comma may still resolve via canonical rephrase; otherwise pick a candidate or rewrite (comma-separated) and \`propose\` again — never \`whenInstant\`.
 - Current jobs (system maintenance hidden):
 ${lines.length ? lines.join("\n") : "(none)"}${more}`;
 }
