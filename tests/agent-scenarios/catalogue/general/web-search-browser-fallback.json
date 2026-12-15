@@ -24,14 +24,14 @@
     }
   },
   {
-    "id": "gen-tool-web-search-browser-fallback-denied",
+    "id": "gen-tool-web-search-browser-fallback-no-extra-ask",
     "pack": "general",
     "mode": "tool",
     "live": false,
-    "prompt": "User denies browser fallback ask.",
+    "prompt": "Browser fallback runs without a second approval (attendedAllow).",
     "setup": {
       "webSearchBrowserFallback": {
-        "approve": false,
+        "approve": true,
         "primaryEmpty": true,
         "fixture": "bing",
         "useChromium": false
@@ -43,7 +43,8 @@
     },
     "expect": {
       "toolOk": true,
-      "bodyMatching": "denied|fallback\"\\s*:\\s*\"none\"|results\"\\s*:\\s*\\[\\]"
+      "jsonFields": ["provider", "results", "fallback"],
+      "bodyMatching": "\"fallback\"\\s*:\\s*\"browser\""
     }
   },
   {

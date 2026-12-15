@@ -418,6 +418,40 @@ export class ObscuraInstallService {
     this.running = null;
   }
 
+  /** Owner UI — abort in-flight download without marking the service stopped. */
+  async cancelUserInstall(): Promise<ObscuraInstallStatus> {
+    this.controller?.abort();
+    if (this.running) await this.running.catch(() => undefined);
+    this.running = null;
+    this.controller = null;
+    this.starting = false;
+    this.liveStatus = null;
+    if (this.persisted.status !== "ready") {
+      this.persisted.status = "idle";
+      delete this.persisted.lastError;
+      await this.save();
+    }
+    return this.getStatus();
+  }
+
+  async setPreference(input: {
+    auto?: boolean;
+    declined?: boolean;
+  }): Promise<ObscuraInstallStatus> {
+    if (typeof input.auto === "boolean") this.persisted.autoEnabled = input.auto;
+    if (typeof input.declined === "boolean") {
+      this.persisted.declined = input.declined;
+      if (input.declined) {
+        this.controller?.abort();
+        if (this.persisted.status !== "ready") {
+          this.persisted.status = "declined";
+        }
+      }
+    }
+    await this.save();
+    return this.getStatus();
+  }
+
   async load(): Promise<void> {
     try {
       const raw = await readFile(this.paths.obscuraInstallJson, "utf8");
@@ -516,6 +550,10 @@ export class ObscuraInstallService {
     // A download that would begin after shutdown must never open a socket.
     if (this.stopped) return this.getStatus();
     if (this.running || this.starting) return this.getStatus();
+    if (this.persisted.status === "failed" || this.persisted.status === "declined") {
+      this.persisted.status = "idle";
+      delete this.persisted.lastError;
+    }
     this.starting = true;
     try {
       const entry = this.catalogEntry();

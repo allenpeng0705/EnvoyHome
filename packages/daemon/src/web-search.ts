@@ -29,6 +29,10 @@ import {
   type SerpBrowserEngineChoice,
   type EffectiveSerpBrowserEngine,
 } from "./engine-auto.js";
+import {
+  orderSerpEnginesForQuery,
+  shouldSkipDuckDuckGoPrimary,
+} from "./web-search-serp-order.js";
 
 export type WebSearchProviderId = "duckduckgo" | "brave" | "tavily" | "browser";
 export type WebSearchFallback = "none" | "browser";
@@ -44,11 +48,14 @@ export const WEB_SEARCH_PROVIDERS: readonly WebSearchProviderId[] = [
 
 export const WEB_SEARCH_MAX_COUNT = 10;
 export const WEB_SEARCH_DEFAULT_COUNT = 5;
-export const WEB_SEARCH_TIMEOUT_MS = 15_000;
+/** API primary (DDG / Brave / Tavily) — keep short so browser fallback runs sooner on slow networks. */
+export const WEB_SEARCH_PRIMARY_TIMEOUT_MS = 8_000;
+/** @deprecated Use WEB_SEARCH_PRIMARY_TIMEOUT_MS; kept for existing imports. */
+export const WEB_SEARCH_TIMEOUT_MS = WEB_SEARCH_PRIMARY_TIMEOUT_MS;
 export const WEB_SEARCH_RESULT_JSON_MAX = 20_000;
 
 const SECRET_FILE = "web_search_api_key.secret";
-const DEFAULT_ENGINES: BrowserSerpEngine[] = ["bing", "google"];
+const DEFAULT_ENGINES: BrowserSerpEngine[] = ["bing", "google", "baidu"];
 
 export const WEB_RESEARCH_DEFAULT_DIG_DEPTH = 3;
 export const WEB_RESEARCH_MAX_DIG_DEPTH = 10;
@@ -109,6 +116,8 @@ export type WebSearchResult = {
 
 export type RunSearchOptions = {
   origin?: "attended" | "unattended";
+  /** Turn locale (zh-* → prefer Baidu SERP; may skip DDG primary). */
+  locale?: string;
   /** Mid-tool ask for browser SERP (primary or fallback — Design §9.5f.1). Return false to skip. */
   authorizeBrowserFallback?: (detail: {
     engines: BrowserSerpEngine[];
@@ -555,6 +564,21 @@ export class WebSearchService {
     const count = clampCount(args.count);
     const provider = this.cfg.provider;
 
+    if (
+      shouldSkipDuckDuckGoPrimary({
+        provider,
+        fallback: this.cfg.fallback,
+        query,
+        ...(opts.locale ? { locale: opts.locale } : {}),
+      })
+    ) {
+      return this.runBrowserSerpPath(query, count, opts, {
+        mode: "fallback",
+        primaryProvider: "duckduckgo",
+        priorError: "duckduckgo skipped (browser SERP fallback)",
+      });
+    }
+
     // §9.5f.1 — Owner elects browser SERP as primary (Bing/Google/Baidu directly).
     if (provider === "browser") {
       return this.runBrowserSerpPath(query, count, opts, {
@@ -590,7 +614,12 @@ export class WebSearchService {
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      result = { provider, results: [], error: message };
+      const timedOut = /aborted|timeout/i.test(message);
+      result = {
+        provider,
+        results: [],
+        error: timedOut ? `primary_timeout: ${message}` : message,
+      };
     }
 
     const primaryUsable = result.results.length > 0;
@@ -761,18 +790,8 @@ export class WebSearchService {
       });
     }
 
-    const engines = this.cfg.browserEngines;
-    // Attended browser leg MUST ask — fail closed if no approval hook (Design §9.5f.1).
-    if (origin === "attended" && !opts.authorizeBrowserFallback) {
-      return truncateResultJson({
-        provider: meta.primaryProvider,
-        results: [],
-        fallback: "none",
-        error: [meta.priorError, `${label} skipped (no approval hook)`]
-          .filter(Boolean)
-          .join("; "),
-      });
-    }
+    const engines = orderSerpEnginesForQuery(query, this.cfg.browserEngines);
+    // Optional hook (deny under restricted / tests); attended allows via web_search attendedAllow.
     if (opts.authorizeBrowserFallback) {
       const allowed = await opts.authorizeBrowserFallback({
         engines,
@@ -793,37 +812,12 @@ export class WebSearchService {
       this.cfg.serpBrowserEngine,
       readiness,
     );
-    const serpRunnable = isHeadlessEngineReady(effectiveSerp, readiness);
-    if (!opts.browserFetchHtml && !serpRunnable) {
-      const { obscuraInstallHint } = await import("./web-extract-obscura.js");
-      const { browserInstallHint } = await import("./web-search-browser.js");
-      const reason = this.serpUnavailableReason(
-        this.cfg.serpBrowserEngine,
-        obscuraInstallHint(),
-        browserInstallHint(),
-      );
-      if (meta.mode === "primary") {
-        throw Object.assign(
-          new Error(`envoyhome.tool_unavailable: ${reason}`),
-          { code: "tool_unavailable" },
-        );
-      }
-      return truncateResultJson({
-        provider: meta.primaryProvider,
-        results: [],
-        fallback: "browser",
-        error: [meta.priorError, `runtime_missing: ${reason}`]
-          .filter(Boolean)
-          .join("; "),
-      });
-    }
-
     const browser = await runBrowserSerpFallback({
       query,
       count,
       engines,
-      // Inject path may omit readiness; prefer resolved engine, else chromium for fixtures.
       serpBrowserEngine: effectiveSerp ?? "chromium",
+      plainFetch: this.fetchImpl,
       ...(opts.browserFetchHtml ? { fetchHtml: opts.browserFetchHtml } : {}),
     });
 
@@ -837,12 +831,14 @@ export class WebSearchService {
     }
 
     const fbErr = browser.error ?? browser.code ?? `${label} failed`;
+    // After the browser leg actually ran, surface only its outcome — not stacked
+    // primary_timeout noise that reads like "you allowed but nothing happened".
     return truncateResultJson({
       provider: meta.primaryProvider,
       results: [],
       fallback: meta.mode === "primary" ? "none" : "browser",
       ...(browser.engine ? { engine: browser.engine } : {}),
-      error: [meta.priorError, fbErr].filter(Boolean).join("; "),
+      error: fbErr,
     });
   }
 
@@ -851,7 +847,7 @@ export class WebSearchService {
     init: RequestInit,
   ): Promise<Response> {
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), WEB_SEARCH_TIMEOUT_MS);
+    const timer = setTimeout(() => ac.abort(), WEB_SEARCH_PRIMARY_TIMEOUT_MS);
     try {
       return await this.fetchImpl(url, { ...init, signal: ac.signal });
     } finally {

@@ -19,6 +19,7 @@ export {
   registerToolSpec,
   unregisterToolSpec,
   requiresAttendedApproval,
+  restrictedDeniesTool,
   unattendedRequiresGrant,
   toolSpec,
   type PolicySnapshot,

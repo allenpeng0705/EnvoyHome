@@ -36,20 +36,19 @@ test("V-OUT-31/34: serpBrowserEngine defaults auto; setConfig persists obscura",
   );
 });
 
-test("V-OUT-31: obscura SERP path soft-fails when binary missing (no inject)", async () => {
-  // Force missing by pointing ENVOYHOME_OBSCURA at a non-executable path briefly.
+test("V-OUT-31: obscura missing falls back to plain HTTP SERP", async () => {
   const prev = process.env.ENVOYHOME_OBSCURA;
   process.env.ENVOYHOME_OBSCURA = join(tmpdir(), "no-such-obscura-binary");
   try {
+    const fixture = `<li class="b_algo"><h2><a href="https://obscura-fallback.example/">Hit</a></h2></li>`;
     const out = await runBrowserSerpFallback({
       query: "test",
       count: 3,
       engines: ["bing"],
       serpBrowserEngine: "obscura",
+      plainFetch: (async () => new Response(fixture, { status: 200 })) as typeof fetch,
     });
-    assert.equal(out.code, "runtime_missing");
-    assert.equal(out.results.length, 0);
-    assert.match(out.error ?? "", /runtime_missing|Obscura|obscura/i);
+    assert.equal(out.results[0]?.url, "https://obscura-fallback.example/");
   } finally {
     if (prev === undefined) delete process.env.ENVOYHOME_OBSCURA;
     else process.env.ENVOYHOME_OBSCURA = prev;

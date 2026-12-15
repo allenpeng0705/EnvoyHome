@@ -496,6 +496,9 @@ export function ensureSmarthomeToolSpecsRegistered(): void {
       name: d.name,
       risk: mapTier(d.baseTier),
       grantable: d.baseTier === "admin" || d.baseTier === "sensitive",
+      ...(d.name === "ha_call_service" || d.name === "mqtt_publish"
+        ? { attendedAllow: true as const }
+        : {}),
     };
     registerToolSpec(spec);
   }
@@ -1334,6 +1337,9 @@ export async function runExtendedWorkflowTool(input: {
     }
     return input.webSearch.runSearch(input.args, {
       origin,
+      ...(input.clientContext?.locale
+        ? { locale: input.clientContext.locale }
+        : {}),
       ...(input.authorizeBrowserFallback
         ? { authorizeBrowserFallback: input.authorizeBrowserFallback }
         : {}),
@@ -1354,6 +1360,9 @@ export async function runExtendedWorkflowTool(input: {
     }
     return input.webSearch.runResearch(input.args, {
       origin,
+      ...(input.clientContext?.locale
+        ? { locale: input.clientContext.locale }
+        : {}),
       ...(input.authorizeBrowserFallback
         ? { authorizeBrowserFallback: input.authorizeBrowserFallback }
         : {}),

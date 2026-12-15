@@ -1712,6 +1712,109 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
       ],
     ),
   },
+  "home.getObscuraInstallStatus": {
+    group: "channels",
+    scope: "owner-scope",
+    paramsOptional: true,
+    summary:
+      "Managed Obscura install status (web search SERP + dig) — Design §9.5f Stage D",
+    params: emptyParams,
+    result: obj(
+      {
+        obscuraRuntime: enumOf("ready", "missing", "downloading", "failed"),
+        obscuraInstallHint: str(),
+        whyText: str(),
+        lastError: str(),
+        approxBytes: int({ minimum: 0 }),
+        autoInstall: obj(
+          {
+            attempted: bool(),
+            declined: bool(),
+            enabled: bool(),
+          },
+          ["attempted", "declined", "enabled"],
+        ),
+      },
+      ["obscuraRuntime", "obscuraInstallHint", "whyText", "autoInstall"],
+    ),
+  },
+  "home.installObscura": {
+    group: "channels",
+    scope: "owner-scope",
+    paramsOptional: true,
+    summary:
+      "Start or retry managed Obscura download+install on the daemon host — Design §9.5f Stage D",
+    params: emptyParams,
+    result: obj(
+      {
+        obscuraRuntime: enumOf("ready", "missing", "downloading", "failed"),
+        obscuraInstallHint: str(),
+        whyText: str(),
+        lastError: str(),
+        approxBytes: int({ minimum: 0 }),
+        autoInstall: obj(
+          {
+            attempted: bool(),
+            declined: bool(),
+            enabled: bool(),
+          },
+          ["attempted", "declined", "enabled"],
+        ),
+      },
+      ["obscuraRuntime", "obscuraInstallHint", "whyText", "autoInstall"],
+    ),
+  },
+  "home.cancelObscuraInstall": {
+    group: "channels",
+    scope: "owner-scope",
+    paramsOptional: true,
+    summary: "Cancel in-flight managed Obscura download — Design §9.5f Stage D",
+    params: emptyParams,
+    result: obj(
+      {
+        obscuraRuntime: enumOf("ready", "missing", "downloading", "failed"),
+        obscuraInstallHint: str(),
+        whyText: str(),
+        lastError: str(),
+        approxBytes: int({ minimum: 0 }),
+        autoInstall: obj(
+          {
+            attempted: bool(),
+            declined: bool(),
+            enabled: bool(),
+          },
+          ["attempted", "declined", "enabled"],
+        ),
+      },
+      ["obscuraRuntime", "obscuraInstallHint", "whyText", "autoInstall"],
+    ),
+  },
+  "home.setObscuraInstallPreference": {
+    group: "channels",
+    scope: "owner-scope",
+    paramsOptional: false,
+    summary:
+      "Persist Obscura auto-install preference (declined stops silent first-boot) — Design §9.5f Stage D",
+    params: obj({ auto: bool(), declined: bool() }, []),
+    result: obj(
+      {
+        obscuraRuntime: enumOf("ready", "missing", "downloading", "failed"),
+        obscuraInstallHint: str(),
+        whyText: str(),
+        lastError: str(),
+        approxBytes: int({ minimum: 0 }),
+        autoInstall: obj(
+          {
+            attempted: bool(),
+            declined: bool(),
+            enabled: bool(),
+          },
+          ["attempted", "declined", "enabled"],
+        ),
+      },
+      ["obscuraRuntime", "obscuraInstallHint", "whyText", "autoInstall"],
+    ),
+  },
   "home.getBrowserControlConfig": {
     group: "channels",
     scope: "owner-scope",

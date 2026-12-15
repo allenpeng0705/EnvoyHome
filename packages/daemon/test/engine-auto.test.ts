@@ -399,8 +399,15 @@ test("V-OUT-34: SERP soft-fails when auto and neither engine ready", async () =>
       fallback: "browser",
       serpBrowserEngine: "auto",
     });
-    web.fetchImpl = (async () =>
-      new Response("<html></html>", { status: 200 })) as typeof fetch;
+    web.fetchImpl = (async (url) => {
+      // Plain HTTP SERP still runs when headless runtimes are missing (V-OUT-7).
+      if (String(url).includes("bing.com")) {
+        return new Response("<html><body><p>empty</p></body></html>", {
+          status: 200,
+        });
+      }
+      return new Response("<html></html>", { status: 200 });
+    }) as typeof fetch;
     const out = JSON.parse(
       await web.runSearch(
         { query: "q" },
@@ -412,7 +419,7 @@ test("V-OUT-34: SERP soft-fails when auto and neither engine ready", async () =>
     ) as { results: unknown[]; error?: string; fallback?: string };
     assert.equal(out.results.length, 0);
     assert.equal(out.fallback, "browser");
-    assert.match(out.error ?? "", /runtime_missing|Obscura|Chromium/i);
+    assert.match(out.error ?? "", /parse_empty|captcha|timeout/i);
   } finally {
     await rm(stateDir, { recursive: true, force: true });
   }

@@ -63,7 +63,7 @@ export default {
   "browserControl.unattended": "Allow for schedules (needs grant)",
   "browserControl.ready": "Ready",
   "browserControl.notReady": "Not ready",
-  "browserControl.hint": "Attended chats ask before each browser action. Prefer Brave/Tavily for search; use browser for interactive pages.",
+  "browserControl.hint": "Standard policy runs browser actions without extra approval cards when enabled. Prefer Brave/Tavily for search; use browser for interactive pages.",
   "browserControl.saveFailed": "ブラウザ制御の設定を保存できませんでした。",
   "webSearch.lede": "家庭エージェントが公開 Web を検索できるようにします。既定は DuckDuckGo、必要ならブラウザで Bing/Google/Baidu（API キー不要）。Brave と Tavily には Owner の API キーが必要です。",
   "webSearch.enabled": "web_search を有効化",

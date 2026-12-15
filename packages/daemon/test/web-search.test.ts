@@ -145,6 +145,71 @@ test("V-OUT-6: catalogue marks web_search available for default DDG", async () =
   assert.equal(row!.risk, "network");
 });
 
+test("V-OUT-7: zh locale skips DuckDuckGo when browser fallback on", async () => {
+  const { __resetBrowserSerpGatesForTests } = await import(
+    "../dist/web-search-browser.js"
+  );
+  __resetBrowserSerpGatesForTests();
+  const svc = await freshService();
+  await svc.setConfig({ fallback: "browser" });
+  let ddgCalls = 0;
+  svc.fetchImpl = (async (url) => {
+    if (String(url).includes("duckduckgo.com")) {
+      ddgCalls++;
+    }
+    return new Response("<html></html>", { status: 200 });
+  }) as typeof fetch;
+  await svc.runSearch(
+    { query: "weather today" },
+    {
+      locale: "zh-CN",
+      authorizeBrowserFallback: async () => true,
+      browserFetchHtml: async (url) => {
+        if (url.includes("baidu.com")) {
+          return `<div class="c-container result" mu="https://wx.example/"><h3><a href="#">Wx</a></h3></div>`;
+        }
+        return "";
+      },
+    },
+  );
+  assert.equal(ddgCalls, 0);
+});
+
+test("V-OUT-7: DuckDuckGo timeout then browser SERP fallback (plain HTTP)", async () => {
+  const { __resetBrowserSerpGatesForTests } = await import(
+    "../dist/web-search-browser.js"
+  );
+  __resetBrowserSerpGatesForTests();
+  const svc = await freshService();
+  await svc.setConfig({ fallback: "browser" });
+  svc.fetchImpl = (async (url, init) => {
+    if (String(url).includes("duckduckgo.com")) {
+      const signal = init?.signal;
+      return await new Promise((_res, rej) => {
+        const onAbort = () => rej(new DOMException("aborted", "AbortError"));
+        if (signal?.aborted) onAbort();
+        signal?.addEventListener("abort", onAbort, { once: true });
+      });
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  }) as typeof fetch;
+  const baiduHtml = `<div class="c-container result" mu="https://film.example/"><h3><a href="https://film.example/">Movie</a></h3></div>`;
+  const out = JSON.parse(
+    await svc.runSearch(
+      { query: "最近好看的电影" },
+      {
+        authorizeBrowserFallback: async () => true,
+        browserFetchHtml: async (url) => {
+          if (url.includes("baidu.com")) return baiduHtml;
+          return "";
+        },
+      },
+    ),
+  ) as { fallback?: string; results: Array<{ url: string }> };
+  assert.equal(out.fallback, "browser");
+  assert.equal(out.results[0]?.url, "https://film.example/");
+});
+
 test("V-OUT-6: catalogue unavailable when Brave has no key and fallback none", async () => {
   const svc = await freshService();
   await svc.setConfig({ provider: "brave", fallback: "none" });

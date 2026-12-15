@@ -10593,7 +10593,11 @@ async function showView(id) {
       }
 
       if (connectionsTab === "websearch") {
-        const ans = await rpc("home.getWebSearchConfig", {}).catch(() => null);
+        const [ans, obscuraStAns] = await Promise.all([
+          rpc("home.getWebSearchConfig", {}).catch(() => null),
+          rpc("home.getObscuraInstallStatus", {}).catch(() => null),
+        ]);
+        const obscuraSt = obscuraStAns?.result || {};
         const cfg = ans?.result || {
           enabled: true,
           provider: "duckduckgo",
@@ -10628,12 +10632,55 @@ async function showView(id) {
             : "auto";
         const effectiveExtract = cfg.effectiveExtractBackend || "fetch";
         const effectiveSerp = cfg.effectiveSerpBrowserEngine || "";
-        const obscuraReady = cfg.obscuraRuntime === "ready";
+        const obscuraRuntime =
+          obscuraSt.obscuraRuntime || cfg.obscuraRuntime || "missing";
+        const obscuraReady = obscuraRuntime === "ready";
+        const obscuraDownloading = obscuraRuntime === "downloading";
+        const obscuraFailed = obscuraRuntime === "failed";
+        const obscuraApprox = Number(obscuraSt.approxBytes) || 0;
+        const fmtObBytes = (n) => {
+          if (!n || n < 1024) return `${n || 0} B`;
+          if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
+          return `${(n / (1024 * 1024)).toFixed(0)} MB`;
+        };
         const installCmd = cfg.browserInstallHint || "npx playwright install chromium";
         const obscuraInstallCmd =
+          obscuraSt.obscuraInstallHint ||
           cfg.obscuraInstallHint ||
-          "Obscura ships in the desktop app or installs automatically on first boot (~70 MB). Override with ENVOYHOME_OBSCURA / ENVOYHOME_OBSCURA_BUNDLE, or set ENVOYHOME_OBSCURA_AUTO=0 to disable auto-install";
-        const engines = Array.isArray(cfg.browserEngines) ? cfg.browserEngines : ["bing", "google"];
+          "Obscura ships in the desktop app or installs automatically on first boot (~70 MB).";
+        const obscuraWhy =
+          obscuraSt.whyText ||
+          t("webSearch.obscuraWhy");
+        const obscuraBadge = obscuraReady
+          ? `<span class="pill ok">${escapeHtml(t("webSearch.obscuraReady"))}</span>`
+          : obscuraDownloading
+            ? `<span class="pill warn">${escapeHtml(t("webSearch.obscuraDownloading"))}</span>`
+            : obscuraFailed
+              ? `<span class="pill warn">${escapeHtml(t("webSearch.obscuraFailed"))}</span>`
+              : `<span class="pill warn">${escapeHtml(t("webSearch.obscuraMissing"))}</span>`;
+        const obscuraStatusNote = obscuraReady
+          ? t("webSearch.obscuraReadyNote", {
+              size:
+                obscuraApprox > 0
+                  ? fmtObBytes(obscuraApprox)
+                  : t("webSearch.obscuraReadyGeneric"),
+            })
+          : obscuraDownloading
+            ? t("webSearch.obscuraDownloadingNote")
+            : obscuraFailed
+              ? t("webSearch.obscuraFailedNote")
+              : t("webSearch.obscuraMissingNote");
+        const obscuraActionBtns = obscuraReady
+          ? `<button type="button" class="ghost" id="websearch-obscura-refresh">${escapeHtml(t("webSearch.obscuraRefresh"))}</button>`
+          : obscuraDownloading
+            ? `<button type="button" class="secondary" id="websearch-obscura-cancel">${escapeHtml(t("webSearch.obscuraCancel"))}</button>
+               <button type="button" class="ghost" id="websearch-obscura-refresh" style="margin-left:0.5rem">${escapeHtml(t("webSearch.obscuraRefresh"))}</button>`
+            : `<button type="button" class="primary" id="websearch-obscura-install">${escapeHtml(t("webSearch.obscuraInstall"))}</button>
+               <button type="button" class="ghost" id="websearch-obscura-notnow" style="margin-left:0.5rem">${escapeHtml(t("webSearch.obscuraNotNow"))}</button>
+               <button type="button" class="ghost" id="websearch-obscura-refresh" style="margin-left:0.5rem">${escapeHtml(t("webSearch.obscuraRefresh"))}</button>`;
+        const engines = Array.isArray(cfg.browserEngines)
+          ? cfg.browserEngines
+          : ["bing", "google", "baidu"];
         const engOn = (id) => engines.includes(id);
         const readyBadge = cfg.ready
           ? `<span class="pill ok">${escapeHtml(t("webSearch.ready"))}</span>`
@@ -10641,9 +10688,6 @@ async function showView(id) {
         const browserBadge = browserReady
           ? `<span class="pill ok">${escapeHtml(t("webSearch.browserReady"))}</span>`
           : `<span class="pill warn">${escapeHtml(t("webSearch.browserMissing"))}</span>`;
-        const obscuraBadge = obscuraReady
-          ? `<span class="pill ok">${escapeHtml(t("webSearch.obscuraReady"))}</span>`
-          : `<span class="pill warn">${escapeHtml(t("webSearch.obscuraMissing"))}</span>`;
         el.innerHTML = shell(`
           <p class="lede">${escapeHtml(t("webSearch.lede"))}</p>
           <div class="card-row" style="align-items:center;gap:0.75rem;margin-bottom:1rem">
@@ -10707,9 +10751,12 @@ async function showView(id) {
               ? ""
               : "display:none"
           }">
-            <p class="muted" style="margin:0 0 0.5rem">${escapeHtml(t("webSearch.installHintNote"))}</p>
+            <p class="muted" style="margin:0 0 0.5rem">${escapeHtml(t("webSearch.chromiumInstallNote"))}</p>
             <code id="websearch-install-hint" style="display:block;user-select:all;word-break:break-all">${escapeHtml(installCmd)}</code>
-            <button type="button" class="ghost" id="websearch-copy-hint" style="margin-top:0.5rem">${escapeHtml(t("webSearch.copyHint"))}</button>
+            <div class="row" style="margin-top:0.5rem;gap:0.5rem">
+              <button type="button" class="primary" id="websearch-chromium-install">${escapeHtml(t("webSearch.chromiumInstall"))}</button>
+              <button type="button" class="ghost" id="websearch-copy-hint">${escapeHtml(t("webSearch.copyHint"))}</button>
+            </div>
           </div>
           <label class="field">
             <span>${escapeHtml(t("webSearch.unattendedBrowser"))}</span>
@@ -10746,17 +10793,26 @@ async function showView(id) {
             </select>
           </label>
           <p class="muted">${escapeHtml(t("webSearch.extractBackendHint"))} — ${escapeHtml(t("webSearch.effectiveExtract"))}: ${escapeHtml(effectiveExtract)}</p>
-          <div class="card-row" style="align-items:center;gap:0.75rem;margin:0.5rem 0">
-            ${obscuraBadge}
-          </div>
-          <div class="card" id="websearch-obscura-install-card" style="margin:0.75rem 0;${
-            !obscuraReady && (extractBackend === "obscura" || extractBackend === "auto" || serpBrowserEngine === "obscura" || serpBrowserEngine === "auto")
-              ? ""
-              : "display:none"
-          }">
-            <p class="muted" style="margin:0 0 0.5rem">${escapeHtml(t("webSearch.obscuraInstallHintNote"))}</p>
+          <div class="card" id="websearch-obscura-install-card" style="margin:0.75rem 0">
+            <div class="card-row" style="align-items:center;gap:0.75rem;margin-bottom:0.5rem">
+              <strong>${escapeHtml(t("webSearch.obscuraTitle"))}</strong>
+              ${obscuraBadge}
+            </div>
+            <p class="muted" style="margin:0 0 0.5rem">${escapeHtml(obscuraWhy)}</p>
+            <p class="muted" style="margin:0 0 0.5rem">${escapeHtml(obscuraStatusNote)}</p>
+            ${
+              obscuraSt.lastError && obscuraFailed
+                ? `<p class="le-error" style="margin:0 0 0.5rem">${escapeHtml(String(obscuraSt.lastError).slice(0, 240))}</p>`
+                : ""
+            }
+            <div class="row" style="margin:0.5rem 0">${obscuraActionBtns}</div>
+            ${
+              obscuraReady
+                ? ""
+                : `<p class="muted" style="margin:0.75rem 0 0.5rem">${escapeHtml(t("webSearch.obscuraInstallHintNote"))}</p>
             <code id="websearch-obscura-install-hint" style="display:block;user-select:all;word-break:break-all">${escapeHtml(obscuraInstallCmd)}</code>
-            <button type="button" class="ghost" id="websearch-copy-obscura-hint" style="margin-top:0.5rem">${escapeHtml(t("webSearch.copyHint"))}</button>
+            <button type="button" class="ghost" id="websearch-copy-obscura-hint" style="margin-top:0.5rem">${escapeHtml(t("webSearch.copyHint"))}</button>`
+            }
           </div>
           <p class="muted">${escapeHtml(t("webSearch.hint"))}</p>
           <div class="row-actions">
@@ -10791,13 +10847,7 @@ async function showView(id) {
           if (serpWrap) serpWrap.style.opacity = wantEngines ? "" : "0.55";
         };
         const syncObscuraCard = () => {
-          const card = document.getElementById("websearch-obscura-install-card");
-          if (!card) return;
-          const b = document.getElementById("websearch-extract-backend")?.value;
-          const s = document.getElementById("websearch-serp-engine")?.value;
-          const want =
-            b === "obscura" || b === "auto" || s === "obscura" || s === "auto";
-          card.style.display = !obscuraReady && want ? "" : "none";
+          /* Obscura card always visible — install UX is primary when missing. */
         };
         const syncResearch = () => {
           const on = !!document.getElementById("websearch-research")?.checked;
@@ -10824,13 +10874,39 @@ async function showView(id) {
           });
         syncInstallCard();
         syncObscuraCard();
-        document.getElementById("websearch-copy-hint")?.addEventListener("click", async () => {
+        const copyInstallCmd = async (text) => {
           try {
-            await navigator.clipboard.writeText(installCmd);
+            await navigator.clipboard.writeText(text);
             showToast(t("webSearch.hintCopied"), "ok");
           } catch {
-            showToast(installCmd, "ok");
+            showToast(text, "ok");
           }
+        };
+        document.getElementById("websearch-chromium-install")?.addEventListener("click", () => {
+          void copyInstallCmd(installCmd);
+        });
+        document.getElementById("websearch-copy-hint")?.addEventListener("click", () => {
+          void copyInstallCmd(installCmd);
+        });
+        document.getElementById("websearch-obscura-install")?.addEventListener("click", async () => {
+          const obAns = await rpc("home.installObscura", {}, { timeoutMs: 600_000 });
+          if (obAns.error) {
+            showToast(errMsg(obAns) || t("webSearch.obscuraInstallFailed"), "err");
+            return;
+          }
+          showToast(t("app.saved"), "ok");
+          await showView("connections");
+        });
+        document.getElementById("websearch-obscura-cancel")?.addEventListener("click", async () => {
+          await rpc("home.cancelObscuraInstall", {});
+          await showView("connections");
+        });
+        document.getElementById("websearch-obscura-notnow")?.addEventListener("click", async () => {
+          await rpc("home.setObscuraInstallPreference", { declined: true, auto: false });
+          await showView("connections");
+        });
+        document.getElementById("websearch-obscura-refresh")?.addEventListener("click", async () => {
+          await showView("connections");
         });
         document.getElementById("websearch-copy-obscura-hint")?.addEventListener("click", async () => {
           try {

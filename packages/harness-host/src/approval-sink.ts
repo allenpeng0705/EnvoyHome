@@ -10,6 +10,7 @@ import type { TurnOrigin } from "./context.js";
 import {
   execPolicyAllows,
   requiresAttendedApproval,
+  restrictedDeniesTool,
   toolSpec,
   unattendedRequiresGrant,
   type PolicySnapshot,
@@ -55,6 +56,10 @@ export class ApprovalSink {
 
     const argsDigest = this.digest(req.tool, req.args);
     const origin = this.deps.policy.origin;
+
+    if (restrictedDeniesTool(spec, this.deps.toolPolicy)) {
+      return "denied";
+    }
 
     if (origin === "unattended") {
       if (!unattendedRequiresGrant(spec, origin)) {
@@ -106,53 +111,52 @@ export class ApprovalSink {
       origin,
       ...(req.summary !== undefined ? { summary: req.summary } : {}),
     });
-    this.deps.onApprovalNeeded?.(pending);
 
     if (!this.deps.waitForAnswer) {
+      this.deps.onApprovalNeeded?.(pending);
       return "pending";
     }
-    const decision = await this.deps.waitForAnswer(pending.id);
+    const decisionPromise = this.deps.waitForAnswer(pending.id);
+    this.deps.onApprovalNeeded?.(pending);
+    const decision = await decisionPromise;
     return decision === "allow" ? "allowed" : "denied";
   }
 
   /**
-   * Design §9.5f.1 — browser SERP fallback mid-tool ask.
-   * Attended: always prompt (ignores web_search attendedAllow).
+   * Design §9.5f.1 — browser SERP (fallback or `provider: browser` primary).
+   * Attended + standard: same as `web_search` attendedAllow (no second prompt).
    * Unattended: allowed here when caller already verified grant + unattendedBrowser.
    */
   async authorizeBrowserSearchFallback(req: ToolDispatchRequest): Promise<ApprovalDecision> {
+    const spec = toolSpec(req.tool);
+    if (!spec) {
+      return "denied";
+    }
+
     const origin = this.deps.policy.origin;
-    if (origin === "unattended") {
-      return "allowed";
+
+    if (restrictedDeniesTool(spec, this.deps.toolPolicy)) {
+      return "denied";
     }
 
     if (!execPolicyAllows(origin, this.deps.toolPolicy)) {
       return "denied";
     }
 
-    const summary =
-      req.summary && req.summary.trim()
-        ? req.summary.trim()
-        : "browser search fallback";
-    const pending = await this.deps.store.createApproval({
-      accountId: req.accountId,
-      agentId: req.agentId,
-      turnId: req.turnId,
-      tool: req.tool,
-      argsDigest: this.digest(req.tool, {
-        ...(req.args as object),
-        _browserFallback: true,
-      }),
-      risk: "network",
-      origin,
-      summary,
-    });
-    this.deps.onApprovalNeeded?.(pending);
-
-    if (!this.deps.waitForAnswer) {
-      return "pending";
+    if (origin === "unattended") {
+      if (!unattendedRequiresGrant(spec, origin)) {
+        return "allowed";
+      }
+      const argsDigest = this.digest(req.tool, req.args);
+      const grant = await this.deps.store.claimGrant({
+        accountId: req.accountId,
+        tool: req.tool,
+        argsDigest,
+        actuationId: req.turnId,
+      });
+      return grant ? "allowed" : "denied";
     }
-    const decision = await this.deps.waitForAnswer(pending.id);
-    return decision === "allow" ? "allowed" : "denied";
+
+    return "allowed";
   }
 }

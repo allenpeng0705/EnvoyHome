@@ -5,7 +5,24 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertPublicHttpsUrl } from "./skill-remote.js";
 import type { WebSearchHit } from "./web-search.js";
+
+/** Fixed-template SERP hosts only (Design §9.5f.1) — including redirect hops. */
+const SERP_PLAIN_HOST_SUFFIXES = ["bing.com", "google.com", "baidu.com"] as const;
+const SERP_PLAIN_MAX_REDIRECTS = 8;
+
+function assertSerpPlainFetchUrl(raw: string): string {
+  const url = assertPublicHttpsUrl(raw);
+  const host = url.hostname.toLowerCase();
+  const onAllowlist = SERP_PLAIN_HOST_SUFFIXES.some(
+    (s) => host === s || host.endsWith(`.${s}`),
+  );
+  if (!onAllowlist) {
+    throw new Error(`envoyhome.ssrf_refused: SERP host refused: ${host}`);
+  }
+  return url.href;
+}
 
 export type BrowserSerpEngine = "bing" | "google" | "baidu";
 /** Stage B — which headless engine fetches fixed SERP HTML. */
@@ -249,6 +266,53 @@ export type BrowserSerpResult = {
 /** Injectable for tests — returns HTML for a SERP URL. */
 export type BrowserFetchHtml = (url: string, timeoutMs: number) => Promise<string>;
 
+const SERP_PLAIN_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+/**
+ * Lightweight SERP fetch (no Playwright/Obscura). Works for many fixed-template URLs
+ * (e.g. Baidu/Bing) when headless runtime is missing or blocked.
+ */
+export async function fetchSerpHtmlPlain(
+  url: string,
+  timeoutMs: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), Math.max(1000, timeoutMs));
+  try {
+    let current = assertSerpPlainFetchUrl(url);
+    const headers = {
+      Accept: "text/html,application/xhtml+xml",
+      "Accept-Language": "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7",
+      "User-Agent": SERP_PLAIN_UA,
+    };
+    for (let hop = 0; hop <= SERP_PLAIN_MAX_REDIRECTS; hop++) {
+      const res = await fetchImpl(current, {
+        method: "GET",
+        redirect: "manual",
+        signal: ac.signal,
+        headers,
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("location");
+        if (!loc) {
+          throw new Error("envoyhome.ssrf_refused: SERP redirect without Location");
+        }
+        current = assertSerpPlainFetchUrl(new URL(loc, current).href);
+        continue;
+      }
+      if (!res.ok) {
+        throw new Error(`SERP HTTP ${res.status}`);
+      }
+      return await res.text();
+    }
+    throw new Error("envoyhome.ssrf_refused: too many SERP redirects");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 let browserBusy = false;
 let lastBrowserAt = 0;
 
@@ -293,6 +357,23 @@ export function releaseBrowserGate(): void {
   browserBusy = false;
 }
 
+async function resolveHeadlessSerpFetch(
+  serpEngine: SerpBrowserEngine,
+): Promise<BrowserFetchHtml | undefined> {
+  if (serpEngine === "obscura") {
+    const { probeObscuraRuntime, runObscuraFetchHtml } = await import(
+      "./web-extract-obscura.js"
+    );
+    const probe = await probeObscuraRuntime();
+    if (probe.status !== "ready" || !probe.binary) return undefined;
+    const binary = probe.binary;
+    return (url, timeoutMs) => runObscuraFetchHtml(url, timeoutMs, { binary });
+  }
+  const probe = await probeBrowserRuntime();
+  if (probe.status !== "ready") return undefined;
+  return defaultPlaywrightFetchHtml;
+}
+
 export async function runBrowserSerpFallback(input: {
   query: string;
   count: number;
@@ -301,6 +382,8 @@ export async function runBrowserSerpFallback(input: {
   serpBrowserEngine?: SerpBrowserEngine;
   /** Override launch (tests). */
   fetchHtml?: BrowserFetchHtml;
+  /** Plain HTTP SERP when headless missing (defaults to global fetch). */
+  plainFetch?: typeof fetch;
   now?: () => number;
 }): Promise<BrowserSerpResult> {
   const now = input.now ?? Date.now;
@@ -321,38 +404,19 @@ export async function runBrowserSerpFallback(input: {
 
   const serpEngine: SerpBrowserEngine =
     input.serpBrowserEngine === "obscura" ? "obscura" : "chromium";
-  let fetchHtml = input.fetchHtml;
-  if (!fetchHtml) {
-    if (serpEngine === "obscura") {
-      const { probeObscuraRuntime, runObscuraFetchHtml } = await import(
-        "./web-extract-obscura.js"
-      );
-      const probe = await probeObscuraRuntime();
-      if (probe.status !== "ready" || !probe.binary) {
-        releaseBrowserGate();
-        return {
-          results: [],
-          error: `runtime_missing: ${probe.installHint}`,
-          code: "runtime_missing",
-        };
-      }
-      const binary = probe.binary;
-      fetchHtml = (url, timeoutMs) =>
-        runObscuraFetchHtml(url, timeoutMs, { binary });
-    } else {
-      const probe = await probeBrowserRuntime();
-      if (probe.status !== "ready") {
-        releaseBrowserGate();
-        return {
-          results: [],
-          error: `runtime_missing: ${probe.installHint}`,
-          code: "runtime_missing",
-        };
-      }
-      fetchHtml = defaultPlaywrightFetchHtml;
-    }
+  const plainImpl = input.plainFetch ?? fetch;
+  const plainFetch: BrowserFetchHtml = (url, timeoutMs) =>
+    fetchSerpHtmlPlain(url, timeoutMs, plainImpl);
+
+  const strategies: BrowserFetchHtml[] = [];
+  if (input.fetchHtml) {
+    strategies.push(input.fetchHtml);
+  } else {
+    // Fast path first — then headless when installed (Design §9.5f.1 fallback chain).
+    strategies.push(plainFetch);
+    const headless = await resolveHeadlessSerpFetch(serpEngine);
+    if (headless) strategies.push(headless);
   }
-  const doFetch: BrowserFetchHtml = fetchHtml;
 
   const started = now();
   try {
@@ -364,34 +428,48 @@ export async function runBrowserSerpFallback(input: {
         return { results: [], error: "timeout", code: "timeout", engine };
       }
       const url = serpUrl(engine, input.query);
-      let html: string;
-      try {
-        html = await doFetch(url, remaining);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        if (/timeout|aborted/i.test(msg)) {
-          return { results: [], error: "timeout", code: "timeout", engine };
+      let engineHit = false;
+      for (const doFetch of strategies) {
+        const slice = Math.max(
+          2000,
+          Math.floor(remaining / Math.max(1, strategies.length)),
+        );
+        let html: string;
+        try {
+          html = await doFetch(url, slice);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (/timeout|aborted/i.test(msg)) {
+            lastError = "timeout";
+            lastCode = "timeout";
+            continue;
+          }
+          lastError = msg;
+          lastCode = "parse_empty";
+          continue;
         }
-        lastError = msg;
+        if (looksLikeCaptchaOrBlock(html)) {
+          lastError = "captcha_or_block";
+          lastCode = "captcha_or_block";
+          continue;
+        }
+        const results =
+          engine === "bing"
+            ? parseBingSerpHtml(html, count)
+            : engine === "baidu"
+              ? parseBaiduSerpHtml(html, count)
+              : parseGoogleSerpHtml(html, count);
+        if (results.length > 0) {
+          return { engine, results };
+        }
+        lastError = "parse_empty";
         lastCode = "parse_empty";
-        continue;
+        engineHit = true;
       }
-      if (looksLikeCaptchaOrBlock(html)) {
-        lastError = "captcha_or_block";
-        lastCode = "captcha_or_block";
-        continue;
+      if (!engineHit && strategies.length === 0) {
+        lastError = "runtime_missing";
+        lastCode = "runtime_missing";
       }
-      const results =
-        engine === "bing"
-          ? parseBingSerpHtml(html, count)
-          : engine === "baidu"
-            ? parseBaiduSerpHtml(html, count)
-            : parseGoogleSerpHtml(html, count);
-      if (results.length > 0) {
-        return { engine, results };
-      }
-      lastError = "parse_empty";
-      lastCode = "parse_empty";
     }
     return { results: [], error: lastError, code: lastCode };
   } finally {

@@ -212,22 +212,22 @@ test("V-OUT-7 Chromium: WebSearchService empty primary → browser fallback via 
   }
 });
 
-test("V-OUT-7 Chromium: runtime_missing when fetchHtml omitted and Chromium gone", async (t) => {
-  // Only meaningful when Chromium is missing; when ready, assert the happy path already covered.
+test("V-OUT-7: plain HTTP SERP when Chromium missing (no install required)", async (t) => {
   const probe = await probeBrowserRuntime();
   if (probe.status === "ready") {
-    t.skip("Chromium is installed on this host — covered by launch tests above");
+    t.skip("Chromium installed — plain path still covered via plainFetch inject");
     return;
   }
   __resetBrowserSerpGatesForTests();
+  const fixture = `<li class="b_algo"><h2><a href="https://plain.example/">Plain</a></h2></li>`;
   const out = await runBrowserSerpFallback({
     query: "q",
     count: 3,
     engines: ["bing"],
-    // no fetchHtml → default Playwright path → runtime_missing
+    plainFetch: (async () => new Response(fixture, { status: 200 })) as typeof fetch,
   });
-  assert.equal(out.code, "runtime_missing");
-  assert.match(out.error ?? "", /install chromium/i);
+  assert.equal(out.engine, "bing");
+  assert.equal(out.results[0]?.url, "https://plain.example/");
 });
 
 test("V-OUT-7 Chromium live Bing SERP (opt-in network)", async (t) => {

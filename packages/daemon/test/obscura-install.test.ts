@@ -176,6 +176,103 @@ test("V-OUT-33: silent auto installs managed binary once", async () => {
   );
 });
 
+test("V-OUT-33: setPreference declined aborts non-ready install", async () => {
+  await withService(
+    { ...process.env, ENVOYHOME_OBSCURA_AUTO: "0", PATH: "/empty" },
+    async (svc) => {
+      let aborted = false;
+      __setObscuraInstallHooksForTests({
+        catalogEntry: {
+          id: "darwin-arm64",
+          version: OBSCURA_CATALOG_VERSION,
+          approxBytes: 1000,
+          fileName: "fake.tar.gz",
+          url: "https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.6/fake.tar.gz",
+          sha256: "d".repeat(64),
+          binaryRelPath: "obscura",
+          kind: "tar.gz",
+        },
+        download: async ({ signal }) => {
+          await new Promise<void>((resolve) => {
+            signal.addEventListener("abort", () => {
+              aborted = true;
+              resolve();
+            });
+          });
+        },
+        extract: async () => ({ binaryRelPath: "obscura" }),
+      });
+      const start = svc.startInstall();
+      await new Promise((r) => setTimeout(r, 20));
+      const st = await svc.setPreference({ declined: true });
+      assert.equal(st.autoInstall.declined, true);
+      assert.equal(aborted, true);
+      await start.catch(() => undefined);
+    },
+  );
+});
+
+test("V-OUT-33: cancelUserInstall clears downloading state", async () => {
+  await withService(
+    { ...process.env, ENVOYHOME_OBSCURA_AUTO: "0", PATH: "/empty" },
+    async (svc) => {
+      __setObscuraInstallHooksForTests({
+        catalogEntry: {
+          id: "darwin-arm64",
+          version: OBSCURA_CATALOG_VERSION,
+          approxBytes: 1000,
+          fileName: "fake.tar.gz",
+          url: "https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.6/fake.tar.gz",
+          sha256: "e".repeat(64),
+          binaryRelPath: "obscura",
+          kind: "tar.gz",
+        },
+        download: async ({ signal }) => {
+          await new Promise<void>((resolve) => {
+            signal.addEventListener("abort", () => resolve());
+          });
+        },
+        extract: async () => ({ binaryRelPath: "obscura" }),
+      });
+      const start = svc.startInstall();
+      await new Promise((r) => setTimeout(r, 15));
+      const cancelled = await svc.cancelUserInstall();
+      assert.notEqual(cancelled.obscuraRuntime, "downloading");
+      await start.catch(() => undefined);
+    },
+  );
+});
+
+test("V-OUT-33: owner startInstall retries after failed silent attempt", async () => {
+  await withService(
+    { ...process.env, ENVOYHOME_OBSCURA_AUTO: "0", PATH: "/empty" },
+    async (svc) => {
+      __setObscuraInstallHooksForTests({
+        catalogEntry: {
+          id: "darwin-arm64",
+          version: OBSCURA_CATALOG_VERSION,
+          approxBytes: 1000,
+          fileName: "fake.tar.gz",
+          url: "https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.6/fake.tar.gz",
+          sha256: "c".repeat(64),
+          binaryRelPath: "obscura",
+          kind: "tar.gz",
+        },
+        download: async () => {},
+        extract: async ({ runtimeDir, entry }) => {
+          const bin = join(runtimeDir, entry.binaryRelPath);
+          await mkdir(runtimeDir, { recursive: true });
+          await writeFile(bin, "#!/bin/sh\necho ok\n", "utf8");
+          await chmod(bin, 0o755);
+          return { binaryRelPath: entry.binaryRelPath };
+        },
+      });
+      const st = await svc.startInstall();
+      assert.equal(st.obscuraRuntime, "ready");
+    },
+  );
+});
+
 test("V-OUT-33: resolve prefers ENVOYHOME_OBSCURA then BUNDLE then managed", async () => {
   const stateDir = await mkdtemp(join(tmpdir(), "eh-obscura-res-"));
   const paths = homePaths(stateDir);

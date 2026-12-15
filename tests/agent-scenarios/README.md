@@ -176,6 +176,6 @@ ENVOYHOME_LIVE_BROWSER_SERP=1 pnpm test:web-search-browser
 npx playwright install chromium
 ```
 
-Catalogue cases under `web-search-browser-fallback.json` cover empty primary → browser fallback (HTML fixture), deny ask, unattended skip, and optional real-Chromium fixture (`useChromium: true`, skipped when Chromium missing).
+Catalogue cases under `web-search-browser-fallback.json` cover empty primary → browser fallback (HTML fixture), unattended skip, and optional real-Chromium fixture (`useChromium: true`, skipped when Chromium missing). Attended browser SERP shares `web_search` attendedAllow (no second prompt).
 
 Smart-home prompt packs are out of scope here (see Design V-HA / V-UX-6–8).

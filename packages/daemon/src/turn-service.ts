@@ -128,6 +128,7 @@ import {
   type SessionPurpose,
 } from "./home-intent.js";
 import { recordToolInvokeStyle } from "./tool-invoke-stats.js";
+import { waitForApprovalAnswer as waitForApprovalDecision } from "./approval-turn-wait.js";
 
 export interface TurnWireResult {
   turnId: string;
@@ -354,6 +355,17 @@ export class TurnService {
     this.policy = new PolicyStore(paths);
     this.privacyMode = new PrivacyModeStore(paths);
     this.mediaGenerate = new MediaGenerateStore(paths);
+  }
+
+  private waitForApprovalAnswer(
+    record: ActiveTurn,
+    approvalId: string,
+  ): Promise<"allow" | "deny"> {
+    return waitForApprovalDecision(
+      record.approvalWaiters,
+      (id) => this.approvals.findApprovalById(id),
+      approvalId,
+    );
   }
 
   /** Fail-closed: prune wakes parked ask_user (tool emits); else notify UI. */
@@ -2779,10 +2791,7 @@ ${lines.join("\n")}
       onApprovalNeeded: (row) => {
         this.emit("home:approval-needed", wireApproval(row));
       },
-      waitForAnswer: (approvalId) =>
-        new Promise<"allow" | "deny">((resolve) => {
-          record.approvalWaiters.set(approvalId, resolve);
-        }),
+      waitForAnswer: (approvalId) => this.waitForApprovalAnswer(record, approvalId),
     });
 
     const sessionDir = this.sessions.sessionDir(input.accountId, input.sessionId);
@@ -3268,10 +3277,7 @@ ${lines.join("\n")}
       onApprovalNeeded: (row) => {
         this.emit("home:approval-needed", wireApproval(row));
       },
-      waitForAnswer: (approvalId) =>
-        new Promise<"allow" | "deny">((resolve) => {
-          record.approvalWaiters.set(approvalId, resolve);
-        }),
+      waitForAnswer: (approvalId) => this.waitForApprovalAnswer(record, approvalId),
     });
 
     const sessionDir = this.sessions.sessionDir(input.accountId, input.sessionId);

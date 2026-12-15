@@ -1394,6 +1394,57 @@ export function createDispatcher(deps: RouterDeps) {
         const { getDocumentExportStatus } = await import("./document-export-lo.js");
         return await getDocumentExportStatus();
       }
+      case "home.getObscuraInstallStatus": {
+        const { getObscuraInstallService } = await import("./obscura-install.js");
+        const svc = getObscuraInstallService();
+        if (!svc) {
+          throwRpc(
+            TRANSPORT_CODE_BAD_PARAMS,
+            "bad_params",
+            "obscura install service unavailable",
+          );
+        }
+        return svc.getStatus();
+      }
+      case "home.installObscura": {
+        const { getObscuraInstallService } = await import("./obscura-install.js");
+        const svc = getObscuraInstallService();
+        if (!svc) {
+          throwRpc(
+            TRANSPORT_CODE_BAD_PARAMS,
+            "bad_params",
+            "obscura install service unavailable",
+          );
+        }
+        return await svc.startInstall();
+      }
+      case "home.cancelObscuraInstall": {
+        const { getObscuraInstallService } = await import("./obscura-install.js");
+        const svc = getObscuraInstallService();
+        if (!svc) {
+          throwRpc(
+            TRANSPORT_CODE_BAD_PARAMS,
+            "bad_params",
+            "obscura install service unavailable",
+          );
+        }
+        return await svc.cancelUserInstall();
+      }
+      case "home.setObscuraInstallPreference": {
+        const { getObscuraInstallService } = await import("./obscura-install.js");
+        const svc = getObscuraInstallService();
+        if (!svc) {
+          throwRpc(
+            TRANSPORT_CODE_BAD_PARAMS,
+            "bad_params",
+            "obscura install service unavailable",
+          );
+        }
+        const patch: { auto?: boolean; declined?: boolean } = {};
+        if (typeof params.auto === "boolean") patch.auto = params.auto;
+        if (typeof params.declined === "boolean") patch.declined = params.declined;
+        return await svc.setPreference(patch);
+      }
       case "home.installLibreOffice": {
         const { getLibreOfficeInstallService } = await import("./libreoffice-install.js");
         const svc = getLibreOfficeInstallService();

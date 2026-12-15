@@ -63,7 +63,7 @@ export default {
   "browserControl.unattended": "Allow for schedules (needs grant)",
   "browserControl.ready": "Ready",
   "browserControl.notReady": "Not ready",
-  "browserControl.hint": "Attended chats ask before each browser action. Prefer Brave/Tavily for search; use browser for interactive pages.",
+  "browserControl.hint": "Standard policy runs browser actions without extra approval cards when enabled. Prefer Brave/Tavily for search; use browser for interactive pages.",
   "browserControl.saveFailed": "Impossibile salvare le impostazioni del browser.",
   "webSearch.lede": "Consente all’agente domestico di cercare sul Web pubblico. Predefinito: DuckDuckGo, poi Bing/Google/Baidu nel browser se serve (senza chiave API). Brave e Tavily richiedono una chiave API Owner.",
   "webSearch.enabled": "Abilita web_search",

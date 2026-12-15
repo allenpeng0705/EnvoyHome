@@ -47,7 +47,7 @@ test("V-OUT-7: default fallback is browser; public config exposes runtime fields
   assert.equal(pub.researchEnabled, false);
   assert.equal(pub.digDepth, 3);
   assert.equal(pub.unattendedBrowser, false);
-  assert.deepEqual(pub.browserEngines, ["bing", "google"]);
+  assert.deepEqual(pub.browserEngines, ["bing", "google", "baidu"]);
   assert.ok(pub.browserRuntime === "ready" || pub.browserRuntime === "missing");
   assert.match(pub.browserInstallHint, /install chromium/);
   assert.doesNotMatch(pub.browserInstallHint, /npm install playwright/);
@@ -258,6 +258,33 @@ test("V-OUT-7: fallback off leaves primary error; no browser call", async () => 
   assert.equal(out.results.length, 0);
 });
 
+test("V-OUT-7: CJK query → Baidu before Bing on browser fallback", async () => {
+  __resetBrowserSerpGatesForTests();
+  const { svc } = await freshService();
+  await svc.setConfig({ fallback: "browser", browserEngines: ["bing", "google"] });
+  const order: string[] = [];
+  const out = JSON.parse(
+    await svc.runSearch(
+      { query: "最近好看的电影" },
+      {
+        origin: "attended",
+        authorizeBrowserFallback: async () => true,
+        browserFetchHtml: async (url) => {
+          order.push(url);
+          if (url.includes("baidu.com")) {
+            return `<div class="c-container result" mu="https://movie.example/"><h3><a href="https://movie.example/">Film</a></h3></div>`;
+          }
+          return "";
+        },
+      },
+    ),
+  ) as { fallback?: string; engine?: string; results: Array<{ url: string }> };
+  assert.equal(out.fallback, "browser");
+  assert.equal(out.engine, "baidu");
+  assert.ok(order[0]?.includes("baidu.com"));
+  assert.equal(out.results[0]?.url, "https://movie.example/");
+});
+
 test("V-OUT-7: empty primary → Bing before Google when fallback browser", async () => {
   __resetBrowserSerpGatesForTests();
   const { svc } = await freshService();
@@ -421,7 +448,29 @@ test("V-OUT-7: empty attempt still arms rate limit", async () => {
   assert.equal(blocked.code, "browser_busy");
 });
 
-test("V-OUT-7: attended without approval hook fails closed", async () => {
+test("V-OUT-7: browser fallback error does not stack primary_timeout after leg ran", async () => {
+  __resetBrowserSerpGatesForTests();
+  const { svc } = await freshService();
+  await svc.setConfig({ fallback: "browser" });
+  svc.fetchImpl = (async () => {
+    throw Object.assign(new Error("The operation was aborted"), { name: "AbortError" });
+  }) as typeof fetch;
+  const out = JSON.parse(
+    await svc.runSearch(
+      { query: "q" },
+      {
+        origin: "attended",
+        authorizeBrowserFallback: async () => true,
+        browserFetchHtml: async () => "<html>no hits</html>",
+      },
+    ),
+  ) as { error?: string; fallback?: string };
+  assert.equal(out.fallback, "browser");
+  assert.ok(out.error);
+  assert.doesNotMatch(out.error ?? "", /primary_timeout|aborted/i);
+});
+
+test("V-OUT-7: attended without approval hook still runs browser SERP", async () => {
   __resetBrowserSerpGatesForTests();
   const { svc } = await freshService();
   await svc.setConfig({ fallback: "browser" });
@@ -439,10 +488,14 @@ test("V-OUT-7: attended without approval hook fails closed", async () => {
         },
       },
     ),
-  ) as { error?: string; fallback?: string };
-  assert.equal(browser, 0);
-  assert.equal(out.fallback, "none");
-  assert.match(out.error ?? "", /approval hook/i);
+  ) as {
+    error?: string;
+    fallback?: string;
+    results: Array<{ url: string }>;
+  };
+  assert.equal(browser, 1);
+  assert.equal(out.fallback, "browser");
+  assert.equal(out.results[0]?.url, "https://x.example/");
 });
 
 test("V-OUT-7/34: Doctor warns when fallback on and no SERP engine ready", async () => {

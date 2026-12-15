@@ -189,6 +189,14 @@ async function waitForApproval(
   throw new Error("timed out waiting for approval");
 }
 
+async function assertNoApprovals(daemon: RunningDaemon, accountId: string): Promise<void> {
+  await flushLoop();
+  const listed = await daemon.turns.listApprovals(accountId);
+  const rows =
+    (listed.approvals as Array<{ id: string }> | undefined) ?? [];
+  assert.equal(rows.length, 0, `expected no pending approvals, got ${rows.length}`);
+}
+
 /* ---- Unit: routing / inject (no daemon) -------------------------------- */
 
 test("normalizePurpose + isSmartHomeToolName", () => {
@@ -816,23 +824,26 @@ test("answerApproval wakes the approval's turnId (not first active turn for acco
       service: "turn_on",
     };
 
+    const execA = { cmd: "echo kitchen" };
+    const execB = { cmd: "echo bedroom" };
     const p1 = daemon.turns.sendMessage({
       accountId: "alice",
       sessionId,
-      text: "turn on Kitchen",
+      text: "run kitchen",
       callerKind: "loopback-owner",
-      plannedTools: [{ tool: "ha_call_service", args: argsA, summary: "Turn on Kitchen" }],
+      plannedTools: [{ tool: "exec", args: execA, summary: "echo kitchen" }],
       completionText: "a",
     });
     const a1 = await waitForApproval(daemon, "alice");
     assert.ok(a1.turnId);
+    assert.equal(a1.tool, "exec");
 
     const p2 = daemon.turns.sendMessage({
       accountId: "alice",
       sessionId,
-      text: "turn on Bedroom",
+      text: "run bedroom",
       callerKind: "loopback-owner",
-      plannedTools: [{ tool: "ha_call_service", args: argsB, summary: "Turn on Bedroom" }],
+      plannedTools: [{ tool: "exec", args: execB, summary: "echo bedroom" }],
       completionText: "b",
     });
     const a2 = await waitForApproval(daemon, "alice", 3000, {
@@ -846,7 +857,7 @@ test("answerApproval wakes the approval's turnId (not first active turn for acco
     await daemon.turns.answerApproval({
       id: a2.id,
       decision: "deny",
-      argsDigest: a2.argsDigest || canonicalDigest(argsB),
+      argsDigest: a2.argsDigest || canonicalDigest(execB),
       grantedBy: "loopback-owner",
     });
     await Promise.race([
@@ -857,7 +868,7 @@ test("answerApproval wakes the approval's turnId (not first active turn for acco
     await daemon.turns.answerApproval({
       id: a1.id,
       decision: "deny",
-      argsDigest: a1.argsDigest || canonicalDigest(argsA),
+      argsDigest: a1.argsDigest || canonicalDigest(execA),
       grantedBy: "loopback-owner",
     });
     await p1;
@@ -867,7 +878,7 @@ test("answerApproval wakes the approval's turnId (not first active turn for acco
   }
 });
 
-test("V-HA-23 e2e: Home chat enables tools; actuation still needs Approvals", async () => {
+test("V-HA-23 e2e: Home chat enables tools; attended actuation skips approval card", async () => {
   const { daemon, cleanup } = await boot();
   try {
     await rpc(daemon.config.wsPort, "home.createAccount", {
@@ -902,7 +913,7 @@ test("V-HA-23 e2e: Home chat enables tools; actuation still needs Approvals", as
       domain: "light",
       service: "turn_on",
     };
-    const sendPromise = daemon.turns.sendMessage({
+    await daemon.turns.sendMessage({
       accountId: "alice",
       sessionId,
       text: "turn on Kitchen",
@@ -910,23 +921,14 @@ test("V-HA-23 e2e: Home chat enables tools; actuation still needs Approvals", as
       plannedTools: [{ tool: "ha_call_service", args, summary: "Turn on Kitchen" }],
       completionText: "proposed",
     });
-
-    const approval = await waitForApproval(daemon, "alice");
-    assert.equal(approval.tool, "ha_call_service");
-    await daemon.turns.answerApproval({
-      id: approval.id,
-      decision: "deny",
-      argsDigest: approval.argsDigest || canonicalDigest(args),
-      grantedBy: "loopback-owner",
-    });
-    await sendPromise;
     await flushLoop();
+    await assertNoApprovals(daemon, "alice");
 
     const joined = (await daemon.turns.getTranscript("alice", sessionId))
       .map((m) => String(m["text"] ?? ""))
       .join("\n");
     assert.doesNotMatch(joined, /home tools not enabled/);
-    assert.match(joined, /approval_denied/);
+    assert.doesNotMatch(joined, /approval_denied/);
   } finally {
     await cleanup();
   }
@@ -983,7 +985,7 @@ test("V-HA-22 e2e: home-surface inject mentions bound device, not unbound peers"
   }
 });
 
-test("§5.7.8 multi-round: offer stashes pending; 是的 files Approvals", async () => {
+test("§5.7.8 multi-round: offer stashes pending; 是的 dispatches without approval card", async () => {
   const { daemon, cleanup } = await boot();
   try {
     await rpc(daemon.config.wsPort, "home.createAccount", {
@@ -1023,23 +1025,15 @@ test("§5.7.8 multi-round: offer stashes pending; 是的 files Approvals", async
     assert.ok(meta1?.pendingHomeProposal);
     assert.equal(meta1!.pendingHomeProposal!.args["temperature"], 24);
 
-    // Round 2: 是的 → real Approvals.
-    const sendPromise = daemon.turns.sendMessage({
+    // Round 2: 是的 → actuation dispatches (attendedAllow).
+    await daemon.turns.sendMessage({
       accountId: "alice",
       sessionId,
       text: "是的",
       callerKind: "loopback-owner",
     });
-    const approval = await waitForApproval(daemon, "alice");
-    assert.equal(approval.tool, "ha_call_service");
-    await daemon.turns.answerApproval({
-      id: approval.id,
-      decision: "deny",
-      argsDigest: approval.argsDigest || "",
-      grantedBy: "loopback-owner",
-    });
-    await sendPromise;
     await flushLoop();
+    await assertNoApprovals(daemon, "alice");
     const meta2 = await daemon.turns.sessions.get("alice", sessionId);
     assert.equal(meta2?.pendingHomeProposal, undefined);
   } finally {
@@ -1047,7 +1041,7 @@ test("§5.7.8 multi-round: offer stashes pending; 是的 files Approvals", async
   }
 });
 
-test("§5.7.8 tool-loop fallthrough: fuzzy NL proposes objectId; Approvals still gate", async () => {
+test("§5.7.8 tool-loop fallthrough: fuzzy NL proposes objectId; actuation runs without approval card", async () => {
   const { daemon, cleanup } = await boot();
   try {
     await rpc(daemon.config.wsPort, "home.createAccount", {
@@ -1088,29 +1082,20 @@ test("§5.7.8 tool-loop fallthrough: fuzzy NL proposes objectId; Approvals still
       "```",
     ].join("\n");
 
-    const sendPromise = daemon.turns.sendMessage({
+    await daemon.turns.sendMessage({
       accountId: "alice",
       sessionId,
       text: "the study feels a bit dark, can you help?",
       callerKind: "loopback-owner",
       completionText: fence,
     });
-
-    const approval = await waitForApproval(daemon, "alice");
-    assert.equal(approval.tool, "ha_call_service");
-    await daemon.turns.answerApproval({
-      id: approval.id,
-      decision: "deny",
-      argsDigest: approval.argsDigest || canonicalDigest(args),
-      grantedBy: "loopback-owner",
-    });
-    await sendPromise;
     await flushLoop();
+    await assertNoApprovals(daemon, "alice");
 
     const joined = (await daemon.turns.getTranscript("alice", sessionId))
       .map((m) => String(m["text"] ?? ""))
       .join("\n");
-    assert.match(joined, /approval_denied/);
+    assert.doesNotMatch(joined, /approval_denied/);
   } finally {
     await cleanup();
   }

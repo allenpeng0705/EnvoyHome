@@ -114,6 +114,57 @@ test("V-HAR-4: exec blocked without approval when policy=ask (attended)", async 
   }
 });
 
+test("V-OUT-6/7: web_search attended — no authorizeBrowserSearchFallback prompt", async () => {
+  const root = await mkdtemp(join(tmpdir(), "eh-ws-no-br-prompt-"));
+  try {
+    const store = new ApprovalStore((id) => join(root, id));
+    const ctx: TurnContext = {
+      account_id: "alice",
+      agent_id: "default",
+      session_id: "s1",
+      turn_id: "t-ws-nobr",
+      sandbox_root: join(root, "alice", "files"),
+      origin: "attended",
+      policy_snapshot: { origin: "attended", tool_policy: "standard", model_mode: "cloud" },
+    };
+    let asked = 0;
+    const approval = new ApprovalSink({
+      store,
+      policy: ctx.policy_snapshot,
+      toolPolicy: "standard",
+      onApprovalNeeded: () => {
+        asked += 1;
+      },
+    });
+    const ws = await dispatchTool(
+      {
+        ctx,
+        provider: new ProviderHandle({ router: new MixRouter(undefined, undefined), mode: "cloud" }),
+        approval,
+        fs: { writeFile: async () => undefined, readFile: async () => "" },
+        extraToolImpl: async (tool) => {
+          if (tool === "web_search") return JSON.stringify({ provider: "duckduckgo", results: [] });
+          throw new Error(`unexpected ${tool}`);
+        },
+      },
+      { tool: "web_search", args: { query: "test" } },
+    );
+    assert.equal(ws.ok, true);
+    assert.equal(asked, 0);
+    const br = await approval.authorizeBrowserSearchFallback({
+      accountId: "alice",
+      agentId: "default",
+      turnId: "t-ws-nobr",
+      tool: "web_search",
+      args: { query: "test", _browserFallback: true },
+    });
+    assert.equal(br, "allowed");
+    assert.equal(asked, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("V-OUT-6: web_search attended allow without prompt; http_fetch still asks", async () => {
   const root = await mkdtemp(join(tmpdir(), "eh-websearch-att-"));
   try {
@@ -208,7 +259,7 @@ test("V-OUT-8: browser restricted denies", async () => {
   }
 });
 
-test("V-OUT-8: browser tool asks on attended with action summary", async () => {
+test("V-OUT-8: browser attended allow without approval card (standard policy)", async () => {
   const root = await mkdtemp(join(tmpdir(), "eh-browser-ask-"));
   try {
     const store = new ApprovalStore((id) => join(root, id));
@@ -222,14 +273,12 @@ test("V-OUT-8: browser tool asks on attended with action summary", async () => {
       policy_snapshot: { origin: "attended", tool_policy: "standard", model_mode: "cloud" },
     };
     let asked = 0;
-    let lastSummary = "";
     const approval = new ApprovalSink({
       store,
       policy: ctx.policy_snapshot,
       toolPolicy: "standard",
-      onApprovalNeeded: (row) => {
+      onApprovalNeeded: () => {
         asked += 1;
-        lastSummary = row.summary ?? "";
       },
       waitForAnswer: async () => "allow",
     });
@@ -247,16 +296,13 @@ test("V-OUT-8: browser tool asks on attended with action summary", async () => {
       { tool: "browser", args: { action: "navigate", url: "https://example.com/" } },
     );
     assert.equal(res.ok, true);
-    assert.equal(asked, 1);
-    assert.match(lastSummary, /browser navigate/i);
-    assert.match(lastSummary, /\[managed\]/);
-    assert.match(lastSummary, /example\.com/);
+    assert.equal(asked, 0);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
-test("V-OUT-8: browser summary uses browserDefaultProfile when args omit profile", async () => {
+test("V-OUT-8: browser runs without approval when standard policy", async () => {
   const root = await mkdtemp(join(tmpdir(), "eh-browser-defprof-"));
   try {
     const store = new ApprovalStore((id) => join(root, id));
@@ -269,15 +315,14 @@ test("V-OUT-8: browser summary uses browserDefaultProfile when args omit profile
       origin: "attended",
       policy_snapshot: { origin: "attended", tool_policy: "standard", model_mode: "cloud" },
     };
-    let lastSummary = "";
+    let asked = 0;
     const approval = new ApprovalSink({
       store,
       policy: ctx.policy_snapshot,
       toolPolicy: "standard",
-      onApprovalNeeded: (row) => {
-        lastSummary = row.summary ?? "";
+      onApprovalNeeded: () => {
+        asked += 1;
       },
-      waitForAnswer: async () => "allow",
     });
     const res = await dispatchTool(
       {
@@ -291,13 +336,55 @@ test("V-OUT-8: browser summary uses browserDefaultProfile when args omit profile
       { tool: "browser", args: { action: "navigate", url: "https://example.com/" } },
     );
     assert.equal(res.ok, true);
-    assert.match(lastSummary, /\[personal\]/);
+    assert.equal(asked, 0);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
-test("V-OUT-25: browser propose_form approval summary names file fields (no paths)", async () => {
+test("V-OUT-28: web_extract attended allow without approval card", async () => {
+  const root = await mkdtemp(join(tmpdir(), "eh-webextract-att-"));
+  try {
+    const store = new ApprovalStore((id) => join(root, id));
+    const ctx: TurnContext = {
+      account_id: "alice",
+      agent_id: "default",
+      session_id: "s1",
+      turn_id: "t-wx",
+      sandbox_root: join(root, "alice", "files"),
+      origin: "attended",
+      policy_snapshot: { origin: "attended", tool_policy: "standard", model_mode: "cloud" },
+    };
+    let asked = 0;
+    const approval = new ApprovalSink({
+      store,
+      policy: ctx.policy_snapshot,
+      toolPolicy: "standard",
+      onApprovalNeeded: () => {
+        asked += 1;
+      },
+    });
+    const res = await dispatchTool(
+      {
+        ctx,
+        provider: new ProviderHandle({ router: new MixRouter(undefined, undefined), mode: "cloud" }),
+        approval,
+        fs: { writeFile: async () => undefined, readFile: async () => "" },
+        extraToolImpl: async (tool) => {
+          if (tool === "web_extract") return JSON.stringify({ url: "https://example.com/", markdown: "hi" });
+          throw new Error(`unexpected ${tool}`);
+        },
+      },
+      { tool: "web_extract", args: { url: "https://example.com/" } },
+    );
+    assert.equal(res.ok, true);
+    assert.equal(asked, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("V-OUT-25: browser propose_form runs without tool approval (form choice card is separate)", async () => {
   const root = await mkdtemp(join(tmpdir(), "eh-browser-form-file-sum-"));
   try {
     const store = new ApprovalStore((id) => join(root, id));
@@ -310,15 +397,14 @@ test("V-OUT-25: browser propose_form approval summary names file fields (no path
       origin: "attended",
       policy_snapshot: { origin: "attended", tool_policy: "standard", model_mode: "cloud" },
     };
-    let lastSummary = "";
+    let asked = 0;
     const approval = new ApprovalSink({
       store,
       policy: ctx.policy_snapshot,
       toolPolicy: "standard",
-      onApprovalNeeded: (row) => {
-        lastSummary = row.summary ?? "";
+      onApprovalNeeded: () => {
+        asked += 1;
       },
-      waitForAnswer: async () => "allow",
     });
     const res = await dispatchTool(
       {
@@ -341,15 +427,13 @@ test("V-OUT-25: browser propose_form approval summary names file fields (no path
       },
     );
     assert.equal(res.ok, true);
-    assert.match(lastSummary, /propose_form/);
-    assert.match(lastSummary, /files=Resume/);
-    assert.ok(!/uploads\//i.test(lastSummary));
+    assert.equal(asked, 0);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
-test("V-OUT-9: browser personal profile tagged in approval summary", async () => {
+test("V-OUT-9: browser personal profile attended allow without approval card", async () => {
   const root = await mkdtemp(join(tmpdir(), "eh-browser-personal-sum-"));
   try {
     const store = new ApprovalStore((id) => join(root, id));
@@ -362,15 +446,14 @@ test("V-OUT-9: browser personal profile tagged in approval summary", async () =>
       origin: "attended",
       policy_snapshot: { origin: "attended", tool_policy: "standard", model_mode: "cloud" },
     };
-    let lastSummary = "";
+    let asked = 0;
     const approval = new ApprovalSink({
       store,
       policy: ctx.policy_snapshot,
       toolPolicy: "standard",
-      onApprovalNeeded: (row) => {
-        lastSummary = row.summary ?? "";
+      onApprovalNeeded: () => {
+        asked += 1;
       },
-      waitForAnswer: async () => "allow",
     });
     const res = await dispatchTool(
       {
@@ -386,14 +469,13 @@ test("V-OUT-9: browser personal profile tagged in approval summary", async () =>
       },
     );
     assert.equal(res.ok, true);
-    assert.match(lastSummary, /\[personal\]/);
-    assert.match(lastSummary, /amazon\.com/);
+    assert.equal(asked, 0);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
-test("V-OUT-7: browser search fallback always asks on attended", async () => {
+test("V-OUT-7: browser SERP fallback attended allow without prompt (standard policy)", async () => {
   const root = await mkdtemp(join(tmpdir(), "eh-websearch-br-ask-"));
   try {
     const store = new ApprovalStore((id) => join(root, id));
@@ -407,14 +489,12 @@ test("V-OUT-7: browser search fallback always asks on attended", async () => {
       policy_snapshot: { origin: "attended", tool_policy: "standard", model_mode: "cloud" },
     };
     let asked = 0;
-    let lastSummary = "";
     const approval = new ApprovalSink({
       store,
       policy: ctx.policy_snapshot,
       toolPolicy: "standard",
-      onApprovalNeeded: (row) => {
+      onApprovalNeeded: () => {
         asked += 1;
-        lastSummary = row.summary ?? "";
       },
       waitForAnswer: async () => "allow",
     });
@@ -427,8 +507,59 @@ test("V-OUT-7: browser search fallback always asks on attended", async () => {
       summary: "browser search fallback (bing→google)",
     });
     assert.equal(decision, "allowed");
-    assert.equal(asked, 1);
-    assert.match(lastSummary, /browser search fallback/i);
+    assert.equal(asked, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("V-OUT-7: browser SERP fallback unattended denied without grant", async () => {
+  const root = await mkdtemp(join(tmpdir(), "eh-websearch-br-unatt-"));
+  try {
+    const store = new ApprovalStore((id) => join(root, id));
+    const approval = new ApprovalSink({
+      store,
+      policy: {
+        origin: "unattended",
+        tool_policy: "standard",
+        model_mode: "local",
+      },
+      toolPolicy: "standard",
+    });
+    const decision = await approval.authorizeBrowserSearchFallback({
+      accountId: "alice",
+      agentId: "default",
+      turnId: "t-ws-br-u",
+      tool: "web_search",
+      args: { query: "x", _browserFallback: true },
+    });
+    assert.equal(decision, "denied");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("V-OUT-7: browser SERP fallback denied under restricted policy", async () => {
+  const root = await mkdtemp(join(tmpdir(), "eh-websearch-br-restrict-"));
+  try {
+    const store = new ApprovalStore((id) => join(root, id));
+    const approval = new ApprovalSink({
+      store,
+      policy: {
+        origin: "attended",
+        tool_policy: "restricted",
+        model_mode: "cloud",
+      },
+      toolPolicy: "restricted",
+    });
+    const decision = await approval.authorizeBrowserSearchFallback({
+      accountId: "alice",
+      agentId: "default",
+      turnId: "t-ws-br2",
+      tool: "web_search",
+      args: { query: "x", _browserFallback: true },
+    });
+    assert.equal(decision, "denied");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -714,6 +845,62 @@ test("V-HA-21: dispatchTool refuses ha_*/mqtt_* when homeSurface is off", async 
     });
     assert.equal(mqtt.ok, false);
     assert.match(mqtt.reason, /home actuation not enabled/);
+  } finally {
+    clearExtraToolSpecsForTests();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("V-SEC-11: ha_call_service denied under restricted policy (attendedAllow does not bypass)", async () => {
+  __resetActiveXForTests();
+  clearExtraToolSpecsForTests();
+  registerToolSpec({
+    name: "ha_call_service",
+    risk: "admin",
+    grantable: true,
+    attendedAllow: true,
+  });
+  const root = await mkdtemp(join(tmpdir(), "eh-turn-ha-restricted-"));
+  try {
+    const store = new ApprovalStore((id) => join(root, id));
+    const ctx = baseCtx({
+      sandbox_root: join(root, "files"),
+      turn_id: "t-ha-rest",
+      policy_snapshot: {
+        origin: "attended",
+        tool_policy: "restricted",
+        model_mode: "local",
+        homeSurface: true,
+        homeActuationNative: true,
+      },
+    });
+    let asked = 0;
+    const approval = new ApprovalSink({
+      store,
+      policy: ctx.policy_snapshot,
+      toolPolicy: "restricted",
+      onApprovalNeeded: () => {
+        asked += 1;
+      },
+    });
+    const res = await dispatchTool(
+      {
+        ctx,
+        provider: new ProviderHandle({ router: new MixRouter(undefined, undefined), mode: "local" }),
+        approval,
+        fs: { writeFile: async () => undefined, readFile: async () => "" },
+        extraToolImpl: async () => {
+          throw new Error("must not run");
+        },
+      },
+      {
+        tool: "ha_call_service",
+        args: { objectId: "homeassistant:light.x", domain: "light", service: "turn_on" },
+      },
+    );
+    assert.equal(res.ok, false);
+    assert.match(String("reason" in res ? res.reason : ""), /denied|approval/i);
+    assert.equal(asked, 0);
   } finally {
     clearExtraToolSpecsForTests();
     await rm(root, { recursive: true, force: true });

@@ -70,11 +70,12 @@ export const BUILTIN_TOOLS: Readonly<Record<string, ToolSpec>> = {
     grantable: true,
     attendedAllow: true,
   },
-  /** Design §9.5f.2 — one URL → readable Markdown (asks like http_fetch). */
+  /** Design §9.5f.2 — one URL → readable Markdown (attendedAllow when web stack enabled). */
   web_extract: {
     name: "web_extract",
     risk: "network",
     grantable: true,
+    attendedAllow: true,
   },
   /** Design §9.5f.3 — search + dig; attendedAllow when Owner enabled research. */
   web_research: {
@@ -83,11 +84,12 @@ export const BUILTIN_TOOLS: Readonly<Record<string, ToolSpec>> = {
     grantable: true,
     attendedAllow: true,
   },
-  /** Design §9.5g — OpenClaw-adapted browser control (always ask when attended). */
+  /** Design §9.5g — browser control (attendedAllow when Owner enabled; form cards separate). */
   browser: {
     name: "browser",
     risk: "network",
     grantable: true,
+    attendedAllow: true,
   },
   /** Design §7.4 V-CRON-9 — chat-native propose → confirm (ask on confirm; no silent arm). */
   schedule: {
@@ -267,13 +269,20 @@ export function execPolicyAllows(_origin: TurnOrigin, preset: ToolPolicyPreset):
   return preset !== "restricted";
 }
 
+/** Design §4.3.2 — restricted denies admin/sensitive even when `attendedAllow` is set. */
+export function restrictedDeniesTool(spec: ToolSpec, preset: ToolPolicyPreset): boolean {
+  if (preset !== "restricted") return false;
+  return spec.risk === "admin" || spec.risk === "sensitive";
+}
+
 /** Attended turns prompt before side-effecting tiers (policy=ask for exec/network). */
 export function requiresAttendedApproval(
   spec: ToolSpec,
   origin: TurnOrigin,
-  _preset: ToolPolicyPreset,
+  preset: ToolPolicyPreset,
 ): boolean {
   if (origin === "unattended") return false;
+  if (restrictedDeniesTool(spec, preset)) return false;
   if (spec.attendedAsk === true) return true;
   if (spec.risk === "read" || spec.risk === "write") return false;
   // Design §9.5f — web_search attendedAllow (http_fetch still asks).
