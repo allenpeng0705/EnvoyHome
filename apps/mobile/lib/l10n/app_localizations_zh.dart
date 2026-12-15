@@ -706,40 +706,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get llmFilterAny => '智能 / 任意';
 
   @override
-  String get llmFilterAnyHint =>
-      'Cloud and local are both eligible. Auto-switch picks when enabled.';
+  String get llmFilterAnyHint => '云端与本地均可；开启自动切换时会自动选择。';
 
   @override
   String get llmFilterCloud => '仅云端';
 
   @override
-  String get llmFilterCloudHint =>
-      'Only cloud providers. Local engines stay available for later.';
+  String get llmFilterCloudHint => '仅使用云端提供商；本地引擎仍可在之后使用。';
 
   @override
   String get llmFilterLocal => '仅本地';
 
   @override
-  String get llmFilterLocalHint =>
-      'Every profile uses the home local model. Applies household-wide.';
+  String get llmFilterLocalHint => '所有配置文件均使用家庭本地模型，对整个家庭生效。';
 
   @override
   String get llmAutoSwitch => '自动切换模型';
 
   @override
-  String get llmAutoSwitchHint =>
-      'When Smart Routing is on, pick a model per task (quality then cost).';
+  String get llmAutoSwitchHint => '智能路由开启时，按任务选择模型（先质量后成本）。';
 
   @override
-  String get llmSoftFallback => 'If local is down, use cloud';
+  String get llmSoftFallback => '本地不可用时使用云端';
 
   @override
-  String get llmSoftFallbackHint =>
-      'Under Local only: one soft-fallback to the cloud default when local is unavailable or fails. Privacy Mode never falls back.';
+  String get llmSoftFallbackHint => '「仅本地」模式下：本地不可用或失败时，可一次性软回退到云端默认。隐私模式永不回退。';
 
   @override
-  String get llmSoftFallbackOwnerOnly =>
-      'Only the household Owner can change soft-fallback.';
+  String get llmSoftFallbackOwnerOnly => '仅家庭机主可更改软回退设置。';
 
   @override
   String get llmLocalDownloadHint => '在 Hugging Face 搜索并将 GGUF 文件下载到家庭主机。';
@@ -1076,6 +1070,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get webSearchObscuraInstallFailed => 'Obscura 安装失败';
+
+  @override
+  String get webSearchObscuraInstallStarted => '已在守护进程主机上开始安装 Obscura。';
+
+  @override
+  String get webSearchNotReadyOwnerHint =>
+      '请在下方安装 Obscura（或安装 Chromium），或关闭浏览器回退以仅使用 DuckDuckGo。';
+
+  @override
+  String get webSearchNotReadyMemberHint => '请让户主在已配对的主人设备上打开「连接 → 网页搜索」完成安装。';
 
   @override
   String get webSearchSerpBrowserEngine => '浏览器搜索引擎';
@@ -1844,39 +1848,38 @@ class AppLocalizationsZh extends AppLocalizations {
   String get modelsOwnerTrusted => '本地引擎状态需要受信任的机主设备。';
 
   @override
-  String get modelsSectionProviders => 'Cloud providers';
+  String get modelsSectionProviders => '云端提供商';
 
   @override
-  String get modelsSectionProvidersHint =>
-      'Add API keys and set the cloud default. Chat still follows Routing.';
+  String get modelsSectionProvidersHint => '添加 API 密钥并设置云端默认；对话仍遵循路由设置。';
 
   @override
-  String get modelsSectionLocal => 'Local on this home';
+  String get modelsSectionLocal => '本家庭本地';
 
   @override
   String get modelsSectionLocalHint =>
       '对话同一时间只用一种本地引擎。桌面端 Strata 排在首位；轻量对话可用 llama.cpp 或 Ollama。';
 
   @override
-  String get modelsAddProvider => 'Add cloud provider';
+  String get modelsAddProvider => '添加云端提供商';
 
   @override
-  String get modelsApiKey => 'API key';
+  String get modelsApiKey => 'API 密钥';
 
   @override
-  String get modelsUpdateApiKey => 'Update API key';
+  String get modelsUpdateApiKey => '更新 API 密钥';
 
   @override
-  String get modelsAddApiKey => 'Add API key';
+  String get modelsAddApiKey => '添加 API 密钥';
 
   @override
-  String get modelsSaveKey => 'Save key';
+  String get modelsSaveKey => '保存密钥';
 
   @override
-  String get modelsRemove => 'Remove';
+  String get modelsRemove => '移除';
 
   @override
-  String get modelsUsed => 'Used';
+  String get modelsUsed => '已使用';
 
   @override
   String get modelsChatEngine => '对话引擎';
@@ -1885,41 +1888,41 @@ class AppLocalizationsZh extends AppLocalizations {
   String get modelsManagedOnHome => '由家庭主机管理';
 
   @override
-  String get modelsHasKey => 'Key on file';
+  String get modelsHasKey => '已保存密钥';
 
   @override
-  String get modelsMissingKey => 'No API key';
+  String get modelsMissingKey => '无 API 密钥';
 
   @override
-  String get modelsKeySaved => 'API key saved';
+  String get modelsKeySaved => 'API 密钥已保存';
 
   @override
-  String get modelsProviderAdded => 'Provider added';
+  String get modelsProviderAdded => '已添加提供商';
 
   @override
-  String get modelsProviderRemoved => 'Provider removed';
+  String get modelsProviderRemoved => '已移除提供商';
 
   @override
-  String get modelsPresetLabel => 'Preset';
+  String get modelsPresetLabel => '预设';
 
   @override
   String get modelsPresetHint =>
       '选择常用厂商，或用「自定义 OpenAI 兼容 / Anthropic 兼容」接入其他端点。';
 
   @override
-  String get modelsCustomId => 'Provider id';
+  String get modelsCustomId => '提供商 id';
 
   @override
   String get modelsBaseUrl => 'Base URL';
 
   @override
-  String get modelsModelId => 'Model id';
+  String get modelsModelId => '模型 id';
 
   @override
   String get modelsModelCustom => '自定义模型 id';
 
   @override
-  String get modelsLabelField => 'Label';
+  String get modelsLabelField => '标签';
 
   @override
   String get modelsVision => '视觉';
@@ -1964,7 +1967,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get modelsStrataRunningIdle => '已运行 — 点「启动」用于对话';
 
   @override
-  String get modelsStrataUse => 'Use for chat';
+  String get modelsStrataUse => '用于对话';
 
   @override
   String modelsRoutingNow(String filter) {
@@ -1975,19 +1978,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get modelsPoolCloudOnlyShort => '启动本地引擎时会询问是否改为「仅本地」。';
 
   @override
-  String get modelsOpenRouting => 'Change in Routing tab';
+  String get modelsOpenRouting => '在「路由」标签中更改';
 
   @override
   String modelsOfferLocalOnlyBody(String engine) {
-    return '$engine is ready. Switch Routing to Local only for every profile? Cloud soft-fallback still covers a down local when on.';
+    return '$engine 已就绪。是否将所有配置文件的路由切换为「仅本地」？开启软回退时，云端仍可在本地故障时兜底。';
   }
 
   @override
-  String get modelsTestFailed => 'Test failed';
+  String get modelsTestFailed => '测试失败';
 
   @override
   String modelsTestOkResult(String ms) {
-    return 'Test OK · $ms ms';
+    return '测试通过 · $ms ms';
   }
 
   @override

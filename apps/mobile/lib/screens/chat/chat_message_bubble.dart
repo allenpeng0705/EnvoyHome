@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../utils/open_external_url.dart';
 import 'chat_grounding.dart';
 import 'chat_helpers.dart';
 import 'chat_models.dart';
@@ -118,11 +121,16 @@ class ChatMessageBubble extends StatelessWidget {
             ),
             for (final url in groundingUrls) ...[
               const SizedBox(height: 4),
-              SelectableText(
-                url,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.primary,
-                  height: 1.3,
+              InkWell(
+                onTap: () => unawaited(openExternalUrl(url)),
+                child: Text(
+                  url,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                    decoration: TextDecoration.underline,
+                    decorationColor: theme.colorScheme.primary.withValues(alpha: 0.45),
+                    height: 1.3,
+                  ),
                 ),
               ),
             ],

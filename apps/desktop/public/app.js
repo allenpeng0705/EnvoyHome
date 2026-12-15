@@ -3132,7 +3132,7 @@ function chatWebGroundingMetaSuffix(g) {
 function chatWebGroundingLabel(g) {
   if (!g || typeof g !== "object") return "";
   const src = /** @type {{ source?: string }} */ (g).source;
-  if (src === "none" || !src) return t("chat.groundingNone");
+  if (src === "none" || !src) return "";
   const meta = chatWebGroundingMetaSuffix(g);
   const hitCount =
     typeof /** @type {{ hitCount?: number }} */ (g).hitCount === "number"

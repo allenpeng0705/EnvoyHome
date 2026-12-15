@@ -716,40 +716,35 @@ class AppLocalizationsJa extends AppLocalizations {
   String get llmFilterAny => 'スマート / 任意';
 
   @override
-  String get llmFilterAnyHint =>
-      'Cloud and local are both eligible. Auto-switch picks when enabled.';
+  String get llmFilterAnyHint => 'クラウドとローカルの両方が対象。自動切替がオンなら選択されます。';
 
   @override
   String get llmFilterCloud => 'クラウドのみ';
 
   @override
-  String get llmFilterCloudHint =>
-      'Only cloud providers. Local engines stay available for later.';
+  String get llmFilterCloudHint => 'クラウドプロバイダーのみ。ローカルエンジンは後で利用できます。';
 
   @override
   String get llmFilterLocal => 'ローカルのみ';
 
   @override
-  String get llmFilterLocalHint =>
-      'Every profile uses the home local model. Applies household-wide.';
+  String get llmFilterLocalHint => '各プロファイルはホームのローカルモデルを使用。世帯全体に適用。';
 
   @override
   String get llmAutoSwitch => '自動モデル切替';
 
   @override
-  String get llmAutoSwitchHint =>
-      'When Smart Routing is on, pick a model per task (quality then cost).';
+  String get llmAutoSwitchHint => 'スマートルーティング時はタスクごとにモデルを選択（品質→コスト）。';
 
   @override
-  String get llmSoftFallback => 'If local is down, use cloud';
+  String get llmSoftFallback => 'ローカル不可時はクラウドを使用';
 
   @override
   String get llmSoftFallbackHint =>
-      'Under Local only: one soft-fallback to the cloud default when local is unavailable or fails. Privacy Mode never falls back.';
+      'ローカルのみのとき：ローカルが使えない場合にクラウド既定へ一度だけソフトフォールバック。プライバシーモードはフォールバックしません。';
 
   @override
-  String get llmSoftFallbackOwnerOnly =>
-      'Only the household Owner can change soft-fallback.';
+  String get llmSoftFallbackOwnerOnly => 'ソフトフォールバックを変更できるのは世帯オーナーのみです。';
 
   @override
   String get llmLocalDownloadHint =>
@@ -1063,37 +1058,48 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get webSearchObscuraInstallHintNote =>
-      'デスクトップ版は Obscura を同梱（または初回起動でデーモンが自動インストール）。EnvoyHome を動かすホーム PC（このスマホではない）で ENVOYHOME_OBSCURA / PATH を上書き後、設定を開き直してください。';
+      'インストールはデーモンを動かすホーム PC で行われます（このスマホではありません）。下のボタンで開始できます。';
 
   @override
-  String get webSearchObscuraDownloading =>
-      'Downloading Obscura on daemon host…';
+  String get webSearchObscuraDownloading => 'デーモンホストで Obscura をダウンロード中…';
 
   @override
-  String get webSearchObscuraFailed => 'Obscura install failed on daemon host';
+  String get webSearchObscuraFailed => 'デーモンホストでの Obscura インストールに失敗';
 
   @override
   String get webSearchObscuraDownloadingNote =>
-      'Download in progress on the EnvoyHome host. Refresh status or open Connections on desktop.';
+      'EnvoyHome ホストでダウンロード中。状態を更新するか、デスクトップの接続を開いてください。';
 
   @override
   String get webSearchObscuraFailedNote =>
-      'Install did not finish — tap Install to retry.';
+      'インストールが完了していません — インストールを再試行してください。';
 
   @override
-  String get webSearchObscuraInstall => 'Install Obscura on host';
+  String get webSearchObscuraInstall => 'ホストに Obscura をインストール';
 
   @override
-  String get webSearchObscuraCancel => 'Cancel download';
+  String get webSearchObscuraCancel => 'ダウンロードをキャンセル';
 
   @override
-  String get webSearchObscuraRefresh => 'Refresh status';
+  String get webSearchObscuraRefresh => '状態を更新';
 
   @override
-  String get webSearchObscuraNotNow => 'Not now';
+  String get webSearchObscuraNotNow => '後で';
 
   @override
-  String get webSearchObscuraInstallFailed => 'Obscura install failed';
+  String get webSearchObscuraInstallFailed => 'Obscura のインストールに失敗';
+
+  @override
+  String get webSearchObscuraInstallStarted =>
+      'デーモンホストで Obscura のインストールを開始しました。';
+
+  @override
+  String get webSearchNotReadyOwnerHint =>
+      '下で Obscura をインストール（または下の Chromium）、またはブラウザフォールバックをオフにして DuckDuckGo のみに。';
+
+  @override
+  String get webSearchNotReadyMemberHint =>
+      '世帯オーナーに、オーナー端末の「接続 → Web 検索」でホスト側を設定してもらってください。';
 
   @override
   String get webSearchSerpBrowserEngine => 'ブラウザ SERP エンジン';
@@ -1629,35 +1635,35 @@ class AppLocalizationsJa extends AppLocalizations {
   String get chatBusyTurn => '現在の返信が終わるまで待つか、キャンセルしてください。';
 
   @override
-  String get chatSaveWorkflowTurn => 'Save last turn as workflow';
+  String get chatSaveWorkflowTurn => '直近のターンをワークフローとして保存';
 
   @override
   String get chatSaveWorkflowTurnNone =>
-      'No finished turn to save — run a chat turn with tools first.';
+      '保存できる完了ターンがありません — まずツール付きチャットターンを実行してください。';
 
   @override
-  String get chatSaveWorkflowTurnConfirmTitle => 'Save as workflow?';
+  String get chatSaveWorkflowTurnConfirmTitle => 'ワークフローとして保存しますか？';
 
   @override
   String get chatSaveWorkflowTurnConfirmBody =>
-      'Creates a disabled workflow from the last turn\'s tool steps. Review and enable it under Workflows.';
+      '直近ターンのツール手順から無効なワークフローを作成します。ワークフローで確認して有効化してください。';
 
   @override
   String get chatSaveWorkflowSuggestKeyword =>
-      'Add a spoken keyword phrase (workflow stays disabled until you turn it on)';
+      '音声キーワードを追加（有効化するまでワークフローは無効のまま）';
 
   @override
   String chatSaveWorkflowTurnDone(String id) {
-    return 'Workflow saved (disabled): $id';
+    return 'ワークフローを保存しました（無効）: $id';
   }
 
   @override
   String chatWorkflowAutoSaved(String id) {
-    return 'Workflow auto-saved (disabled): $id';
+    return 'ワークフローを自動保存しました（無効）: $id';
   }
 
   @override
-  String get chatOpenWorkflow => 'Open';
+  String get chatOpenWorkflow => '開く';
 
   @override
   String get chatEmptyAction => 'チャットを空に';
@@ -1762,10 +1768,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get chatGroundingRuntimeMissingHint =>
-      'Install Obscura or Chromium on the EnvoyHome host (Connections → Web search).';
+      'EnvoyHome ホストに Obscura または Chromium をインストール（接続 → Web 検索）。';
 
   @override
-  String get chatGroundingOpenWebSearch => 'Open Web search settings';
+  String get chatGroundingOpenWebSearch => 'Web 検索の設定を開く';
 
   @override
   String get chatGroundingNone => '出典：モデル知識（このターンではウェブ検索なし）';
@@ -1868,152 +1874,151 @@ class AppLocalizationsJa extends AppLocalizations {
   String get modelsOwnerTrusted => 'ローカルエンジン状態には所有者信頼デバイスが必要です。';
 
   @override
-  String get modelsSectionProviders => 'Cloud providers';
+  String get modelsSectionProviders => 'クラウドプロバイダー';
 
   @override
   String get modelsSectionProvidersHint =>
-      'Add API keys and set the cloud default. Chat still follows Routing.';
+      'API キーを追加しクラウド既定を設定。チャットはルーティングに従います。';
 
   @override
-  String get modelsSectionLocal => 'Local on this home';
+  String get modelsSectionLocal => 'このホームのローカル';
 
   @override
   String get modelsSectionLocalHint =>
-      'One local engine at a time for chat. Strata first on desktop; llama.cpp or Ollama for lighter local chat.';
+      'チャット用ローカルエンジンは同時に1つ。デスクトップは Strata 優先；軽量なら llama.cpp や Ollama。';
 
   @override
-  String get modelsAddProvider => 'Add cloud provider';
+  String get modelsAddProvider => 'クラウドプロバイダーを追加';
 
   @override
-  String get modelsApiKey => 'API key';
+  String get modelsApiKey => 'API キー';
 
   @override
-  String get modelsUpdateApiKey => 'Update API key';
+  String get modelsUpdateApiKey => 'API キーを更新';
 
   @override
-  String get modelsAddApiKey => 'Add API key';
+  String get modelsAddApiKey => 'API キーを追加';
 
   @override
-  String get modelsSaveKey => 'Save key';
+  String get modelsSaveKey => 'キーを保存';
 
   @override
-  String get modelsRemove => 'Remove';
+  String get modelsRemove => '削除';
 
   @override
-  String get modelsUsed => 'Used';
+  String get modelsUsed => '使用';
 
   @override
-  String get modelsChatEngine => 'Chat engine';
+  String get modelsChatEngine => 'チャットエンジン';
 
   @override
-  String get modelsManagedOnHome => 'Managed on home';
+  String get modelsManagedOnHome => 'ホームで管理';
 
   @override
-  String get modelsHasKey => 'Key on file';
+  String get modelsHasKey => 'キー登録済み';
 
   @override
-  String get modelsMissingKey => 'No API key';
+  String get modelsMissingKey => 'API キーなし';
 
   @override
-  String get modelsKeySaved => 'API key saved';
+  String get modelsKeySaved => 'API キーを保存しました';
 
   @override
-  String get modelsProviderAdded => 'Provider added';
+  String get modelsProviderAdded => 'プロバイダーを追加しました';
 
   @override
-  String get modelsProviderRemoved => 'Provider removed';
+  String get modelsProviderRemoved => 'プロバイダーを削除しました';
 
   @override
-  String get modelsPresetLabel => 'Preset';
+  String get modelsPresetLabel => 'プリセット';
 
   @override
   String get modelsPresetHint =>
-      'Pick a popular provider, or Custom OpenAI-compatible / Anthropic-compatible for any other endpoint.';
+      '人気プロバイダー、または Custom OpenAI/Anthropic 互換で任意エンドポイント。';
 
   @override
-  String get modelsCustomId => 'Provider id';
+  String get modelsCustomId => 'プロバイダー ID';
 
   @override
-  String get modelsBaseUrl => 'Base URL';
+  String get modelsBaseUrl => 'ベース URL';
 
   @override
-  String get modelsModelId => 'Model id';
+  String get modelsModelId => 'モデル ID';
 
   @override
-  String get modelsModelCustom => 'Custom model id';
+  String get modelsModelCustom => 'カスタムモデル ID';
 
   @override
-  String get modelsLabelField => 'Label';
+  String get modelsLabelField => 'ラベル';
 
   @override
   String get modelsVision => 'Vision';
 
   @override
-  String get modelsNeedsApiKey => 'This provider needs an API key.';
+  String get modelsNeedsApiKey => 'このプロバイダーには API キーが必要です。';
 
   @override
-  String get modelsApiKeyOptional => 'API key (optional)';
+  String get modelsApiKeyOptional => 'API キー（任意）';
 
   @override
-  String get modelsAddNeedId => 'Enter a provider id.';
+  String get modelsAddNeedId => 'プロバイダー ID を入力してください。';
 
   @override
-  String get modelsAddNeedModel => 'Enter a model id.';
+  String get modelsAddNeedModel => 'モデル ID を入力してください。';
 
   @override
-  String get modelsAddNeedBaseUrl => 'Enter a base URL.';
+  String get modelsAddNeedBaseUrl => 'ベース URL を入力してください。';
 
   @override
   String get modelsStrata => 'Strata';
 
   @override
-  String get modelsStrataHint =>
-      'Install packs on the home Mac, then tap Start — same as desktop.';
+  String get modelsStrataHint => 'ホーム Mac にパックをインストールし開始 — デスクトップと同じ。';
 
   @override
   String get modelsStrataNotReady =>
-      'Not installed or no pack yet — use desktop Local Model → Strata first.';
+      '未インストールまたはパックなし — 先にデスクトップのローカルモデル → Strata。';
 
   @override
-  String get modelsStrataStart => 'Start';
+  String get modelsStrataStart => '開始';
 
   @override
-  String get modelsStrataStop => 'Stop';
+  String get modelsStrataStop => '停止';
 
   @override
-  String get modelsStrataStarting => 'Starting…';
+  String get modelsStrataStarting => '開始中…';
 
   @override
-  String get modelsStrataInUse => 'In use for chat';
+  String get modelsStrataInUse => 'チャットで使用中';
 
   @override
-  String get modelsStrataRunningIdle => 'Running — tap Start for chat';
+  String get modelsStrataRunningIdle => '実行中 — チャット用に開始をタップ';
 
   @override
-  String get modelsStrataUse => 'Use for chat';
+  String get modelsStrataUse => 'チャットに使用';
 
   @override
   String modelsRoutingNow(String filter) {
-    return 'Chat routing: $filter';
+    return 'チャットルーティング: $filter';
   }
 
   @override
   String get modelsPoolCloudOnlyShort => 'ローカルを開始するとき、ここで一度ローカルのみへ切り替えるか聞かれます。';
 
   @override
-  String get modelsOpenRouting => 'Change in Routing tab';
+  String get modelsOpenRouting => 'ルーティングタブで変更';
 
   @override
   String modelsOfferLocalOnlyBody(String engine) {
-    return '$engine is ready. Switch Routing to Local only for every profile? Cloud soft-fallback still covers a down local when on.';
+    return '$engine の準備ができました。全プロファイルをローカルのみに切り替えますか？オン時はクラウドのソフトフォールバックがローカル停止をカバーします。';
   }
 
   @override
-  String get modelsTestFailed => 'Test failed';
+  String get modelsTestFailed => 'テスト失敗';
 
   @override
   String modelsTestOkResult(String ms) {
-    return 'Test OK · $ms ms';
+    return 'テスト OK · $ms ms';
   }
 
   @override

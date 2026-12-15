@@ -4,7 +4,8 @@ import '../../l10n/app_localizations.dart';
 String? chatWebGroundingLabel(AppLocalizations l10n, Map<String, dynamic>? g) {
   if (g == null) return null;
   final src = g['source']?.toString() ?? 'none';
-  if (src == 'none' || src.isEmpty) return l10n.chatGroundingNone;
+  // Hide chip when no web tool ran — avoids clutter on every turn (desktop parity).
+  if (src == 'none' || src.isEmpty) return null;
   final engine = g['engine']?.toString().trim() ?? '';
   final provider = g['provider']?.toString().trim() ?? '';
   final meta = engine.isNotEmpty ? engine : provider;

@@ -2103,6 +2103,24 @@ abstract class AppLocalizations {
   /// **'Obscura install failed'**
   String get webSearchObscuraInstallFailed;
 
+  /// No description provided for @webSearchObscuraInstallStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Obscura install started on the daemon host.'**
+  String get webSearchObscuraInstallStarted;
+
+  /// No description provided for @webSearchNotReadyOwnerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Install Obscura below (or Chromium further down), or turn off browser fallback to use DuckDuckGo only.'**
+  String get webSearchNotReadyOwnerHint;
+
+  /// No description provided for @webSearchNotReadyMemberHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the household owner to fix Web search on the EnvoyHome host (Connections on an owner device).'**
+  String get webSearchNotReadyMemberHint;
+
   /// No description provided for @webSearchSerpBrowserEngine.
   ///
   /// In en, this message translates to:

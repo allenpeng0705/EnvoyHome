@@ -869,6 +869,7 @@ class _WebSearchTab extends StatefulWidget {
 }
 
 class _WebSearchTabState extends State<_WebSearchTab> {
+  Timer? _obscuraPollTimer;
   bool _enabled = true;
   String _provider = 'duckduckgo';
   bool _hasApiKey = false;
@@ -903,8 +904,33 @@ class _WebSearchTabState extends State<_WebSearchTab> {
 
   @override
   void dispose() {
+    _obscuraPollTimer?.cancel();
     _apiKeyCtrl.dispose();
     super.dispose();
+  }
+
+  void _syncObscuraPollTimer() {
+    _obscuraPollTimer?.cancel();
+    if (_obscuraRuntime == 'downloading') {
+      _obscuraPollTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+        unawaited(_pollObscuraStatus());
+      });
+    }
+  }
+
+  Future<void> _pollObscuraStatus() async {
+    final home = widget.session.session;
+    if (home == null || !_isOwnerDevice || !mounted) return;
+    try {
+      final st = await home.getObscuraInstallStatus();
+      if (!mounted) return;
+      final rt = st['obscuraRuntime']?.toString() ?? _obscuraRuntime;
+      if (rt != _obscuraRuntime || rt == 'ready') {
+        await _reload();
+      }
+    } catch (_) {
+      /* keep polling */
+    }
   }
 
   Future<void> _reload() async {
@@ -979,10 +1005,23 @@ class _WebSearchTabState extends State<_WebSearchTab> {
         _unavailableReason = cfg['unavailableReason']?.toString();
         _error = null;
       });
+      _syncObscuraPollTimer();
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = e.toString());
     }
+  }
+
+  Widget? _webSearchReadySubtitle(AppLocalizations l10n) {
+    if (_unavailableReason != null && _unavailableReason!.isNotEmpty) {
+      return Text(_unavailableReason!);
+    }
+    if (!_ready) {
+      return Text(
+        _isOwnerDevice ? l10n.webSearchNotReadyOwnerHint : l10n.webSearchNotReadyMemberHint,
+      );
+    }
+    return null;
   }
 
   Future<void> _installObscuraOnHost() async {
@@ -994,7 +1033,7 @@ class _WebSearchTabState extends State<_WebSearchTab> {
       await home.installObscura();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.webSearchSaved)),
+        SnackBar(content: Text(l10n.webSearchObscuraInstallStarted)),
       );
       await _reload();
     } catch (_) {
@@ -1106,9 +1145,7 @@ class _WebSearchTabState extends State<_WebSearchTab> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(_ready ? l10n.webSearchReady : l10n.webSearchNotReady),
-          subtitle: _unavailableReason == null || _unavailableReason!.isEmpty
-              ? null
-              : Text(_unavailableReason!),
+          subtitle: _webSearchReadySubtitle(l10n),
         ),
         // Compact host-engine status (same data desktop Connections shows).
         Card(
@@ -1127,6 +1164,13 @@ class _WebSearchTabState extends State<_WebSearchTab> {
                               ? l10n.webSearchObscuraFailed
                               : l10n.webSearchObscuraMissing,
                 ),
+                if (_obscuraRuntime == 'downloading') ...[
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(
+                    minHeight: 3,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ],
                 if (_obscuraRuntime == 'downloading') ...[
                   const SizedBox(height: 4),
                   Text(
@@ -1147,6 +1191,17 @@ class _WebSearchTabState extends State<_WebSearchTab> {
                             color: Theme.of(context).colorScheme.error,
                           ),
                     ),
+                ],
+                if ((_obscuraRuntime == 'missing' ||
+                        _obscuraRuntime == 'failed') &&
+                    (_obscuraInstallHint?.isNotEmpty ?? false)) ...[
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    _obscuraInstallHint!,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontFamily: 'monospace',
+                        ),
+                  ),
                 ],
                 const SizedBox(height: 4),
                 Text(
@@ -1284,14 +1339,6 @@ class _WebSearchTabState extends State<_WebSearchTab> {
           onChanged: !_isOwnerDevice || _busy || !enginesEnabled
               ? null
               : (v) => setState(() => _engineBaidu = v ?? false),
-        ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(
-            _browserRuntime == 'ready'
-                ? l10n.webSearchBrowserReady
-                : l10n.webSearchBrowserMissing,
-          ),
         ),
         // Auto + Obscura ready: Chromium install is optional — don't nudge.
         if ((browserPrimary || _browserFallback) &&

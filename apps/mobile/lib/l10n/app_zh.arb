@@ -155,9 +155,16 @@
   },
   "llmRoutingHint": "选择此配置文件允许的运行位置。",
   "llmFilterAny": "智能 / 任意",
+  "llmFilterAnyHint": "云端与本地均可；开启自动切换时会自动选择。",
   "llmFilterCloud": "仅云端",
+  "llmFilterCloudHint": "仅使用云端提供商；本地引擎仍可在之后使用。",
   "llmFilterLocal": "仅本地",
+  "llmFilterLocalHint": "所有配置文件均使用家庭本地模型，对整个家庭生效。",
   "llmAutoSwitch": "自动切换模型",
+  "llmAutoSwitchHint": "智能路由开启时，按任务选择模型（先质量后成本）。",
+  "llmSoftFallback": "本地不可用时使用云端",
+  "llmSoftFallbackHint": "「仅本地」模式下：本地不可用或失败时，可一次性软回退到云端默认。隐私模式永不回退。",
+  "llmSoftFallbackOwnerOnly": "仅家庭机主可更改软回退设置。",
   "llmCompactNow": "立即压缩记忆",
   "llmFlushEnabled": "刷新常驻笔记",
   "llmReviewEnabled": "学习写入前先审核",
@@ -240,6 +247,9 @@
   "webSearchObscuraRefresh": "刷新状态",
   "webSearchObscuraNotNow": "暂不",
   "webSearchObscuraInstallFailed": "Obscura 安装失败",
+  "webSearchObscuraInstallStarted": "已在守护进程主机上开始安装 Obscura。",
+  "webSearchNotReadyOwnerHint": "请在下方安装 Obscura（或安装 Chromium），或关闭浏览器回退以仅使用 DuckDuckGo。",
+  "webSearchNotReadyMemberHint": "请让户主在已配对的主人设备上打开「连接 → 网页搜索」完成安装。",
   "webSearchSerpBrowserEngine": "浏览器搜索引擎",
   "webSearchSerpBrowserEngineAuto": "自动（有 Obscura 则用，否则 Chromium）",
   "webSearchSerpBrowserEngineChromium": "Chromium",
@@ -553,7 +563,27 @@
   "modelsNotResponding": "无响应",
   "modelsDisabled": "已禁用",
   "modelsGguf": "磁盘上的 GGUF",
+  "modelsSectionProviders": "云端提供商",
+  "modelsSectionProvidersHint": "添加 API 密钥并设置云端默认；对话仍遵循路由设置。",
+  "modelsSectionLocal": "本家庭本地",
   "modelsSectionLocalHint": "对话同一时间只用一种本地引擎。桌面端 Strata 排在首位；轻量对话可用 llama.cpp 或 Ollama。",
+  "modelsAddProvider": "添加云端提供商",
+  "modelsApiKey": "API 密钥",
+  "modelsUpdateApiKey": "更新 API 密钥",
+  "modelsAddApiKey": "添加 API 密钥",
+  "modelsSaveKey": "保存密钥",
+  "modelsRemove": "移除",
+  "modelsUsed": "已使用",
+  "modelsHasKey": "已保存密钥",
+  "modelsMissingKey": "无 API 密钥",
+  "modelsKeySaved": "API 密钥已保存",
+  "modelsProviderAdded": "已添加提供商",
+  "modelsProviderRemoved": "已移除提供商",
+  "modelsPresetLabel": "预设",
+  "modelsCustomId": "提供商 id",
+  "modelsBaseUrl": "Base URL",
+  "modelsModelId": "模型 id",
+  "modelsLabelField": "标签",
   "modelsRoutingNow": "对话路由：{filter}",
   "@modelsRoutingNow": {
     "placeholders": {
@@ -561,6 +591,20 @@
     }
   },
   "modelsPoolCloudOnlyShort": "启动本地引擎时会询问是否改为「仅本地」。",
+  "modelsOpenRouting": "在「路由」标签中更改",
+  "modelsOfferLocalOnlyBody": "{engine} 已就绪。是否将所有配置文件的路由切换为「仅本地」？开启软回退时，云端仍可在本地故障时兜底。",
+  "@modelsOfferLocalOnlyBody": {
+    "placeholders": {
+      "engine": { "type": "String" }
+    }
+  },
+  "modelsTestFailed": "测试失败",
+  "modelsTestOkResult": "测试通过 · {ms} ms",
+  "@modelsTestOkResult": {
+    "placeholders": {
+      "ms": { "type": "String" }
+    }
+  },
   "modelsStrata": "Strata",
   "modelsStrataHint": "在家庭 Mac 上安装模型包后点「启动」— 与桌面相同。",
   "modelsStrataNotReady": "尚未安装或无包 — 请先在桌面「本地模型 → Strata」完成。",
@@ -569,6 +613,7 @@
   "modelsStrataStarting": "启动中…",
   "modelsStrataInUse": "对话使用中",
   "modelsStrataRunningIdle": "已运行 — 点「启动」用于对话",
+  "modelsStrataUse": "用于对话",
   "modelsChatEngine": "对话引擎",
   "modelsManagedOnHome": "由家庭主机管理",
   "modelsEnableLocal": "启用本地",

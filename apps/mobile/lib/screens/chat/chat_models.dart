@@ -29,6 +29,7 @@ class ChatBubble {
     this.artifactPath,
     this.artifactUrl,
     this.webGrounding,
+    this.turnId,
   });
   final String role;
   final String text;
@@ -42,6 +43,8 @@ class ChatBubble {
   final String? artifactUrl;
   /// Daemon tool provenance (`home:turn-finished` + transcript `webGrounding`).
   final Map<String, dynamic>? webGrounding;
+  /// Streaming chunks share a turn — coalesced on transcript reload.
+  final String? turnId;
 }
 
 /// Compact icon-only action — peer EnvoyGo `_EhBubbleIconButton` / EnvoyMesh Social.

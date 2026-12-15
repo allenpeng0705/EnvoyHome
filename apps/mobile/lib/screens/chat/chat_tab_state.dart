@@ -1067,14 +1067,34 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
       final wg = data['webGrounding'];
       if (wg is Map) webGrounding = Map<String, dynamic>.from(wg);
       if (draft != null && draft.isNotEmpty) {
-        _bubbles.add(ChatBubble(
+        final bubble = ChatBubble(
           role: 'assistant',
           text: draft,
           format: _draftFormat ?? classifyChatFormat(draft),
           artifactPath: _draftArtifactPath,
           artifactUrl: _draftArtifactUrl,
           webGrounding: webGrounding,
-        ));
+          turnId: tid,
+        );
+        final last = _bubbles.isNotEmpty ? _bubbles.last : null;
+        if (last != null &&
+            last.role == 'assistant' &&
+            last.turnId == tid &&
+            assistantTranscriptTextCompatible(last.text, draft)) {
+          _bubbles[_bubbles.length - 1] = ChatBubble(
+            role: 'assistant',
+            text: draft.length >= last.text.length ? draft : last.text,
+            format: bubble.format ?? last.format,
+            artifactPath: bubble.artifactPath ?? last.artifactPath,
+            artifactUrl: bubble.artifactUrl ?? last.artifactUrl,
+            webGrounding: webGrounding ?? last.webGrounding,
+            turnId: tid,
+            messageId: last.messageId,
+            media: last.media,
+          );
+        } else {
+          _bubbles.add(bubble);
+        }
       }
       _assistantDraft = null;
       _draftFormat = null;
@@ -1377,6 +1397,7 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
       final format = normalizeChatFormat(m['format']);
       final artifactPath = m['artifactPath']?.toString();
       final artifactUrl = m['artifactUrl']?.toString();
+      final turnId = m['turnId']?.toString();
       Map<String, dynamic>? webGrounding;
       final wg = m['webGrounding'];
       if (wg is Map) webGrounding = Map<String, dynamic>.from(wg);
@@ -1389,12 +1410,18 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
         artifactPath: (artifactPath != null && artifactPath.isNotEmpty) ? artifactPath : null,
         artifactUrl: (artifactUrl != null && artifactUrl.isNotEmpty) ? artifactUrl : null,
         webGrounding: webGrounding,
+        turnId: (turnId != null && turnId.isNotEmpty) ? turnId : null,
       ));
+    }
+    final coalesced = coalesceAssistantBubblesByTurnId(next);
+    final merged = mergeTranscriptWithCurrent(_bubbles, coalesced);
+    if (transcriptBubblesUiEqual(_bubbles, merged)) {
+      return;
     }
     setState(() {
       _bubbles
         ..clear()
-        ..addAll(next);
+        ..addAll(merged);
     });
     _scrollToEnd();
   }

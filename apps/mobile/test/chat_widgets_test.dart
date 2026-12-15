@@ -162,6 +162,32 @@ void main() {
       expect(find.byIcon(Icons.delete_outline), findsNothing);
     });
 
+    testWidgets('runtime_missing shows web search settings action', (tester) async {
+      var opened = 0;
+      await tester.pumpWidget(
+        _app(
+          ChatMessageBubble(
+            bubble: ChatBubble(
+              role: 'assistant',
+              text: 'reply',
+              webGrounding: const {
+                'source': 'web_search',
+                'hitCount': 0,
+                'ok': false,
+                'code': 'runtime_missing',
+              },
+            ),
+            bodyChildren: const [Text('reply')],
+            busy: false,
+            onOpenWebSearchSettings: () => opened++,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Web search settings'));
+      expect(opened, 1);
+    });
+
     testWidgets('media chips render', (tester) async {
       await tester.pumpWidget(
         _app(

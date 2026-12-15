@@ -227,7 +227,19 @@
   "webSearchEffectiveExtract": "Backend di approfondimento effettivo ora",
   "webSearchObscuraReady": "Obscura pronto sull’host daemon",
   "webSearchObscuraMissing": "Obscura non installato sull’host daemon",
-  "webSearchObscuraInstallHintNote": "Le build desktop includono Obscura (o il daemon auto-installa al primo avvio). Sul computer domestico con EnvoyHome (non questo telefono), usi ENVOYHOME_OBSCURA / PATH se serve, poi riapra Impostazioni.",
+  "webSearchObscuraInstallHintNote": "L’installazione avviene sul computer che esegue il daemon (non su questo telefono). Toccare Installa sotto.",
+  "webSearchObscuraDownloading": "Download di Obscura sull’host daemon…",
+  "webSearchObscuraFailed": "Installazione Obscura fallita sull’host daemon",
+  "webSearchObscuraDownloadingNote": "Download in corso sull’host EnvoyHome. Aggiorna lo stato o apri Connessioni sul desktop.",
+  "webSearchObscuraFailedNote": "Installazione non completata — tocca Installa per riprovare.",
+  "webSearchObscuraInstall": "Installa Obscura sull’host",
+  "webSearchObscuraCancel": "Annulla download",
+  "webSearchObscuraRefresh": "Aggiorna stato",
+  "webSearchObscuraNotNow": "Non ora",
+  "webSearchObscuraInstallFailed": "Installazione Obscura fallita",
+  "webSearchObscuraInstallStarted": "Installazione Obscura avviata sull’host daemon.",
+  "webSearchNotReadyOwnerHint": "Installa Obscura sotto (o Chromium più in basso), oppure disattiva il fallback browser per solo DuckDuckGo.",
+  "webSearchNotReadyMemberHint": "Chiedi al proprietario della casa di sistemare la ricerca web sull’host (Connessioni da un dispositivo owner).",
   "webSearchSerpBrowserEngine": "Motore browser SERP",
   "webSearchSerpBrowserEngineAuto": "Auto (Obscura se pronto, altrimenti Chromium)",
   "webSearchSerpBrowserEngineChromium": "Chromium",
@@ -441,31 +453,49 @@
       }
     }
   },
+  "chatGroundingRuntimeMissingHint": "Installa Obscura o Chromium sull’host EnvoyHome (Connessioni → Ricerca web).",
+  "chatGroundingOpenWebSearch": "Apri impostazioni Ricerca web",
   "chatGroundingNone": "Fonte: conoscenza del modello (nessuna ricerca web in questo turno)",
   "chatGroundingSearchHits": "Ricerca web{meta}: {count} risultato/i",
   "@chatGroundingSearchHits": {
     "placeholders": {
-      "meta": { "type": "String" },
-      "count": { "type": "int" }
+      "meta": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
     }
   },
   "chatGroundingSearchEmpty": "Ricerca web{meta}: nessun risultato{code}",
   "@chatGroundingSearchEmpty": {
     "placeholders": {
-      "meta": { "type": "String" },
-      "code": { "type": "String" }
+      "meta": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      }
     }
   },
   "chatGroundingResearchHits": "Ricerca approfondita{meta}: {count} link",
   "@chatGroundingResearchHits": {
     "placeholders": {
-      "meta": { "type": "String" },
-      "count": { "type": "int" }
+      "meta": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
     }
   },
   "chatGroundingResearchEmpty": "Ricerca approfondita{meta}: nessun link",
   "@chatGroundingResearchEmpty": {
-    "placeholders": { "meta": { "type": "String" } }
+    "placeholders": {
+      "meta": {
+        "type": "String"
+      }
+    }
   },
   "chatGroundingExtractOk": "Estrazione pagina: OK",
   "chatGroundingExtractEmpty": "Estrazione pagina: vuota o non riuscita",
@@ -534,7 +564,9 @@
   "modelsCloudOnlyStartBody": "Il routing è Solo cloud. Avviare {engine} e passare tutti i profili a Solo locale?\n\nAnnulla mantiene Solo cloud e non avvia il motore locale.",
   "@modelsCloudOnlyStartBody": {
     "placeholders": {
-      "engine": { "type": "String" }
+      "engine": {
+        "type": "String"
+      }
     }
   },
   "modelsCloudOnlyStartYes": "Avvia e usa Solo locale",
@@ -1111,5 +1143,100 @@
       }
     }
   },
-  "needsYouOpenChat": "Rivedi"
+  "needsYouOpenChat": "Rivedi",
+  "llmFilterAnyHint": "Cloud e locale sono ammessi. Auto-switch sceglie se abilitato.",
+  "llmFilterCloudHint": "Solo provider cloud. I motori locali restano disponibili.",
+  "llmFilterLocalHint": "Ogni profilo usa il modello locale di casa. Vale per tutta la famiglia.",
+  "llmAutoSwitchHint": "Con Smart Routing, un modello per attività (qualità poi costo).",
+  "llmSoftFallback": "Se il locale non risponde, usa il cloud",
+  "llmSoftFallbackHint": "Con Solo locale: un soft-fallback al cloud predefinito se il locale non è disponibile. La modalità privacy non fa mai fallback.",
+  "llmSoftFallbackOwnerOnly": "Solo l’Owner della casa può cambiare il soft-fallback.",
+  "chatSaveWorkflowTurn": "Salva ultimo turno come workflow",
+  "chatSaveWorkflowTurnNone": "Nessun turno finito da salvare — esegua prima un turno chat con tool.",
+  "chatSaveWorkflowTurnConfirmTitle": "Salvare come workflow?",
+  "chatSaveWorkflowTurnConfirmBody": "Crea un workflow disabilitato dagli step tool dell’ultimo turno. Riveda e attivi in Workflows.",
+  "chatSaveWorkflowSuggestKeyword": "Aggiungi frase chiave vocale (il workflow resta disabilitato finché non lo attiva)",
+  "chatSaveWorkflowTurnDone": "Workflow salvato (disabilitato): {id}",
+  "@chatSaveWorkflowTurnDone": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "chatWorkflowAutoSaved": "Workflow salvato automaticamente (disabilitato): {id}",
+  "@chatWorkflowAutoSaved": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "chatOpenWorkflow": "Apri",
+  "modelsSectionProviders": "Provider cloud",
+  "modelsSectionProvidersHint": "Aggiunga chiavi API e il default cloud. La chat segue ancora il Routing.",
+  "modelsSectionLocal": "Locale in questa casa",
+  "modelsSectionLocalHint": "Un motore locale alla volta per la chat. Strata prima su desktop; llama.cpp o Ollama per chat locale leggera.",
+  "modelsAddProvider": "Aggiungi provider cloud",
+  "modelsApiKey": "Chiave API",
+  "modelsUpdateApiKey": "Aggiorna chiave API",
+  "modelsAddApiKey": "Aggiungi chiave API",
+  "modelsSaveKey": "Salva chiave",
+  "modelsRemove": "Rimuovi",
+  "modelsUsed": "Usato",
+  "modelsChatEngine": "Motore chat",
+  "modelsManagedOnHome": "Gestito in casa",
+  "modelsHasKey": "Chiave salvata",
+  "modelsMissingKey": "Nessuna chiave API",
+  "modelsKeySaved": "Chiave API salvata",
+  "modelsProviderAdded": "Provider aggiunto",
+  "modelsProviderRemoved": "Provider rimosso",
+  "modelsPresetLabel": "Preset",
+  "modelsPresetHint": "Provider popolare o Custom compatibile OpenAI/Anthropic per altri endpoint.",
+  "modelsCustomId": "ID provider",
+  "modelsBaseUrl": "URL base",
+  "modelsModelId": "ID modello",
+  "modelsModelCustom": "ID modello personalizzato",
+  "modelsLabelField": "Etichetta",
+  "modelsVision": "Vision",
+  "modelsNeedsApiKey": "Questo provider richiede una chiave API.",
+  "modelsApiKeyOptional": "Chiave API (facoltativa)",
+  "modelsAddNeedId": "Inserisca un ID provider.",
+  "modelsAddNeedModel": "Inserisca un ID modello.",
+  "modelsAddNeedBaseUrl": "Inserisca un URL base.",
+  "modelsStrata": "Strata",
+  "modelsStrataHint": "Installi i pack sul Mac di casa, poi Avvia — come su desktop.",
+  "modelsStrataNotReady": "Non installato o senza pack — prima Desktop Modello locale → Strata.",
+  "modelsStrataStart": "Avvia",
+  "modelsStrataStop": "Stop",
+  "modelsStrataStarting": "Avvio…",
+  "modelsStrataInUse": "In uso per la chat",
+  "modelsStrataRunningIdle": "In esecuzione — tocchi Avvia per la chat",
+  "modelsStrataUse": "Usa per la chat",
+  "modelsRoutingNow": "Routing chat: {filter}",
+  "@modelsRoutingNow": {
+    "placeholders": {
+      "filter": {
+        "type": "String"
+      }
+    }
+  },
+  "modelsOpenRouting": "Modifica nella scheda Routing",
+  "modelsOfferLocalOnlyBody": "{engine} è pronto. Impostare Routing su Solo locale per tutti i profili? Il soft-fallback cloud copre ancora un locale spento se attivo.",
+  "@modelsOfferLocalOnlyBody": {
+    "placeholders": {
+      "engine": {
+        "type": "String"
+      }
+    }
+  },
+  "modelsTestFailed": "Test non riuscito",
+  "modelsTestOkResult": "Test OK · {ms} ms",
+  "@modelsTestOkResult": {
+    "placeholders": {
+      "ms": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -227,7 +227,19 @@
   "webSearchEffectiveExtract": "Backend d’exploration effectif maintenant",
   "webSearchObscuraReady": "Obscura prêt sur l’hôte daemon",
   "webSearchObscuraMissing": "Obscura non installé sur l’hôte daemon",
-  "webSearchObscuraInstallHintNote": "Les builds bureau incluent Obscura (ou le daemon l’installe au premier démarrage). Sur l’ordinateur qui exécute EnvoyHome (pas ce téléphone), surchargez avec ENVOYHOME_OBSCURA / PATH si besoin, puis rouvrez Paramètres.",
+  "webSearchObscuraInstallHintNote": "L’installation s’effectue sur l’ordinateur qui héberge le daemon (pas sur ce téléphone). Appuyez ci-dessous pour installer.",
+  "webSearchObscuraDownloading": "Téléchargement d’Obscura sur l’hôte daemon…",
+  "webSearchObscuraFailed": "Échec de l’installation d’Obscura sur l’hôte daemon",
+  "webSearchObscuraDownloadingNote": "Téléchargement en cours sur l’hôte EnvoyHome. Actualisez le statut ou ouvrez Connexions sur le bureau.",
+  "webSearchObscuraFailedNote": "Installation incomplète — appuyez sur Installer pour réessayer.",
+  "webSearchObscuraInstall": "Installer Obscura sur l’hôte",
+  "webSearchObscuraCancel": "Annuler le téléchargement",
+  "webSearchObscuraRefresh": "Actualiser le statut",
+  "webSearchObscuraNotNow": "Plus tard",
+  "webSearchObscuraInstallFailed": "Échec de l’installation d’Obscura",
+  "webSearchObscuraInstallStarted": "Installation d’Obscura démarrée sur l’hôte daemon.",
+  "webSearchNotReadyOwnerHint": "Installez Obscura ci-dessous (ou Chromium plus bas), ou désactivez le repli navigateur pour DuckDuckGo seul.",
+  "webSearchNotReadyMemberHint": "Demandez au propriétaire du foyer de corriger la recherche web sur l’hôte (Connexions sur un appareil propriétaire).",
   "webSearchSerpBrowserEngine": "Moteur navigateur SERP",
   "webSearchSerpBrowserEngineAuto": "Auto (Obscura si prêt, sinon Chromium)",
   "webSearchSerpBrowserEngineChromium": "Chromium",
@@ -441,31 +453,49 @@
       }
     }
   },
+  "chatGroundingRuntimeMissingHint": "Installez Obscura ou Chromium sur l’hôte EnvoyHome (Connexions → Recherche web).",
+  "chatGroundingOpenWebSearch": "Ouvrir les réglages Recherche web",
   "chatGroundingNone": "Source : connaissances du modèle (pas de recherche web ce tour)",
   "chatGroundingSearchHits": "Recherche web{meta} : {count} résultat(s)",
   "@chatGroundingSearchHits": {
     "placeholders": {
-      "meta": { "type": "String" },
-      "count": { "type": "int" }
+      "meta": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
     }
   },
   "chatGroundingSearchEmpty": "Recherche web{meta} : aucun résultat{code}",
   "@chatGroundingSearchEmpty": {
     "placeholders": {
-      "meta": { "type": "String" },
-      "code": { "type": "String" }
+      "meta": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      }
     }
   },
   "chatGroundingResearchHits": "Recherche approfondie{meta} : {count} lien(s)",
   "@chatGroundingResearchHits": {
     "placeholders": {
-      "meta": { "type": "String" },
-      "count": { "type": "int" }
+      "meta": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
     }
   },
   "chatGroundingResearchEmpty": "Recherche approfondie{meta} : aucun lien",
   "@chatGroundingResearchEmpty": {
-    "placeholders": { "meta": { "type": "String" } }
+    "placeholders": {
+      "meta": {
+        "type": "String"
+      }
+    }
   },
   "chatGroundingExtractOk": "Extraction de page : OK",
   "chatGroundingExtractEmpty": "Extraction de page : vide ou échec",
@@ -534,7 +564,9 @@
   "modelsCloudOnlyStartBody": "Le routage est Cloud uniquement. Démarrer {engine} et passer tous les profils en Local uniquement ?\n\nAnnuler garde Cloud uniquement et ne démarre pas le moteur local.",
   "@modelsCloudOnlyStartBody": {
     "placeholders": {
-      "engine": { "type": "String" }
+      "engine": {
+        "type": "String"
+      }
     }
   },
   "modelsCloudOnlyStartYes": "Démarrer et utiliser Local uniquement",
@@ -1111,5 +1143,100 @@
       }
     }
   },
-  "needsYouOpenChat": "Voir"
+  "needsYouOpenChat": "Voir",
+  "llmFilterAnyHint": "Cloud et local sont possibles. Bascule auto choisit si activée.",
+  "llmFilterCloudHint": "Fournisseurs cloud uniquement. Les moteurs locaux restent disponibles.",
+  "llmFilterLocalHint": "Chaque profil utilise le modèle local du foyer. S’applique à tout le foyer.",
+  "llmAutoSwitchHint": "Avec le routage intelligent, un modèle par tâche (qualité puis coût).",
+  "llmSoftFallback": "Si local indisponible, utiliser le cloud",
+  "llmSoftFallbackHint": "En Local uniquement : un repli souple vers le cloud par défaut si le local échoue. Le mode confidentialité ne bascule jamais.",
+  "llmSoftFallbackOwnerOnly": "Seul le propriétaire du foyer peut modifier le repli souple.",
+  "chatSaveWorkflowTurn": "Enregistrer le dernier tour en workflow",
+  "chatSaveWorkflowTurnNone": "Aucun tour terminé à enregistrer — lancez d’abord un tour avec outils.",
+  "chatSaveWorkflowTurnConfirmTitle": "Enregistrer en workflow ?",
+  "chatSaveWorkflowTurnConfirmBody": "Crée un workflow désactivé à partir des outils du dernier tour. Vérifiez et activez sous Workflows.",
+  "chatSaveWorkflowSuggestKeyword": "Ajouter une phrase-clé vocale (le workflow reste désactivé jusqu’à activation)",
+  "chatSaveWorkflowTurnDone": "Workflow enregistré (désactivé) : {id}",
+  "@chatSaveWorkflowTurnDone": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "chatWorkflowAutoSaved": "Workflow enregistré auto (désactivé) : {id}",
+  "@chatWorkflowAutoSaved": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "chatOpenWorkflow": "Ouvrir",
+  "modelsSectionProviders": "Fournisseurs cloud",
+  "modelsSectionProvidersHint": "Ajoutez des clés API et le cloud par défaut. Le chat suit le routage.",
+  "modelsSectionLocal": "Local sur ce foyer",
+  "modelsSectionLocalHint": "Un moteur local à la fois pour le chat. Strata d’abord sur bureau ; llama.cpp ou Ollama pour un chat local léger.",
+  "modelsAddProvider": "Ajouter un fournisseur cloud",
+  "modelsApiKey": "Clé API",
+  "modelsUpdateApiKey": "Mettre à jour la clé API",
+  "modelsAddApiKey": "Ajouter une clé API",
+  "modelsSaveKey": "Enregistrer la clé",
+  "modelsRemove": "Supprimer",
+  "modelsUsed": "Utilisé",
+  "modelsChatEngine": "Moteur de chat",
+  "modelsManagedOnHome": "Géré sur le foyer",
+  "modelsHasKey": "Clé enregistrée",
+  "modelsMissingKey": "Pas de clé API",
+  "modelsKeySaved": "Clé API enregistrée",
+  "modelsProviderAdded": "Fournisseur ajouté",
+  "modelsProviderRemoved": "Fournisseur supprimé",
+  "modelsPresetLabel": "Préréglage",
+  "modelsPresetHint": "Fournisseur populaire ou Custom compatible OpenAI / Anthropic pour d’autres points de terminaison.",
+  "modelsCustomId": "ID fournisseur",
+  "modelsBaseUrl": "URL de base",
+  "modelsModelId": "ID modèle",
+  "modelsModelCustom": "ID modèle personnalisé",
+  "modelsLabelField": "Libellé",
+  "modelsVision": "Vision",
+  "modelsNeedsApiKey": "Ce fournisseur nécessite une clé API.",
+  "modelsApiKeyOptional": "Clé API (facultatif)",
+  "modelsAddNeedId": "Saisissez un ID fournisseur.",
+  "modelsAddNeedModel": "Saisissez un ID modèle.",
+  "modelsAddNeedBaseUrl": "Saisissez une URL de base.",
+  "modelsStrata": "Strata",
+  "modelsStrataHint": "Installez les packs sur le Mac du foyer, puis Démarrer — comme sur bureau.",
+  "modelsStrataNotReady": "Pas installé ou pas de pack — d’abord Bureau Modèle local → Strata.",
+  "modelsStrataStart": "Démarrer",
+  "modelsStrataStop": "Arrêter",
+  "modelsStrataStarting": "Démarrage…",
+  "modelsStrataInUse": "Utilisé pour le chat",
+  "modelsStrataRunningIdle": "En cours — appuyez sur Démarrer pour le chat",
+  "modelsStrataUse": "Utiliser pour le chat",
+  "modelsRoutingNow": "Routage chat : {filter}",
+  "@modelsRoutingNow": {
+    "placeholders": {
+      "filter": {
+        "type": "String"
+      }
+    }
+  },
+  "modelsOpenRouting": "Modifier dans l’onglet Routage",
+  "modelsOfferLocalOnlyBody": "{engine} est prêt. Passer tout le foyer en Local uniquement ? Le repli cloud couvre toujours un local en panne si activé.",
+  "@modelsOfferLocalOnlyBody": {
+    "placeholders": {
+      "engine": {
+        "type": "String"
+      }
+    }
+  },
+  "modelsTestFailed": "Échec du test",
+  "modelsTestOkResult": "Test OK · {ms} ms",
+  "@modelsTestOkResult": {
+    "placeholders": {
+      "ms": {
+        "type": "String"
+      }
+    }
+  }
 }

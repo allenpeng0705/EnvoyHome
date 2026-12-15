@@ -1133,6 +1133,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get webSearchObscuraInstallFailed => 'Obscura install failed';
 
   @override
+  String get webSearchObscuraInstallStarted =>
+      'Obscura install started on the daemon host.';
+
+  @override
+  String get webSearchNotReadyOwnerHint =>
+      'Install Obscura below (or Chromium further down), or turn off browser fallback to use DuckDuckGo only.';
+
+  @override
+  String get webSearchNotReadyMemberHint =>
+      'Ask the household owner to fix Web search on the EnvoyHome host (Connections on an owner device).';
+
+  @override
   String get webSearchSerpBrowserEngine => 'Browser SERP engine';
 
   @override
