@@ -6,6 +6,16 @@ import 'package:flutter/services.dart';
 import '../l10n/app_localizations.dart';
 import '../state/session_controller.dart';
 
+/// Merge install + web-search Obscura status (in-progress download wins over ready).
+String _mergeObscuraRuntime(String? installRt, String? configRt) {
+  String norm(String? s) => (s == null || s.isEmpty) ? 'missing' : s;
+  final a = norm(installRt);
+  final b = norm(configRt);
+  if (a == 'downloading' || b == 'downloading') return 'downloading';
+  const rank = {'ready': 4, 'failed': 3, 'missing': 1};
+  return (rank[a] ?? 0) >= (rank[b] ?? 0) ? a : b;
+}
+
 /// Connections: Pairing | HA | MQTT | Channels | Web search | Browser | MCP.
 class ConnectionsScreen extends StatelessWidget {
   const ConnectionsScreen({super.key, required this.session, this.initialTabIndex = 0});
@@ -995,10 +1005,10 @@ class _WebSearchTabState extends State<_WebSearchTab> {
         }
         _browserRuntime = cfg['browserRuntime']?.toString() ?? 'missing';
         _browserInstallHint = cfg['browserInstallHint']?.toString();
-        _obscuraRuntime =
-            obscuraSt?['obscuraRuntime']?.toString() ??
-            cfg['obscuraRuntime']?.toString() ??
-            'missing';
+        _obscuraRuntime = _mergeObscuraRuntime(
+          obscuraSt?['obscuraRuntime']?.toString(),
+          cfg['obscuraRuntime']?.toString(),
+        );
         _obscuraInstallHint =
             obscuraSt?['obscuraInstallHint']?.toString() ?? cfg['obscuraInstallHint']?.toString();
         _obscuraLastError = obscuraSt?['lastError']?.toString();

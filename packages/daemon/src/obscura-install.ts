@@ -5,7 +5,6 @@
  */
 
 import {
-  createWriteStream,
   existsSync,
   readdirSync,
   renameSync,
@@ -26,15 +25,14 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { HomePaths } from "./home-paths.js";
 import { safeJoin } from "./fs-jail.js";
-import { isBlockedHostname } from "./skill-remote.js";
 import {
   OBSCURA_CATALOG_VERSION,
   OBSCURA_WHY_TEXT,
-  isAllowedObscuraOriginHost,
   obscuraCatalogEntryForHost,
   obscuraDownloadMaxBytes,
   type ObscuraCatalogEntry,
 } from "./obscura-catalog.js";
+import { downloadObscuraArchive } from "./obscura-download.js";
 
 export type ObscuraManagedRuntimeStatus =
   | "ready"
@@ -148,64 +146,6 @@ async function sha256File(path: string): Promise<string> {
   return hash.digest("hex");
 }
 
-async function fetchObscuraAllowingRedirects(
-  startUrl: string,
-  fetchImpl: typeof fetch,
-  signal: AbortSignal,
-): Promise<Response> {
-  let current = startUrl;
-  for (let hop = 0; hop < 8; hop++) {
-    const parsed = new URL(current);
-    if (parsed.protocol !== "https:") {
-      throw new Error("envoyhome.obscura_bad_url: only https downloads allowed");
-    }
-    if (hop === 0 && !isAllowedObscuraOriginHost(parsed.hostname)) {
-      throw new Error(
-        `envoyhome.obscura_bad_url: origin host ${parsed.hostname} refused`,
-      );
-    }
-    if (isBlockedHostname(parsed.hostname)) {
-      throw new Error(
-        `envoyhome.obscura_bad_url: host ${parsed.hostname} refused (private/link-local)`,
-      );
-    }
-    const res = await fetchImpl(current, { redirect: "manual", signal });
-    if (res.status >= 300 && res.status < 400) {
-      const loc = res.headers.get("location");
-      if (!loc) {
-        throw new Error("envoyhome.obscura_download_failed: redirect without Location");
-      }
-      const next = new URL(loc, current);
-      if (next.protocol !== "https:") {
-        throw new Error(
-          `envoyhome.obscura_bad_url: redirect to ${next.protocol} refused`,
-        );
-      }
-      if (isBlockedHostname(next.hostname)) {
-        throw new Error(
-          `envoyhome.obscura_bad_url: redirect host ${next.hostname} refused (private/link-local)`,
-        );
-      }
-      // GitHub release → objects.githubusercontent.com is expected.
-      if (!isAllowedObscuraOriginHost(next.hostname) && hop === 0) {
-        // first hop already validated origin; subsequent CDN hosts must still be allow-listed
-      }
-      if (!isAllowedObscuraOriginHost(next.hostname)) {
-        throw new Error(
-          `envoyhome.obscura_bad_url: redirect host ${next.hostname} refused`,
-        );
-      }
-      // Release the redirect's connection before opening the next hop: an
-      // unconsumed 3xx body keeps the socket open past shutdown.
-      await res.body?.cancel().catch(() => undefined);
-      current = next.toString();
-      continue;
-    }
-    return res;
-  }
-  throw new Error("envoyhome.obscura_download_failed: too many redirects");
-}
-
 async function defaultDownload(input: {
   url: string;
   destPath: string;
@@ -215,64 +155,7 @@ async function defaultDownload(input: {
   expectedSha256: string;
   fetchImpl?: typeof fetch;
 }): Promise<void> {
-  const expected = input.expectedSha256.toLowerCase();
-  if (!/^[a-f0-9]{64}$/.test(expected)) {
-    throw new Error("envoyhome.obscura_bad_catalog: sha256 must be 64 hex chars");
-  }
-  const res = await fetchObscuraAllowingRedirects(
-    input.url,
-    input.fetchImpl ?? fetch,
-    input.signal,
-  );
-  if (!res.ok || !res.body) {
-    throw new Error(`envoyhome.obscura_download_failed: HTTP ${res.status}`);
-  }
-  const totalHeader = res.headers.get("content-length");
-  const total = totalHeader ? Number(totalHeader) : undefined;
-  if (Number.isFinite(total) && (total as number) > input.maxBytes) {
-    throw new Error(
-      `envoyhome.obscura_download_failed: Content-Length ${total} exceeds cap ${input.maxBytes}`,
-    );
-  }
-  await mkdir(join(input.destPath, ".."), { recursive: true });
-  const partial = `${input.destPath}.partial`;
-  const file = createWriteStream(partial);
-  const reader = res.body.getReader();
-  let received = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      received += value.byteLength;
-      if (received > input.maxBytes) {
-        throw new Error(
-          `envoyhome.obscura_download_failed: exceeded size cap ${input.maxBytes}`,
-        );
-      }
-      await new Promise<void>((resolve, reject) => {
-        file.write(Buffer.from(value), (err) => (err ? reject(err) : resolve()));
-      });
-      input.onProgress(received, Number.isFinite(total) ? total : undefined);
-    }
-    await new Promise<void>((resolve, reject) => {
-      file.end((err: Error | null | undefined) => (err ? reject(err) : resolve()));
-    });
-    const digest = await sha256File(partial);
-    if (digest !== expected) {
-      throw new Error(
-        `envoyhome.obscura_hash_mismatch: expected ${expected}, got ${digest}`,
-      );
-    }
-    await rename(partial, input.destPath);
-  } catch (err) {
-    // Abort/shutdown lands here mid-body; cancel the reader so the socket is
-    // torn down instead of lingering half-open after `stop()`.
-    await reader.cancel().catch(() => undefined);
-    file.destroy();
-    await rm(partial, { force: true }).catch(() => undefined);
-    throw err;
-  }
+  await downloadObscuraArchive(input);
 }
 
 function runCmd(cmd: string, args: string[], cwd: string): Promise<void> {
@@ -381,6 +264,8 @@ export class ObscuraInstallService {
   /** Set by `cancelInstall` (daemon shutdown): no new download may start. */
   private stopped = false;
   private liveStatus: ObscuraManagedRuntimeStatus | null = null;
+  /** Bundle / env / PATH binary from `resolveObscuraBinary` — not managed stateDir. */
+  private resolvedBinary: string | null = null;
 
   constructor(
     private readonly paths: HomePaths,
@@ -404,6 +289,38 @@ export class ObscuraInstallService {
     this.starting = false;
     this.stopped = false;
     this.liveStatus = null;
+    this.resolvedBinary = null;
+  }
+
+  /** Daemon boot / probe: Obscura already on disk — skip managed download. */
+  setResolvedBinary(absPath: string | null): void {
+    this.resolvedBinary = absPath?.trim() ? absPath.trim() : null;
+  }
+
+  private hasUsableObscura(): boolean {
+    this.refreshResolvedBinaryFromEnv();
+    return Boolean(this.managedBinaryPath() || this.resolvedBinary);
+  }
+
+  /** Re-check bundle/env paths (clears resolved if file removed since boot). */
+  private refreshResolvedBinaryFromEnv(): void {
+    const envPath = this.env.ENVOYHOME_OBSCURA?.trim();
+    if (envPath) {
+      if (existsSync(envPath)) {
+        this.resolvedBinary = envPath;
+        return;
+      }
+      if (this.resolvedBinary === envPath) this.resolvedBinary = null;
+      return;
+    }
+    const bundle = this.env.ENVOYHOME_OBSCURA_BUNDLE?.trim();
+    if (bundle) {
+      if (existsSync(bundle)) {
+        this.resolvedBinary = bundle;
+        return;
+      }
+      if (this.resolvedBinary === bundle) this.resolvedBinary = null;
+    }
   }
 
   /**
@@ -503,6 +420,9 @@ export class ObscuraInstallService {
   }
 
   installHint(): string {
+    if (this.hasUsableObscura() && this.liveStatus !== "downloading") {
+      return "Obscura is already available on this home computer (installer bundle or ENVOYHOME_OBSCURA). No download needed.";
+    }
     const entry = this.catalogEntry();
     if (this.liveStatus === "downloading" || this.persisted.status === "idle") {
       return "Obscura installs automatically on first boot (~70 MB, local). Set ENVOYHOME_OBSCURA_AUTO=0 to disable.";
@@ -550,6 +470,15 @@ export class ObscuraInstallService {
     // A download that would begin after shutdown must never open a socket.
     if (this.stopped) return this.getStatus();
     if (this.running || this.starting) return this.getStatus();
+    if (this.hasUsableObscura()) {
+      return this.getStatus();
+    }
+    const { resolveObscuraBinary } = await import("./web-extract-obscura.js");
+    const onDisk = await resolveObscuraBinary().catch(() => null);
+    if (onDisk) {
+      this.setResolvedBinary(onDisk);
+      return this.getStatus();
+    }
     if (this.persisted.status === "failed" || this.persisted.status === "declined") {
       this.persisted.status = "idle";
       delete this.persisted.lastError;
@@ -578,19 +507,38 @@ export class ObscuraInstallService {
           const dest = join(this.paths.obscuraDownloadsDir, entry.fileName);
           const download = testDownload ?? defaultDownload;
           const maxBytes = obscuraDownloadMaxBytes(entry.approxBytes);
-          await download({
-            url: entry.url,
-            destPath: dest,
-            signal: this.controller!.signal,
-            maxBytes,
-            expectedSha256: entry.sha256,
-            onProgress: () => {
-              /* progress optional for Obscura */
-            },
-          });
+          const archiveOverride = this.env.ENVOYHOME_OBSCURA_ARCHIVE?.trim();
+          let archivePath = dest;
+          if (archiveOverride && existsSync(archiveOverride)) {
+            const digest = await sha256File(archiveOverride);
+            if (digest !== entry.sha256.toLowerCase()) {
+              throw new Error(
+                `envoyhome.obscura_hash_mismatch: expected ${entry.sha256}, got ${digest}`,
+              );
+            }
+            const { stat } = await import("node:fs/promises");
+            const st = await stat(archiveOverride);
+            if (st.size > maxBytes) {
+              throw new Error(
+                `envoyhome.obscura_download_failed: archive exceeds size cap ${maxBytes}`,
+              );
+            }
+            archivePath = archiveOverride;
+          } else {
+            await download({
+              url: entry.url,
+              destPath: dest,
+              signal: this.controller!.signal,
+              maxBytes,
+              expectedSha256: entry.sha256,
+              onProgress: () => {
+                /* progress optional for Obscura */
+              },
+            });
+          }
           const extract = testExtract ?? defaultExtract;
           const { binaryRelPath } = await extract({
-            archivePath: dest,
+            archivePath,
             runtimeDir: this.paths.obscuraRuntimeDir,
             entry,
           });
@@ -641,10 +589,11 @@ export class ObscuraInstallService {
   }
 
   getStatus(): ObscuraInstallStatus {
+    this.refreshResolvedBinaryFromEnv();
     const managed = this.managedBinaryPath();
     let obscuraRuntime: ObscuraManagedRuntimeStatus = "missing";
     if (this.liveStatus === "downloading") obscuraRuntime = "downloading";
-    else if (managed) obscuraRuntime = "ready";
+    else if (managed || this.resolvedBinary) obscuraRuntime = "ready";
     else if (this.persisted.status === "failed") obscuraRuntime = "failed";
 
     const entry = this.catalogEntry();

@@ -10739,8 +10739,10 @@ async function showView(id) {
             : "auto";
         const effectiveExtract = cfg.effectiveExtractBackend || "fetch";
         const effectiveSerp = cfg.effectiveSerpBrowserEngine || "";
-        const obscuraRuntime =
-          obscuraSt.obscuraRuntime || cfg.obscuraRuntime || "missing";
+        const obscuraRuntime = mergeObscuraRuntime(
+          obscuraSt.obscuraRuntime,
+          cfg.obscuraRuntime,
+        );
         const obscuraReady = obscuraRuntime === "ready";
         const obscuraDownloading = obscuraRuntime === "downloading";
         const obscuraFailed = obscuraRuntime === "failed";
@@ -11009,7 +11011,7 @@ async function showView(id) {
           await showView("connections");
         });
         document.getElementById("websearch-obscura-notnow")?.addEventListener("click", async () => {
-          await rpc("home.setObscuraInstallPreference", { declined: true, auto: false });
+          await rpc("home.setObscuraInstallPreference", { declined: true });
           await showView("connections");
         });
         document.getElementById("websearch-obscura-refresh")?.addEventListener("click", async () => {
@@ -16812,6 +16814,16 @@ async function showView(id) {
   } catch (err) {
     el.innerHTML = `<h2>${id}</h2><pre>${err instanceof Error ? err.message : String(err)}</pre>`;
   }
+}
+
+/** Merge install + web-search Obscura status (in-progress download wins over ready). */
+function mergeObscuraRuntime(installRt, configRt) {
+  const norm = (x) => (typeof x === "string" && x ? x : "missing");
+  const a = norm(installRt);
+  const b = norm(configRt);
+  if (a === "downloading" || b === "downloading") return "downloading";
+  const rank = { ready: 4, failed: 3, missing: 1 };
+  return (rank[a] ?? 0) >= (rank[b] ?? 0) ? a : b;
 }
 
 function escapeHtml(s) {

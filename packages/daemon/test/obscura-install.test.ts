@@ -63,7 +63,7 @@ test("V-OUT-33: homePaths exposes obscura runtime dirs", async () => {
 });
 
 test("V-OUT-33: catalog covers all release platforms with sha256", () => {
-  assert.equal(OBSCURA_CATALOG_VERSION, "0.2.6");
+  assert.equal(OBSCURA_CATALOG_VERSION, "0.2.9");
   const ids = OBSCURA_CATALOG.map((e) => e.id).sort();
   assert.deepEqual(ids, [
     "darwin-arm64",
@@ -117,6 +117,14 @@ test("V-OUT-33: promoteObscuraLayoutSync flattens nested CLI + worker (+ DLL)", 
   }
 });
 
+test("V-OUT-33: unset ENVOYHOME_OBSCURA_AUTO defaults silent auto on", async () => {
+  const env = { ...process.env, ENVOYHOME_OBSCURA: "", PATH: "/empty" };
+  delete env.ENVOYHOME_OBSCURA_AUTO;
+  await withService(env, async (svc) => {
+    assert.equal(svc.getStatus().autoInstall.enabled, true);
+  });
+});
+
 test("V-OUT-33: ENVOYHOME_OBSCURA_AUTO=0 skips silent auto", async () => {
   await withService(
     { ...process.env, ENVOYHOME_OBSCURA_AUTO: "0", ENVOYHOME_OBSCURA: "", PATH: "/empty" },
@@ -140,7 +148,7 @@ test("V-OUT-33: silent auto installs managed binary once", async () => {
           version: OBSCURA_CATALOG_VERSION,
           approxBytes: 1000,
           fileName: "fake.tar.gz",
-          url: "https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.6/fake.tar.gz",
+          url: "https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.9/fake.tar.gz",
           sha256: "a".repeat(64),
           binaryRelPath: "obscura",
           kind: "tar.gz",
@@ -187,7 +195,7 @@ test("V-OUT-33: setPreference declined aborts non-ready install", async () => {
           version: OBSCURA_CATALOG_VERSION,
           approxBytes: 1000,
           fileName: "fake.tar.gz",
-          url: "https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.6/fake.tar.gz",
+          url: "https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.9/fake.tar.gz",
           sha256: "d".repeat(64),
           binaryRelPath: "obscura",
           kind: "tar.gz",
@@ -222,7 +230,7 @@ test("V-OUT-33: cancelUserInstall clears downloading state", async () => {
           version: OBSCURA_CATALOG_VERSION,
           approxBytes: 1000,
           fileName: "fake.tar.gz",
-          url: "https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.6/fake.tar.gz",
+          url: "https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.9/fake.tar.gz",
           sha256: "e".repeat(64),
           binaryRelPath: "obscura",
           kind: "tar.gz",
@@ -253,7 +261,7 @@ test("V-OUT-33: owner startInstall retries after failed silent attempt", async (
           version: OBSCURA_CATALOG_VERSION,
           approxBytes: 1000,
           fileName: "fake.tar.gz",
-          url: "https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.6/fake.tar.gz",
+          url: "https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.9/fake.tar.gz",
           sha256: "c".repeat(64),
           binaryRelPath: "obscura",
           kind: "tar.gz",
@@ -269,6 +277,44 @@ test("V-OUT-33: owner startInstall retries after failed silent attempt", async (
       });
       const st = await svc.startInstall();
       assert.equal(st.obscuraRuntime, "ready");
+    },
+  );
+});
+
+test("V-OUT-33: refreshResolvedBinaryFromEnv clears missing bundle", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "eh-obscura-bundle-"));
+  const bundle = join(stateDir, "bundle-obscura");
+  await writeFile(bundle, "x", "utf8");
+  try {
+    await withService(
+      {
+        ...process.env,
+        ENVOYHOME_OBSCURA: "",
+        ENVOYHOME_OBSCURA_BUNDLE: bundle,
+        PATH: "/empty",
+      },
+      async (svc) => {
+        assert.equal(svc.getStatus().obscuraRuntime, "ready");
+        await rm(bundle, { force: true });
+        assert.equal(svc.getStatus().obscuraRuntime, "missing");
+      },
+    );
+  } finally {
+    await rm(stateDir, { recursive: true, force: true }).catch(() => undefined);
+  }
+});
+
+test("V-OUT-33: setResolvedBinary reports ready without managed install", async () => {
+  await withService(
+    { ...process.env, ENVOYHOME_OBSCURA: "", ENVOYHOME_OBSCURA_BUNDLE: "", PATH: "/empty" },
+    async (svc) => {
+      assert.equal(svc.getStatus().obscuraRuntime, "missing");
+      svc.setResolvedBinary("/opt/bundled/obscura");
+      const st = svc.getStatus();
+      assert.equal(st.obscuraRuntime, "ready");
+      assert.match(st.obscuraInstallHint, /already available/i);
+      await svc.startInstall();
+      assert.equal(svc.getStatus().obscuraRuntime, "ready");
     },
   );
 });
@@ -303,7 +349,7 @@ test("V-OUT-33: resolve prefers ENVOYHOME_OBSCURA then BUNDLE then managed", asy
         version: OBSCURA_CATALOG_VERSION,
         approxBytes: 1,
         fileName: "f.tar.gz",
-        url: "https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.6/f.tar.gz",
+        url: "https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.9/f.tar.gz",
         sha256: "b".repeat(64),
         binaryRelPath: "obscura",
         kind: "tar.gz",

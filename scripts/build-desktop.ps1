@@ -23,6 +23,7 @@
 # obscura.exe is missing. Set $env:ENVOYHOME_SKIP_OBSCURA="1" only for local
 # debug. Force re-download: $env:ENVOYHOME_OBSCURA_FORCE="1".
 # All platforms: pnpm obscura:fetch:all
+# After a catalog pin bump, remove vendor\obscura\archives\* or use ENVOYHOME_OBSCURA_FORCE=1.
 #
 # Final installer is copied to the **repo-root** release folder:
 #   <EnvoyHome>\release\envoyhome-desktop-{version}-windows-{arch}-setup.exe

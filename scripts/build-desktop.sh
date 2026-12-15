@@ -32,6 +32,8 @@
 # resources/obscura/ (scripts/fetch-obscura.mjs). Release builds fail if the
 # CLI is missing. Set ENVOYHOME_SKIP_OBSCURA=1 only for local debug packaging.
 # Force re-download: ENVOYHOME_OBSCURA_FORCE=1. All platforms: pnpm obscura:fetch:all
+# After an Obscura catalog pin bump, delete stale vendor/obscura/archives/* or use FORCE=1
+# (old zip sha256 mismatch otherwise fails fetch — vendor cache auto-refreshes on mismatch).
 #
 # Apple Developer ID + notarization is **required** for macOS DMG (Gatekeeper):
 #   Copy scripts/sign-macos-release.env.example → scripts/sign-macos-release.env

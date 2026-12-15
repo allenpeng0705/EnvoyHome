@@ -17,7 +17,7 @@ export const OBSCURA_PARITY_GATE = {
   },
   bundleStageD: {
     shipped: true,
-    pin: "0.2.6",
+    pin: "0.2.9",
     resolveOrder: ["ENVOYHOME_OBSCURA", "ENVOYHOME_OBSCURA_BUNDLE", "managed", "PATH"],
     autoEnv: "ENVOYHOME_OBSCURA_AUTO",
   },

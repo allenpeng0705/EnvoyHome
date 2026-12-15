@@ -40,7 +40,7 @@ import { spawnSync } from "node:child_process";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Keep in sync with packages/daemon/src/obscura-catalog.ts */
-const OBSCURA_CATALOG_VERSION = "0.2.6";
+const OBSCURA_CATALOG_VERSION = "0.2.9";
 const TAG = `v${OBSCURA_CATALOG_VERSION}`;
 const BASE = `https://github.com/h4ckf0r0day/obscura/releases/download/${TAG}`;
 
@@ -49,7 +49,7 @@ const CATALOG = [
     id: "darwin-arm64",
     fileName: "obscura-aarch64-macos.tar.gz",
     url: `${BASE}/obscura-aarch64-macos.tar.gz`,
-    sha256: "19faa248ac762f466ddb822dbb03ed4f097312d10d1a4d5b2143e6040a9bebd0",
+    sha256: "4b3dbc9326c935954c6e7f7f119d5e0919b7e9c8647e713f415b87bd036813ca",
     binaryRelPath: "obscura",
     kind: "tar.gz",
   },
@@ -57,7 +57,7 @@ const CATALOG = [
     id: "darwin-x64",
     fileName: "obscura-x86_64-macos.tar.gz",
     url: `${BASE}/obscura-x86_64-macos.tar.gz`,
-    sha256: "897f03df4e3d704f946c5e14c6a90a34e0d4e4ef898c4b3201771712962cd7fb",
+    sha256: "0d5a69b6a6cdecb3632df354962fe539f51640b8e0b8f79476a9134ceab817ef",
     binaryRelPath: "obscura",
     kind: "tar.gz",
   },
@@ -65,7 +65,7 @@ const CATALOG = [
     id: "linux-x64",
     fileName: "obscura-x86_64-linux.tar.gz",
     url: `${BASE}/obscura-x86_64-linux.tar.gz`,
-    sha256: "eed986e478c5ec5439f531f2d7fb6b0e36a356f1df7a6c44a8e8fd4f2486bd76",
+    sha256: "c96b3997f6a9993b113d3f680d4c0799583dace51bc6329803b34d9ec9c71b25",
     binaryRelPath: "obscura",
     kind: "tar.gz",
   },
@@ -73,7 +73,7 @@ const CATALOG = [
     id: "linux-arm64",
     fileName: "obscura-aarch64-linux.tar.gz",
     url: `${BASE}/obscura-aarch64-linux.tar.gz`,
-    sha256: "e12aff8bbe40326386a471060083e9cec5255b67048996b84f649efef10cac39",
+    sha256: "ef709abd0ebe8f1c777c8bf6b143420a9469a4982e3426f3eb626adcf029a527",
     binaryRelPath: "obscura",
     kind: "tar.gz",
   },
@@ -81,7 +81,7 @@ const CATALOG = [
     id: "win32-x64",
     fileName: "obscura-x86_64-windows.zip",
     url: `${BASE}/obscura-x86_64-windows.zip`,
-    sha256: "0a110d0693753a252ed7ffd61e682363e8622caf79697f564c529099a31a6242",
+    sha256: "3f0b770e5eee4aa2f3de8c0fff871cab47f5ec3c315312f7659b420acc9554e9",
     binaryRelPath: "obscura.exe",
     kind: "zip",
   },
@@ -137,6 +137,8 @@ function downloadWithCurl(url, dest, timeoutSec) {
     bin,
     [
       "-L",
+      "--max-redirs",
+      "8",
       "--fail",
       "--retry",
       "2",
@@ -381,6 +383,55 @@ function promoteObscuraLayout(outDir, binaryRelPath) {
   return existsSync(dest) ? dest : null;
 }
 
+function cacheVendorArchive(entry, archivePath) {
+  try {
+    const archivesDir = path.join(root, "vendor", "obscura", "archives");
+    mkdirSync(archivesDir, { recursive: true });
+    const dest = path.join(archivesDir, entry.fileName);
+    copyFileSync(archivePath, dest);
+    say(`  ↳ cached ${path.relative(root, dest)}`);
+  } catch {
+    /* non-fatal */
+  }
+}
+
+async function materializeVerifiedArchive(entry, archivePath) {
+  const envArchive = (process.env.ENVOYHOME_OBSCURA_ARCHIVE ?? "").trim();
+  const vendorArchive = path.join(root, "vendor", "obscura", "archives", entry.fileName);
+
+  if (envArchive) {
+    if (!existsSync(envArchive)) {
+      fail(`ENVOYHOME_OBSCURA_ARCHIVE not found: ${envArchive}`);
+    }
+    say(`  ← ENVOYHOME_OBSCURA_ARCHIVE ${envArchive}`);
+    copyFileSync(envArchive, archivePath);
+    const digest = sha256File(archivePath);
+    if (digest !== entry.sha256) {
+      fail(
+        `sha256 mismatch for ENVOYHOME_OBSCURA_ARCHIVE: expected ${entry.sha256}, got ${digest}\n` +
+          `  Catalog pin is ${OBSCURA_CATALOG_VERSION} — point at the matching release artifact or re-download.`,
+      );
+    }
+    return;
+  }
+
+  if (existsSync(vendorArchive)) {
+    copyFileSync(vendorArchive, archivePath);
+    const digest = sha256File(archivePath);
+    if (digest === entry.sha256) {
+      say(`  ← vendor archive ${path.relative(root, vendorArchive)}`);
+      return;
+    }
+    say(
+      `  ⚠ stale vendor archive ${entry.fileName} (pin ${OBSCURA_CATALOG_VERSION}) — re-downloading`,
+    );
+    rmSync(vendorArchive, { force: true });
+  }
+
+  await downloadVerified(entry.url, archivePath, entry.sha256);
+  cacheVendorArchive(entry, archivePath);
+}
+
 async function stageEntry(entry, outDir) {
   const binaryDest = path.join(outDir, entry.binaryRelPath);
   const stampPath = path.join(outDir, "OBSCURA_VERSION");
@@ -398,33 +449,7 @@ async function stageEntry(entry, outDir) {
   mkdirSync(stamp, { recursive: true });
   const archive = path.join(stamp, entry.fileName);
   try {
-    const envArchive = (process.env.ENVOYHOME_OBSCURA_ARCHIVE ?? "").trim();
-    const vendorArchive = path.join(root, "vendor", "obscura", "archives", entry.fileName);
-    const localArchive = envArchive || (existsSync(vendorArchive) ? vendorArchive : "");
-    if (localArchive) {
-      if (!existsSync(localArchive)) {
-        fail(`ENVOYHOME_OBSCURA_ARCHIVE not found: ${localArchive}`);
-      }
-      say(`  ← local archive ${localArchive}`);
-      copyFileSync(localArchive, archive);
-      const digest = sha256File(archive);
-      if (digest !== entry.sha256) {
-        fail(
-          `sha256 mismatch for local archive: expected ${entry.sha256}, got ${digest}`,
-        );
-      }
-    } else {
-      await downloadVerified(entry.url, archive, entry.sha256);
-      // Keep a copy so the next Windows/macOS build can go offline.
-      try {
-        const archivesDir = path.join(root, "vendor", "obscura", "archives");
-        mkdirSync(archivesDir, { recursive: true });
-        copyFileSync(archive, path.join(archivesDir, entry.fileName));
-        say(`  ↳ cached ${path.relative(root, path.join(archivesDir, entry.fileName))}`);
-      } catch {
-        /* non-fatal */
-      }
-    }
+    await materializeVerifiedArchive(entry, archive);
     extractArchive(archive, outDir, entry.kind);
     const promoted = promoteObscuraLayout(outDir, entry.binaryRelPath);
     if (!promoted || !existsSync(binaryDest)) {

@@ -25,7 +25,7 @@ export interface ObscuraCatalogEntry {
 }
 
 /** Stable pin — bump when refreshing managed/bundled Obscura. */
-export const OBSCURA_CATALOG_VERSION = "0.2.6";
+export const OBSCURA_CATALOG_VERSION = "0.2.9";
 
 const TAG = `v${OBSCURA_CATALOG_VERSION}`;
 const BASE = `https://github.com/h4ckf0r0day/obscura/releases/download/${TAG}`;
@@ -42,50 +42,50 @@ export const OBSCURA_CATALOG: readonly ObscuraCatalogEntry[] = [
   {
     id: "darwin-arm64",
     version: OBSCURA_CATALOG_VERSION,
-    approxBytes: 67_339_424,
+    approxBytes: 68_043_151,
     fileName: "obscura-aarch64-macos.tar.gz",
     url: `${BASE}/obscura-aarch64-macos.tar.gz`,
-    sha256: "19faa248ac762f466ddb822dbb03ed4f097312d10d1a4d5b2143e6040a9bebd0",
+    sha256: "4b3dbc9326c935954c6e7f7f119d5e0919b7e9c8647e713f415b87bd036813ca",
     binaryRelPath: "obscura",
     kind: "tar.gz",
   },
   {
     id: "darwin-x64",
     version: OBSCURA_CATALOG_VERSION,
-    approxBytes: 69_597_387,
+    approxBytes: 70_265_972,
     fileName: "obscura-x86_64-macos.tar.gz",
     url: `${BASE}/obscura-x86_64-macos.tar.gz`,
-    sha256: "897f03df4e3d704f946c5e14c6a90a34e0d4e4ef898c4b3201771712962cd7fb",
+    sha256: "0d5a69b6a6cdecb3632df354962fe539f51640b8e0b8f79476a9134ceab817ef",
     binaryRelPath: "obscura",
     kind: "tar.gz",
   },
   {
     id: "linux-x64",
     version: OBSCURA_CATALOG_VERSION,
-    approxBytes: 71_782_128,
+    approxBytes: 72_493_499,
     fileName: "obscura-x86_64-linux.tar.gz",
     url: `${BASE}/obscura-x86_64-linux.tar.gz`,
-    sha256: "eed986e478c5ec5439f531f2d7fb6b0e36a356f1df7a6c44a8e8fd4f2486bd76",
+    sha256: "c96b3997f6a9993b113d3f680d4c0799583dace51bc6329803b34d9ec9c71b25",
     binaryRelPath: "obscura",
     kind: "tar.gz",
   },
   {
     id: "linux-arm64",
     version: OBSCURA_CATALOG_VERSION,
-    approxBytes: 69_682_813,
+    approxBytes: 70_372_192,
     fileName: "obscura-aarch64-linux.tar.gz",
     url: `${BASE}/obscura-aarch64-linux.tar.gz`,
-    sha256: "e12aff8bbe40326386a471060083e9cec5255b67048996b84f649efef10cac39",
+    sha256: "ef709abd0ebe8f1c777c8bf6b143420a9469a4982e3426f3eb626adcf029a527",
     binaryRelPath: "obscura",
     kind: "tar.gz",
   },
   {
     id: "win32-x64",
     version: OBSCURA_CATALOG_VERSION,
-    approxBytes: 69_076_668,
+    approxBytes: 72_908_826,
     fileName: "obscura-x86_64-windows.zip",
     url: `${BASE}/obscura-x86_64-windows.zip`,
-    sha256: "0a110d0693753a252ed7ffd61e682363e8622caf79697f564c529099a31a6242",
+    sha256: "3f0b770e5eee4aa2f3de8c0fff871cab47f5ec3c315312f7659b420acc9554e9",
     binaryRelPath: "obscura.exe",
     kind: "zip",
   },
