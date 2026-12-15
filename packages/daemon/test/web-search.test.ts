@@ -57,17 +57,24 @@ test("V-OUT-6: Brave/Tavily without key unavailable when fallback none", async (
   assert.equal(pub.provider, "tavily");
 });
 
-test("V-OUT-6: Brave without key stays catalogue-ready via default browser fallback", async () => {
+test("V-OUT-6: Brave without key not ready until headless SERP when fallback browser", async () => {
+  const { __setEngineReadinessForTests, __resetEngineReadinessForTests } = await import(
+    "../dist/engine-auto.js"
+  );
+  __setEngineReadinessForTests({ obscuraReady: false, chromiumReady: false });
   const svc = await freshService();
   await svc.setConfig({ provider: "brave" });
-  assert.equal(svc.readyInfo().ok, true);
+  assert.equal((await svc.catalogReadyInfo()).ok, false);
   assert.equal((await svc.getPublicConfig()).fallback, "browser");
+  __setEngineReadinessForTests({ obscuraReady: true, chromiumReady: false });
+  assert.equal((await svc.catalogReadyInfo()).ok, true);
+  __resetEngineReadinessForTests();
 });
 
 test("V-OUT-6: disabled → unavailable", async () => {
   const svc = await freshService();
   await svc.setConfig({ enabled: false });
-  assert.equal(svc.readyInfo().ok, false);
+  assert.equal((await svc.catalogReadyInfo()).ok, false);
 });
 
 test("V-OUT-6: parseDuckDuckGoHtml extracts result links", () => {
@@ -131,6 +138,10 @@ test("V-OUT-6: result JSON is capped", async () => {
 });
 
 test("V-OUT-6: catalogue marks web_search available for default DDG", async () => {
+  const { __setEngineReadinessForTests, __resetEngineReadinessForTests } = await import(
+    "../dist/engine-auto.js"
+  );
+  __setEngineReadinessForTests({ obscuraReady: true, chromiumReady: false });
   const svc = await freshService();
   const stateDir = dirs[dirs.length - 1]!;
   const logger = new DaemonLogger();
@@ -143,9 +154,12 @@ test("V-OUT-6: catalogue marks web_search available for default DDG", async () =
   assert.ok(row);
   assert.equal(row!.available, true);
   assert.equal(row!.risk, "network");
+  __resetEngineReadinessForTests();
 });
 
 test("V-OUT-7: zh locale skips DuckDuckGo when browser fallback on", async () => {
+  const { __setEngineReadinessForTests } = await import("../dist/engine-auto.js");
+  __setEngineReadinessForTests({ obscuraReady: true, chromiumReady: false });
   const { __resetBrowserSerpGatesForTests } = await import(
     "../dist/web-search-browser.js"
   );
@@ -173,9 +187,12 @@ test("V-OUT-7: zh locale skips DuckDuckGo when browser fallback on", async () =>
     },
   );
   assert.equal(ddgCalls, 0);
+  __setEngineReadinessForTests(null);
 });
 
 test("V-OUT-7: DuckDuckGo timeout then browser SERP fallback (plain HTTP)", async () => {
+  const { __setEngineReadinessForTests } = await import("../dist/engine-auto.js");
+  __setEngineReadinessForTests({ obscuraReady: true, chromiumReady: false });
   const { __resetBrowserSerpGatesForTests } = await import(
     "../dist/web-search-browser.js"
   );
@@ -208,6 +225,29 @@ test("V-OUT-7: DuckDuckGo timeout then browser SERP fallback (plain HTTP)", asyn
   ) as { fallback?: string; results: Array<{ url: string }> };
   assert.equal(out.fallback, "browser");
   assert.equal(out.results[0]?.url, "https://film.example/");
+  __setEngineReadinessForTests(null);
+});
+
+test("zh query without headless: browser fallback refuses runSearch (no plain Baidu)", async () => {
+  const { __setEngineReadinessForTests, __resetEngineReadinessForTests } = await import(
+    "../dist/engine-auto.js",
+  );
+  __setEngineReadinessForTests({ obscuraReady: false, chromiumReady: false });
+  const { __resetBrowserSerpGatesForTests } = await import(
+    "../dist/web-search-browser.js",
+  );
+  __resetBrowserSerpGatesForTests();
+  const svc = await freshService();
+  await svc.setConfig({ fallback: "browser" });
+  await assert.rejects(
+    () =>
+      svc.runSearch(
+        { query: "最近好看的电影" },
+        { locale: "zh-CN", authorizeBrowserFallback: async () => true },
+      ),
+    /tool_unavailable/,
+  );
+  __resetEngineReadinessForTests();
 });
 
 test("V-OUT-6: catalogue unavailable when Brave has no key and fallback none", async () => {

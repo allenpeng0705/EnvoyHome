@@ -24,6 +24,15 @@ test("coalesceAssistantByTurnId merges streaming assistant chunks", () => {
   assert.equal(out[1]?.artifactPath, "output/replies/t1.md");
 });
 
+test("coalesceAssistantByTurnId keeps latest webGrounding", () => {
+  const g = { source: "web_search", hitCount: 2, ok: true };
+  const out = coalesceAssistantByTurnId([
+    { role: "assistant", text: "a", turnId: "t1" },
+    { role: "assistant", text: "ab", turnId: "t1", webGrounding: g },
+  ]);
+  assert.deepEqual(out[0]?.webGrounding, g);
+});
+
 test("coalesceAssistantByTurnId replaces when later chunk is cumulative", () => {
   const out = coalesceAssistantByTurnId([
     { role: "assistant", text: "ab", turnId: "t1" },

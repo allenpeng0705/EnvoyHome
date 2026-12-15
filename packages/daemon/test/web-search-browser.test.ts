@@ -259,6 +259,8 @@ test("V-OUT-7: fallback off leaves primary error; no browser call", async () => 
 });
 
 test("V-OUT-7: CJK query → Baidu before Bing on browser fallback", async () => {
+  const { __setEngineReadinessForTests } = await import("../dist/engine-auto.js");
+  __setEngineReadinessForTests({ obscuraReady: true, chromiumReady: false });
   __resetBrowserSerpGatesForTests();
   const { svc } = await freshService();
   await svc.setConfig({ fallback: "browser", browserEngines: ["bing", "google"] });
@@ -283,6 +285,7 @@ test("V-OUT-7: CJK query → Baidu before Bing on browser fallback", async () =>
   assert.equal(out.engine, "baidu");
   assert.ok(order[0]?.includes("baidu.com"));
   assert.equal(out.results[0]?.url, "https://movie.example/");
+  __setEngineReadinessForTests(null);
 });
 
 test("V-OUT-7: empty primary → Bing before Google when fallback browser", async () => {

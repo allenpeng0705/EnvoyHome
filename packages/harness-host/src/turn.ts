@@ -1762,6 +1762,7 @@ export function coalesceAssistantByTurnId(
         last.artifactUrl = line.artifactUrl;
       }
       if (typeof line.at === "string" && line.at) last.at = line.at;
+      if (line.webGrounding !== undefined) last.webGrounding = line.webGrounding;
       continue;
     }
     out.push({ ...line });

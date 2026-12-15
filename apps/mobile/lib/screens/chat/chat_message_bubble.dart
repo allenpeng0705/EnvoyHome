@@ -14,6 +14,7 @@ class ChatMessageBubble extends StatelessWidget {
     required this.busy,
     this.onCopy,
     this.onDelete,
+    this.onOpenWebSearchSettings,
   });
 
   final ChatBubble bubble;
@@ -21,6 +22,7 @@ class ChatMessageBubble extends StatelessWidget {
   final bool busy;
   final VoidCallback? onCopy;
   final VoidCallback? onDelete;
+  final VoidCallback? onOpenWebSearchSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -121,6 +123,24 @@ class ChatMessageBubble extends StatelessWidget {
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.primary,
                   height: 1.3,
+                ),
+              ),
+            ],
+            if (bubble.webGrounding?['code']?.toString() == 'runtime_missing' &&
+                onOpenWebSearchSettings != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                l10n.chatGroundingRuntimeMissingHint,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error.withValues(alpha: 0.85),
+                  height: 1.35,
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: onOpenWebSearchSettings,
+                  child: Text(l10n.chatGroundingOpenWebSearch),
                 ),
               ),
             ],

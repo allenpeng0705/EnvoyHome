@@ -700,6 +700,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   const { resolveObscuraBinary } = await import("./web-extract-obscura.js");
   const obscuraInstall = new ObscuraInstallService(paths);
   await obscuraInstall.load();
+  webSearch.wireObscuraInstallStatus(() => obscuraInstall.getStatus());
   const obscuraAlready = await resolveObscuraBinary().catch(() => null);
   void obscuraInstall
     .maybeAutoInstall({ alreadyReady: Boolean(obscuraAlready) })

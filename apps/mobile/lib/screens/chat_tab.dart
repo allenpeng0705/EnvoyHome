@@ -26,6 +26,7 @@ import '../state/needs_you_controller.dart';
 import '../state/session_controller.dart';
 import '../utils/open_external_url.dart';
 import 'artifact_viewer_screen.dart';
+import 'connections_screen.dart';
 import 'chat/browser_form_files.dart';
 import 'chat/chat_approval_card.dart';
 import 'chat/chat_composer_bar.dart';

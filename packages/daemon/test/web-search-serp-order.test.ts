@@ -17,12 +17,13 @@ test("Latin query keeps Bing before Google (V-OUT-7)", () => {
   assert.deepEqual(ordered, ["bing", "google", "baidu"]);
 });
 
-test("skip DuckDuckGo primary for CJK when browser fallback enabled", () => {
+test("skip DuckDuckGo primary for CJK when browser fallback + headless ready", () => {
   assert.equal(
     shouldSkipDuckDuckGoPrimary({
       provider: "duckduckgo",
       fallback: "browser",
       query: "好看的电影",
+      headlessSerpReady: true,
     }),
     true,
   );
@@ -30,8 +31,18 @@ test("skip DuckDuckGo primary for CJK when browser fallback enabled", () => {
     shouldSkipDuckDuckGoPrimary({
       provider: "duckduckgo",
       fallback: "browser",
+      query: "好看的电影",
+      headlessSerpReady: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldSkipDuckDuckGoPrimary({
+      provider: "duckduckgo",
+      fallback: "browser",
       query: "movies",
       locale: "en-US",
+      headlessSerpReady: true,
     }),
     false,
   );
@@ -41,6 +52,7 @@ test("skip DuckDuckGo primary for CJK when browser fallback enabled", () => {
       fallback: "browser",
       query: "weather",
       locale: "zh-CN",
+      headlessSerpReady: true,
     }),
     true,
   );

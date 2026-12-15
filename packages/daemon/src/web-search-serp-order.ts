@@ -34,8 +34,11 @@ export function shouldSkipDuckDuckGoPrimary(input: {
   fallback: string;
   query: string;
   locale?: string;
+  /** When false, still try DDG — plain HTTP Baidu/Bing SERP without Obscura/Chromium is unreliable (`2026-12-15z`). */
+  headlessSerpReady?: boolean;
 }): boolean {
   if (input.provider !== "duckduckgo" || input.fallback !== "browser") return false;
+  if (input.headlessSerpReady !== true) return false;
   if (isCjkQuery(input.query)) return true;
   return isZhLocale(input.locale);
 }

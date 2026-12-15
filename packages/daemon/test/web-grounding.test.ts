@@ -35,6 +35,27 @@ test("summarizeWebGrounding: web_search hits + engine", () => {
   assert.equal(g.urls?.length, 2);
 });
 
+test("summarizeWebGrounding: runtime_missing surfaces code and ok false", () => {
+  const steps: TracedToolStep[] = [
+    {
+      name: "web_search",
+      args: { query: "电影" },
+      ok: true,
+      resultText: JSON.stringify({
+        provider: "duckduckgo",
+        results: [],
+        code: "runtime_missing",
+        error: "obscura_install_in_progress",
+      }),
+    },
+  ];
+  const g = summarizeWebGrounding(steps);
+  assert.equal(g.source, "web_search");
+  assert.equal(g.hitCount, 0);
+  assert.equal(g.ok, false);
+  assert.equal(g.code, "runtime_missing");
+});
+
 test("summarizeWebGrounding: empty search still web_search", () => {
   const steps: TracedToolStep[] = [
     {

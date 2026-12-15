@@ -2382,6 +2382,22 @@ ${lines.join("\n")}
     return put?.id;
   }
 
+  /** Persist provenance on assistant transcript lines (survives getTranscript reload). */
+  private async attachWebGroundingToTranscript(
+    sessionDir: string,
+    turnId: string,
+    webGrounding: WebGrounding,
+  ): Promise<void> {
+    await updateTranscript(sessionDir, (lines) => {
+      for (const line of lines) {
+        if (line.role === "assistant" && line.turnId === turnId) {
+          line.webGrounding = webGrounding;
+        }
+      }
+      return lines;
+    });
+  }
+
   private async finishTurn(info: TurnCompleteInfo): Promise<void> {
     if (finished.has(info.turnId)) {
       active.delete(info.turnId);
@@ -2439,7 +2455,7 @@ ${lines.join("\n")}
       ...(info.deviceId ? { deviceId: info.deviceId } : {}),
       ...(locale ? { locale } : {}),
       ...(info.workflowSavedId ? { workflowSavedId: info.workflowSavedId } : {}),
-      ...(info.webGrounding ? { webGrounding: info.webGrounding } : {}),
+      ...(info.webGrounding !== undefined ? { webGrounding: info.webGrounding } : {}),
     });
     if (info.status === "ok") {
       void this.maybeAfterTurnEnrich(info);
@@ -3863,7 +3879,9 @@ ${lines.join("\n")}
       let webGrounding: WebGrounding | undefined;
       if (status === "ok" && !input.abort.signal.aborted) {
         const traceRow = this.workflowTraces.get(input.turnId);
-        if (traceRow) webGrounding = summarizeWebGrounding(traceRow.steps);
+        webGrounding = summarizeWebGrounding(traceRow?.steps ?? []);
+        const sessionDir = this.sessions.sessionDir(input.accountId, input.sessionId);
+        await this.attachWebGroundingToTranscript(sessionDir, input.turnId, webGrounding);
       }
       const workflowSavedId = await this.maybeAutoSaveWorkflowFromAgent({
         turnId: input.turnId,
@@ -3879,7 +3897,7 @@ ${lines.join("\n")}
         status: input.abort.signal.aborted ? "cancelled" : status,
         replyText,
         origin,
-        ...(webGrounding ? { webGrounding } : {}),
+        ...(webGrounding !== undefined ? { webGrounding } : {}),
         ...(workflowSavedId ? { workflowSavedId } : {}),
         ...(turnErrorSummary && status === "error" ? { errorSummary: turnErrorSummary } : {}),
         ...(input.channel !== undefined ? { channel: input.channel } : {}),

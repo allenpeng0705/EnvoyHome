@@ -20,6 +20,7 @@ import { Readable } from "node:stream";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { HomePaths } from "../home-paths.js";
+import { writeLaunchPreference } from "./launch-preference.js";
 import type { ProviderStore } from "../providers-store.js";
 import { detectHomeLocalHardware } from "./hw.js";
 import { strataRoutingProfile } from "./routing-profile.js";
@@ -1642,7 +1643,7 @@ export class StrataService {
     if (probe.running) {
       // Serving a different pack than the selected family (e.g. Qwen still
       // loaded after the operator picked Inkling) — stop and launch the pack.
-      await this.stop();
+      await this.haltSidecar();
     }
 
     await this.ensureStrataRuntimeWritable();
@@ -1662,7 +1663,7 @@ export class StrataService {
         await this.runLaunchAndWait(cliPath, packLaunch, apiKey, controller.signal);
         if (this.jobStale(controller.signal, epoch) || !this.config.enabled) {
           try {
-            await this.stop();
+            await this.haltSidecar();
           } catch {
             // best effort
           }
@@ -1740,7 +1741,11 @@ export class StrataService {
     await this.deselectStrataProviderRow();
   }
 
-  async stop(): Promise<{ ok: true }> {
+  /**
+   * Stop sidecar + deselect provider — does **not** clear `config.enabled` (daemon shutdown / internal).
+   * Owner **Stop** uses `stop()` so boot restore respects last intent (V-LLM-13 / `2026-12-15x`).
+   */
+  private async haltSidecar(): Promise<void> {
     const status = await this.getStatus();
     if (status.borrowed) {
       throw Object.assign(
@@ -1753,13 +1758,13 @@ export class StrataService {
       this.weStarted = false;
       this.phase = this.config.packReady ? "installed" : "idle";
       await this.deselectStrataProviderRow();
-      return { ok: true };
+      return;
     }
     // Idle CLI — do not spawn `--stop` (can hang ~60s and starve uninstall RPCs).
     if (!status.running && !this.weStarted) {
       this.phase = this.config.packReady ? "installed" : "idle";
       await this.deselectStrataProviderRow();
-      return { ok: true };
+      return;
     }
     this.phase = "stopping";
     const args = buildStrataLaunchArgs({
@@ -1775,7 +1780,19 @@ export class StrataService {
     this.weStarted = false;
     this.phase = this.config.packReady ? "installed" : "idle";
     await this.deselectStrataProviderRow();
+  }
+
+  /** Owner Stop — halt and persist opt-out for `restoreOnBoot`. */
+  async stop(): Promise<{ ok: true }> {
+    await this.haltSidecar();
+    this.config.enabled = false;
+    await this.save();
+    await writeLaunchPreference(this.paths, "cloud");
     return { ok: true };
+  }
+
+  private async markLaunchLocal(): Promise<void> {
+    await writeLaunchPreference(this.paths, "local");
   }
 
   async useNow(): Promise<{ ok: true; providerId: string }> {
@@ -1812,7 +1829,7 @@ export class StrataService {
       return { ok: true, providerId: HOME_STRATA_PROVIDER_ID };
     }
     if (probe.running) {
-      await this.stop();
+      await this.haltSidecar();
     }
 
     // Engine not up — detach start + enable so desktop RPC does not time out.
@@ -1839,7 +1856,7 @@ export class StrataService {
         if (this.jobStale(controller.signal, epoch) || !this.config.enabled) {
           // Switched away (clearAsLocalEngine) or uninstalled mid-launch.
           try {
-            await this.stop();
+            await this.haltSidecar();
           } catch {
             // best effort
           }
@@ -1900,7 +1917,7 @@ export class StrataService {
     // Stop only when we own a running engine — avoid idle `--stop` hangs (UI 60s timeout).
     if (this.weStarted || probe.running) {
       try {
-        await this.stop();
+        await this.haltSidecar();
       } catch {
         // best effort — still remove our install dir below
       }
@@ -1975,7 +1992,7 @@ export class StrataService {
 
     if (probe.running && !this.probeServesActiveFamily(probe)) {
       try {
-        await this.stop();
+        await this.haltSidecar();
       } catch {
         // best effort — operator can Start the selected pack next
       }
@@ -2117,6 +2134,14 @@ export class StrataService {
 
   /** Boot restore — never downloads (V-STRATA-4). */
   async restoreOnBoot(): Promise<void> {
+    const { shouldRestoreLocalOnLaunch } = await import("./launch-preference.js");
+    if (
+      !(await shouldRestoreLocalOnLaunch(this.paths, () =>
+        this.config.enabled === true ? "local" : "cloud",
+      ))
+    ) {
+      return;
+    }
     if (!this.config.enabled || !this.config.packReady || !this.config.activeFamilyId) {
       return;
     }
@@ -2145,7 +2170,7 @@ export class StrataService {
     await this.reclaimIfOurs();
     if (!this.weStarted) return;
     try {
-      await this.stop();
+      await this.haltSidecar();
     } catch {
       // best effort
     }
@@ -2158,6 +2183,7 @@ export class StrataService {
     this.job?.abort();
     this.config.enabled = false;
     await this.save();
+    await writeLaunchPreference(this.paths, "cloud");
     const pending = this.jobPromise;
     await this.haltIfWeStarted();
     if (pending) {
@@ -2330,6 +2356,9 @@ export class StrataService {
         : {}),
     });
     await this.providers.setProviderSecret(HOME_STRATA_PROVIDER_ID, apiKey);
+    if (enable && effectiveEnable) {
+      await this.markLaunchLocal();
+    }
   }
 }
 

@@ -4415,6 +4415,9 @@ async function hydrateChatLogFromTranscript(accountIdVal, sessionId, log, epoch)
       }
       if (typeof m.turnId === "string" && m.turnId) row.turnId = m.turnId;
       if (typeof m.messageId === "string" && m.messageId) row.messageId = m.messageId;
+      if (m.webGrounding && typeof m.webGrounding === "object") {
+        row.webGrounding = m.webGrounding;
+      }
       next.push(row);
     }
     if (next.length === 0) return false;

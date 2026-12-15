@@ -618,10 +618,12 @@ export async function listWorkflowTools(input: {
 }): Promise<WorkflowToolInfo[]> {
   ensureSmarthomeToolSpecsRegistered();
   const out: WorkflowToolInfo[] = [];
-  const webReady = input.webSearch?.readyInfo() ?? {
-    ok: false,
-    reason: "Web search service not configured",
-  };
+  const webReady = input.webSearch
+    ? await input.webSearch.catalogReadyInfo()
+    : {
+        ok: false,
+        reason: "Web search service not configured",
+      };
   const browserPub = input.browserControl
     ? await input.browserControl.getPublicConfig()
     : null;
@@ -656,10 +658,12 @@ export async function listWorkflowTools(input: {
       continue;
     }
     if (spec.name === "web_research") {
-      const research = input.webSearch?.researchReadyInfo() ?? {
-        ok: false,
-        reason: "Web research not configured",
-      };
+      const research = input.webSearch
+        ? await input.webSearch.researchReadyInfo()
+        : {
+            ok: false,
+            reason: "Web research not configured",
+          };
       out.push({
         name: spec.name,
         risk: spec.risk,

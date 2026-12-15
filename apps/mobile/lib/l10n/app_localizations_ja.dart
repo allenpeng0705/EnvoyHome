@@ -1066,6 +1066,36 @@ class AppLocalizationsJa extends AppLocalizations {
       'デスクトップ版は Obscura を同梱（または初回起動でデーモンが自動インストール）。EnvoyHome を動かすホーム PC（このスマホではない）で ENVOYHOME_OBSCURA / PATH を上書き後、設定を開き直してください。';
 
   @override
+  String get webSearchObscuraDownloading =>
+      'Downloading Obscura on daemon host…';
+
+  @override
+  String get webSearchObscuraFailed => 'Obscura install failed on daemon host';
+
+  @override
+  String get webSearchObscuraDownloadingNote =>
+      'Download in progress on the EnvoyHome host. Refresh status or open Connections on desktop.';
+
+  @override
+  String get webSearchObscuraFailedNote =>
+      'Install did not finish — tap Install to retry.';
+
+  @override
+  String get webSearchObscuraInstall => 'Install Obscura on host';
+
+  @override
+  String get webSearchObscuraCancel => 'Cancel download';
+
+  @override
+  String get webSearchObscuraRefresh => 'Refresh status';
+
+  @override
+  String get webSearchObscuraNotNow => 'Not now';
+
+  @override
+  String get webSearchObscuraInstallFailed => 'Obscura install failed';
+
+  @override
   String get webSearchSerpBrowserEngine => 'ブラウザ SERP エンジン';
 
   @override
@@ -1729,6 +1759,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String chatSubscribeFailed(String error) {
     return '購読失敗: $error';
   }
+
+  @override
+  String get chatGroundingRuntimeMissingHint =>
+      'Install Obscura or Chromium on the EnvoyHome host (Connections → Web search).';
+
+  @override
+  String get chatGroundingOpenWebSearch => 'Open Web search settings';
 
   @override
   String get chatGroundingNone => '出典：モデル知識（このターンではウェブ検索なし）';

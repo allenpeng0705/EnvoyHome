@@ -110,7 +110,7 @@ test("V-OUT-29: research disabled by default; catalogue unavailable", async () =
   const pub = await svc.getPublicConfig();
   assert.equal(pub.researchEnabled, false);
   assert.equal(pub.digDepth, 3);
-  assert.equal(svc.researchReadyInfo().ok, false);
+  assert.equal((await svc.researchReadyInfo()).ok, false);
 
   const stateDir = dirs[dirs.length - 1]!;
   const logger = new DaemonLogger();

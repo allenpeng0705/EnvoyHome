@@ -29,6 +29,8 @@ export interface HomePaths {
   readonly localEngineRuntimeDir: string;
   readonly localEngineModelsDir: string;
   readonly localEngineConfigJson: string;
+  /** Last local vs cloud intent for boot restore — `local-engine/launch-preference.json`. */
+  readonly localEngineLaunchPreferenceJson: string;
   /** Strata CLI install (Design §8.5.2) — `local-engine/strata/`. */
   readonly localEngineStrataDir: string;
   /** Strata model packs — `local-engine/strata-data/`. */
@@ -103,6 +105,7 @@ export function homePaths(stateDir: string): HomePaths {
     localEngineRuntimeDir: join(stateDir, "local-engine", "runtime"),
     localEngineModelsDir: join(stateDir, "local-engine", "models"),
     localEngineConfigJson: join(stateDir, "local-engine", "config.json"),
+    localEngineLaunchPreferenceJson: join(stateDir, "local-engine", "launch-preference.json"),
     localEngineStrataDir: join(stateDir, "local-engine", "strata"),
     localEngineStrataDataDir: join(stateDir, "local-engine", "strata-data"),
     localEngineStrataConfigJson: join(stateDir, "local-engine", "strata-config.json"),

@@ -1377,6 +1377,9 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
       final format = normalizeChatFormat(m['format']);
       final artifactPath = m['artifactPath']?.toString();
       final artifactUrl = m['artifactUrl']?.toString();
+      Map<String, dynamic>? webGrounding;
+      final wg = m['webGrounding'];
+      if (wg is Map) webGrounding = Map<String, dynamic>.from(wg);
       next.add(ChatBubble(
         role: role,
         text: text,
@@ -1385,6 +1388,7 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
         format: role == 'assistant' ? (format ?? classifyChatFormat(text)) : format,
         artifactPath: (artifactPath != null && artifactPath.isNotEmpty) ? artifactPath : null,
         artifactUrl: (artifactUrl != null && artifactUrl.isNotEmpty) ? artifactUrl : null,
+        webGrounding: webGrounding,
       ));
     }
     setState(() {
@@ -3600,12 +3604,25 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
     } else if (b.role != 'system') {
       bodyChildren.addAll(_assistantBody(b, theme, l10n));
     }
+    final runtimeMissing = b.webGrounding?['code']?.toString() == 'runtime_missing';
     return ChatMessageBubble(
       bubble: b,
       bodyChildren: bodyChildren,
       busy: _sending,
       onCopy: () => unawaited(_copyBubble(b)),
       onDelete: () => unawaited(_deleteBubble(b)),
+      onOpenWebSearchSettings: runtimeMissing
+          ? () {
+              Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => ConnectionsScreen(
+                    session: widget.session,
+                    initialTabIndex: 4,
+                  ),
+                ),
+              );
+            }
+          : null,
     );
   }
 

@@ -1048,7 +1048,34 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get webSearchObscuraInstallHintNote =>
-      '桌面版自带 Obscura（或守护进程首次启动自动安装）。如需覆盖，请在运行 EnvoyHome 的家庭电脑上设置 ENVOYHOME_OBSCURA / PATH（不要在手机上），然后重新打开设置。';
+      '安装在运行守护进程的家庭电脑上完成（不是本手机）。下方可远程触发一键安装。';
+
+  @override
+  String get webSearchObscuraDownloading => '守护进程主机正在下载 Obscura…';
+
+  @override
+  String get webSearchObscuraFailed => '守护进程主机上 Obscura 安装失败';
+
+  @override
+  String get webSearchObscuraDownloadingNote => '家庭主机正在下载。可点刷新状态，或在桌面端打开连接。';
+
+  @override
+  String get webSearchObscuraFailedNote => '安装未完成 — 请重试安装。';
+
+  @override
+  String get webSearchObscuraInstall => '在主机上安装 Obscura';
+
+  @override
+  String get webSearchObscuraCancel => '取消下载';
+
+  @override
+  String get webSearchObscuraRefresh => '刷新状态';
+
+  @override
+  String get webSearchObscuraNotNow => '暂不';
+
+  @override
+  String get webSearchObscuraInstallFailed => 'Obscura 安装失败';
 
   @override
   String get webSearchSerpBrowserEngine => '浏览器搜索引擎';
@@ -1709,6 +1736,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String chatSubscribeFailed(String error) {
     return '订阅失败：$error';
   }
+
+  @override
+  String get chatGroundingRuntimeMissingHint =>
+      '请在运行 EnvoyHome 的家庭主机上安装 Obscura 或 Chromium（连接 → 网页搜索）。';
+
+  @override
+  String get chatGroundingOpenWebSearch => '打开网页搜索设置';
 
   @override
   String get chatGroundingNone => '来源：模型知识（本轮未执行网页检索）';

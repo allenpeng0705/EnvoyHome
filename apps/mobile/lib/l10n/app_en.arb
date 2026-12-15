@@ -486,7 +486,16 @@
   "webSearchEffectiveExtract": "Effective dig backend now",
   "webSearchObscuraReady": "Obscura ready on daemon host",
   "webSearchObscuraMissing": "Obscura not installed on daemon host",
-  "webSearchObscuraInstallHintNote": "Desktop builds ship Obscura (or the daemon auto-installs on first boot). On the home computer that runs EnvoyHome (not this phone), override with ENVOYHOME_OBSCURA / PATH if needed, then reopen Settings.",
+  "webSearchObscuraInstallHintNote": "Install runs on the home computer that runs the daemon (not this phone). Desktop builds can one-tap Install below.",
+  "webSearchObscuraDownloading": "Downloading Obscura on daemon host…",
+  "webSearchObscuraFailed": "Obscura install failed on daemon host",
+  "webSearchObscuraDownloadingNote": "Download in progress on the EnvoyHome host. Refresh status or open Connections on desktop.",
+  "webSearchObscuraFailedNote": "Install did not finish — tap Install to retry.",
+  "webSearchObscuraInstall": "Install Obscura on host",
+  "webSearchObscuraCancel": "Cancel download",
+  "webSearchObscuraRefresh": "Refresh status",
+  "webSearchObscuraNotNow": "Not now",
+  "webSearchObscuraInstallFailed": "Obscura install failed",
   "webSearchSerpBrowserEngine": "Browser SERP engine",
   "webSearchSerpBrowserEngineAuto": "Auto (Obscura if ready, else Chromium)",
   "webSearchSerpBrowserEngineChromium": "Chromium",
@@ -743,6 +752,8 @@
       }
     }
   },
+  "chatGroundingRuntimeMissingHint": "Install Obscura or Chromium on the EnvoyHome host (Connections → Web search).",
+  "chatGroundingOpenWebSearch": "Open Web search settings",
   "chatGroundingNone": "Source: model knowledge (no web search this turn)",
   "chatGroundingSearchHits": "Web search{meta}: {count} result(s)",
   "@chatGroundingSearchHits": {

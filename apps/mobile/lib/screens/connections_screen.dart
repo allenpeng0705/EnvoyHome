@@ -8,15 +8,18 @@ import '../state/session_controller.dart';
 
 /// Connections: Pairing | HA | MQTT | Channels | Web search | Browser | MCP.
 class ConnectionsScreen extends StatelessWidget {
-  const ConnectionsScreen({super.key, required this.session});
+  const ConnectionsScreen({super.key, required this.session, this.initialTabIndex = 0});
 
   final SessionController session;
+  /// Tab index in [Pairing, HA, MQTT, Channels, Web search, Browser, MCP].
+  final int initialTabIndex;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return DefaultTabController(
       length: 7,
+      initialIndex: initialTabIndex.clamp(0, 6),
       child: Scaffold(
         appBar: AppBar(
           title: Text(l10n.navConnections),
@@ -885,6 +888,7 @@ class _WebSearchTabState extends State<_WebSearchTab> {
   String? _browserInstallHint;
   String _obscuraRuntime = 'missing';
   String? _obscuraInstallHint;
+  String? _obscuraLastError;
   String? _unavailableReason;
   String? _error;
   bool _busy = false;
@@ -919,6 +923,12 @@ class _WebSearchTabState extends State<_WebSearchTab> {
       final isOwner =
           ownerId != null && ownerId.isNotEmpty && ids.length == 1 && ids.first == ownerId;
       final cfg = await home.getWebSearchConfig();
+      Map<String, dynamic>? obscuraSt;
+      if (isOwner) {
+        try {
+          obscuraSt = await home.getObscuraInstallStatus();
+        } catch (_) {}
+      }
       if (!mounted) return;
       final enginesRaw = cfg['browserEngines'];
       final engines = enginesRaw is List
@@ -959,14 +969,65 @@ class _WebSearchTabState extends State<_WebSearchTab> {
         }
         _browserRuntime = cfg['browserRuntime']?.toString() ?? 'missing';
         _browserInstallHint = cfg['browserInstallHint']?.toString();
-        _obscuraRuntime = cfg['obscuraRuntime']?.toString() ?? 'missing';
-        _obscuraInstallHint = cfg['obscuraInstallHint']?.toString();
+        _obscuraRuntime =
+            obscuraSt?['obscuraRuntime']?.toString() ??
+            cfg['obscuraRuntime']?.toString() ??
+            'missing';
+        _obscuraInstallHint =
+            obscuraSt?['obscuraInstallHint']?.toString() ?? cfg['obscuraInstallHint']?.toString();
+        _obscuraLastError = obscuraSt?['lastError']?.toString();
         _unavailableReason = cfg['unavailableReason']?.toString();
         _error = null;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = e.toString());
+    }
+  }
+
+  Future<void> _installObscuraOnHost() async {
+    final home = widget.session.session;
+    final l10n = AppLocalizations.of(context);
+    if (home == null || !_isOwnerDevice) return;
+    setState(() => _busy = true);
+    try {
+      await home.installObscura();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.webSearchSaved)),
+      );
+      await _reload();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.webSearchObscuraInstallFailed)),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancelObscuraOnHost() async {
+    final home = widget.session.session;
+    if (home == null || !_isOwnerDevice) return;
+    setState(() => _busy = true);
+    try {
+      await home.cancelObscuraInstall();
+      await _reload();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _obscuraNotNow() async {
+    final home = widget.session.session;
+    if (home == null || !_isOwnerDevice) return;
+    setState(() => _busy = true);
+    try {
+      await home.setObscuraInstallPreference(declined: true);
+      await _reload();
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -1060,8 +1121,33 @@ class _WebSearchTabState extends State<_WebSearchTab> {
                 Text(
                   _obscuraRuntime == 'ready'
                       ? l10n.webSearchObscuraReady
-                      : l10n.webSearchObscuraMissing,
+                      : _obscuraRuntime == 'downloading'
+                          ? l10n.webSearchObscuraDownloading
+                          : _obscuraRuntime == 'failed'
+                              ? l10n.webSearchObscuraFailed
+                              : l10n.webSearchObscuraMissing,
                 ),
+                if (_obscuraRuntime == 'downloading') ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.webSearchObscuraDownloadingNote,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+                if (_obscuraRuntime == 'failed') ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.webSearchObscuraFailedNote,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  if (_obscuraLastError != null && _obscuraLastError!.isNotEmpty)
+                    Text(
+                      _obscuraLastError!,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                    ),
+                ],
                 const SizedBox(height: 4),
                 Text(
                   _browserRuntime == 'ready'
@@ -1077,6 +1163,41 @@ class _WebSearchTabState extends State<_WebSearchTab> {
                   '${l10n.webSearchEffectiveExtract}: $_effectiveExtractBackend',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
+                if (_isOwnerDevice &&
+                    (browserPrimary || _browserFallback) &&
+                    _obscuraRuntime != 'ready') ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.webSearchObscuraInstallHintNote,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      if (_obscuraRuntime == 'downloading')
+                        FilledButton.tonal(
+                          onPressed: _busy ? null : () => unawaited(_cancelObscuraOnHost()),
+                          child: Text(l10n.webSearchObscuraCancel),
+                        )
+                      else if (_obscuraRuntime != 'ready')
+                        FilledButton(
+                          onPressed: _busy ? null : () => unawaited(_installObscuraOnHost()),
+                          child: Text(l10n.webSearchObscuraInstall),
+                        ),
+                      if (_obscuraRuntime != 'ready' && _obscuraRuntime != 'downloading')
+                        TextButton(
+                          onPressed: _busy ? null : () => unawaited(_obscuraNotNow()),
+                          child: Text(l10n.webSearchObscuraNotNow),
+                        ),
+                      TextButton(
+                        onPressed: _busy ? null : () => unawaited(_reload()),
+                        child: Text(l10n.webSearchObscuraRefresh),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

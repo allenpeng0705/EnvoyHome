@@ -53,6 +53,10 @@ import {
   releaseHomeEngineLock,
   releaseHomeEngineLockSync,
 } from "./engine-lock.js";
+import {
+  shouldRestoreLocalOnLaunch,
+  writeLaunchPreference,
+} from "./launch-preference.js";
 /** True when we can bind `127.0.0.1:port` (port free). */
 async function canBindLocalPort(port: number): Promise<boolean> {
   return await new Promise((resolve) => {
@@ -598,6 +602,13 @@ export class LocalEngineService {
     if (this.providers.getRecord(HOME_STRATA_PROVIDER_ID)?.enabled === true) {
       return;
     }
+    if (
+      !(await shouldRestoreLocalOnLaunch(this.paths, () =>
+        this.cfg.enabled ? "local" : "cloud",
+      ))
+    ) {
+      return;
+    }
     if (!this.cfg.enabled) return;
     if (this.cfg.mode === "ollama") {
       await this.registerProviderFromConfig({ setDefault: false });
@@ -745,6 +756,7 @@ export class LocalEngineService {
       };
       await this.persist();
       await this.registerProviderFromConfig({ setDefault: true });
+      await writeLaunchPreference(this.paths, "local");
       this.lastError = undefined;
     } catch (err) {
       const message = err instanceof Error ? err.message.slice(0, 300) : String(err);
@@ -801,6 +813,7 @@ export class LocalEngineService {
       latencyClass: "fast",
     });
     // defaultProviderId is cloud-only — do not promote Ollama to account default.
+    await writeLaunchPreference(this.paths, "local");
     this.logger.info(`local-engine using Ollama at ${normalized}`);
     return this.toEnableResult();
   }
@@ -819,6 +832,7 @@ export class LocalEngineService {
     this.engineBorrowed = false;
     await this.persist();
     await this.disableEngineProviders();
+    await writeLaunchPreference(this.paths, "cloud");
     return this.toDisableResult();
   }
 

@@ -131,8 +131,11 @@ export function webSearchEmptyHint(code?: string, error?: string): string | unde
   if (c === "captcha_or_block" || /captcha|安全验证|unusual traffic/i.test(err)) {
     return "SERP blocked or CAPTCHA — try a shorter query, enable Obscura/Chromium under Connections → Web search, or suggest the user open 豆瓣/猫眼 directly.";
   }
+  if (/obscura_install_in_progress/i.test(err)) {
+    return "Obscura is installing on the daemon host — wait for Connections → Web search to show Ready, then call web_search again (attended turns wait up to ~90s).";
+  }
   if (c === "runtime_missing" || /runtime_missing|Chromium|Obscura/i.test(err)) {
-    return "No headless SERP engine — enable Obscura or install Chromium (Connections → Web search). Plain HTTP was already attempted.";
+    return "Quality web search needs Obscura (Connections → Web search → Install) or Chromium on the daemon host. Install once, then retry web_search — plain HTTP SERP was not used.";
   }
   if (c === "timeout" || /timeout|aborted/i.test(err)) {
     return "Search timed out on the network — retry web_search once; if it persists, check Connections → Web search and daemon network.";
@@ -280,8 +283,14 @@ export class WebSearchService {
   private apiKey = "";
   /** Injectable fetch for tests. */
   fetchImpl: typeof fetch = fetch;
+  private obscuraInstallStatus?: () => import("./obscura-install.js").ObscuraInstallStatus;
 
   constructor(private readonly paths: HomePaths) {}
+
+  /** Attended wait while Obscura auto-install runs (`home.installObscura`). */
+  wireObscuraInstallStatus(getter: () => import("./obscura-install.js").ObscuraInstallStatus): void {
+    this.obscuraInstallStatus = getter;
+  }
 
   private secretPath(): string {
     return join(this.paths.secretsDir, SECRET_FILE);
@@ -353,7 +362,18 @@ export class WebSearchService {
         );
       }
     } else if (primary.ok) {
-      ready = true;
+      if (this.cfg.fallback === "browser") {
+        ready = serpReady;
+        if (!ready) {
+          unavailableReason = this.serpUnavailableReason(
+            this.cfg.serpBrowserEngine,
+            obscura.installHint,
+            runtime.installHint,
+          );
+        }
+      } else {
+        ready = true;
+      }
     } else if (this.cfg.fallback === "browser") {
       ready = serpReady;
       if (!ready) {
@@ -410,6 +430,36 @@ export class WebSearchService {
     );
   }
 
+  private async resolveHeadlessSerpReadiness(): Promise<{
+    readiness: import("./engine-auto.js").EngineReadiness;
+    engine: import("./engine-auto.js").EffectiveSerpBrowserEngine | null;
+    ready: boolean;
+  }> {
+    const readiness = await probeEngineReadiness();
+    const engine = resolveSerpBrowserEngine(this.cfg.serpBrowserEngine, readiness);
+    return {
+      readiness,
+      engine,
+      ready: isHeadlessEngineReady(engine, readiness),
+    };
+  }
+
+  private async waitForHeadlessSerpIfInstalling(
+    origin: "attended" | "unattended",
+  ): Promise<import("./engine-auto.js").EngineReadiness> {
+    const maxMs = origin === "attended" ? 90_000 : 0;
+    if (maxMs <= 0) return (await this.resolveHeadlessSerpReadiness()).readiness;
+    const deadline = Date.now() + maxMs;
+    while (Date.now() < deadline) {
+      const snap = await this.resolveHeadlessSerpReadiness();
+      if (snap.ready) return snap.readiness;
+      const st = this.obscuraInstallStatus?.();
+      if (st?.obscuraRuntime !== "downloading") break;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    return (await this.resolveHeadlessSerpReadiness()).readiness;
+  }
+
   /** True when the configured API/DDG primary can run without browser. */
   primaryReadyInfo(): { ok: boolean; reason?: string } {
     if (!this.cfg.enabled) {
@@ -431,17 +481,13 @@ export class WebSearchService {
     return { ok: true };
   }
 
-  /** Catalogue / dispatch gate — primary OR browser fallback path. */
-  readyInfo(): { ok: boolean; reason?: string } {
-    if (!this.cfg.enabled) {
-      return { ok: false, reason: "Web search is disabled under Connections → Web search" };
-    }
-    const primary = this.primaryReadyInfo();
-    if (primary.ok) return { ok: true };
-    if (this.cfg.provider === "browser") return { ok: true };
-    // Sync catalogue: browser fallback counts as available; Chromium checked at run/getPublicConfig.
-    if (this.cfg.fallback === "browser") return { ok: true };
-    return primary;
+  /** Catalogue / dispatch gate — mirrors `getPublicConfig().ready` (probe-backed). */
+  async catalogReadyInfo(): Promise<{ ok: boolean; reason?: string }> {
+    const pub = await this.getPublicConfig();
+    return {
+      ok: pub.ready,
+      ...(pub.unavailableReason ? { reason: pub.unavailableReason } : {}),
+    };
   }
 
   fallbackMode(): WebSearchFallback {
@@ -463,14 +509,14 @@ export class WebSearchService {
   }
 
   /** Catalogue gate for web_research — Design §9.5f.3. */
-  researchReadyInfo(): { ok: boolean; reason?: string } {
+  async researchReadyInfo(): Promise<{ ok: boolean; reason?: string }> {
     if (!this.cfg.researchEnabled) {
       return {
         ok: false,
         reason: "Web research is disabled under Connections → Web search",
       };
     }
-    return this.readyInfo();
+    return this.catalogReadyInfo();
   }
 
   async setConfig(input: {
@@ -578,7 +624,7 @@ export class WebSearchService {
     args: Record<string, unknown>,
     opts: RunSearchOptions = {},
   ): Promise<string> {
-    const ready = this.readyInfo();
+    const ready = await this.catalogReadyInfo();
     if (!ready.ok) {
       throw Object.assign(
         new Error(`envoyhome.tool_unavailable: ${ready.reason ?? "web search unavailable"}`),
@@ -593,12 +639,14 @@ export class WebSearchService {
     }
     const count = clampCount(args.count);
     const provider = this.cfg.provider;
+    const headlessSnap = await this.resolveHeadlessSerpReadiness();
 
     if (
       shouldSkipDuckDuckGoPrimary({
         provider,
         fallback: this.cfg.fallback,
         query,
+        headlessSerpReady: headlessSnap.ready,
         ...(opts.locale ? { locale: opts.locale } : {}),
       })
     ) {
@@ -681,7 +729,7 @@ export class WebSearchService {
       obscuraRunner?: import("./web-extract.js").WebExtractObscuraRunner;
     } = {},
   ): Promise<string> {
-    const gate = this.researchReadyInfo();
+    const gate = await this.researchReadyInfo();
     if (!gate.ok) {
       throw Object.assign(
         new Error(`envoyhome.tool_unavailable: ${gate.reason ?? "web research unavailable"}`),
@@ -821,6 +869,35 @@ export class WebSearchService {
     }
 
     const engines = orderSerpEnginesForQuery(query, this.cfg.browserEngines);
+    const runtime = await probeBrowserRuntime();
+    const obscura = await probeObscuraRuntime();
+    if (!opts.browserFetchHtml) {
+      const readiness = await this.waitForHeadlessSerpIfInstalling(origin);
+      const effectiveSerp = resolveSerpBrowserEngine(
+        this.cfg.serpBrowserEngine,
+        readiness,
+      );
+      if (!isHeadlessEngineReady(effectiveSerp, readiness)) {
+        const reason = this.serpUnavailableReason(
+          this.cfg.serpBrowserEngine,
+          obscura.installHint,
+          runtime.installHint,
+        );
+        const installing = this.obscuraInstallStatus?.().obscuraRuntime === "downloading";
+        const fbErr = installing
+          ? "obscura_install_in_progress: retry web_search after install finishes (Connections → Web search)"
+          : reason;
+        const hint = webSearchEmptyHint("runtime_missing", fbErr);
+        return truncateResultJson({
+          provider: meta.primaryProvider,
+          results: [],
+          fallback: meta.mode === "primary" ? "none" : "browser",
+          error: fbErr,
+          code: "runtime_missing",
+          ...(hint ? { hint } : {}),
+        });
+      }
+    }
     // Optional hook (deny under restricted / tests); attended allows via web_search attendedAllow.
     if (opts.authorizeBrowserFallback) {
       const allowed = await opts.authorizeBrowserFallback({

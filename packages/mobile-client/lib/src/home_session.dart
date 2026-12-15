@@ -771,6 +771,24 @@ class EnvoyHomeSession {
   Future<Map<String, dynamic>> getWebSearchConfig() =>
       _call('home.getWebSearchConfig', {});
 
+  Future<Map<String, dynamic>> getObscuraInstallStatus() =>
+      _call('home.getObscuraInstallStatus', {});
+
+  Future<Map<String, dynamic>> installObscura() => _call('home.installObscura', {});
+
+  Future<Map<String, dynamic>> cancelObscuraInstall() =>
+      _call('home.cancelObscuraInstall', {});
+
+  Future<Map<String, dynamic>> setObscuraInstallPreference({
+    bool? declined,
+    bool? auto,
+  }) async {
+    final params = <String, dynamic>{};
+    if (declined != null) params['declined'] = declined;
+    if (auto != null) params['auto'] = auto;
+    return _call('home.setObscuraInstallPreference', params);
+  }
+
   Future<Map<String, dynamic>> setWebSearchConfig({
     bool? enabled,
     String? provider,

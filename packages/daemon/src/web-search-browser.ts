@@ -448,10 +448,14 @@ export async function runBrowserSerpFallback(input: {
   if (input.fetchHtml) {
     strategies.push(input.fetchHtml);
   } else {
-    // Fast path first — then headless when installed (Design §9.5f.1 fallback chain).
-    strategies.push(plainFetch);
     const headless = await resolveHeadlessSerpFetch(serpEngine);
-    if (headless) strategies.push(headless);
+    if (headless) {
+      // Headless first for Baidu/CAPTCHA-heavy SERPs (`2026-12-15z`).
+      strategies.push(headless);
+      strategies.push(plainFetch);
+    } else {
+      strategies.push(plainFetch);
+    }
   }
 
   const started = clock();

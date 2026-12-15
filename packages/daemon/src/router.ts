@@ -65,6 +65,20 @@ import {
   draftWorkflowNodePrompt,
 } from "./workflow-draft.js";
 import { isHomeAssistantReady, isMqttReady } from "./home-intent.js";
+import { homePaths } from "./home-paths.js";
+import {
+  launchPreferenceFromPlacementFilter,
+  writeLaunchPreference,
+} from "./local-engine/launch-preference.js";
+
+async function persistLaunchPreferenceForRouting(
+  deps: RouterDeps,
+  filter: "any" | "local" | "cloud",
+): Promise<void> {
+  const pref = launchPreferenceFromPlacementFilter(filter);
+  if (!pref) return;
+  await writeLaunchPreference(homePaths(deps.config.stateDir), pref);
+}
 
 async function resolveUserSchedulePayload(
   deps: RouterDeps,
@@ -2105,7 +2119,10 @@ export function createDispatcher(deps: RouterDeps) {
       case "home.setModelMode": {
         try {
           const accountId = requireBoundAccount(method, caller, params);
-          await deps.providers.setMode(accountId, params.mode as "local" | "cloud" | "mix");
+          const mode = params.mode as "local" | "cloud" | "mix";
+          await deps.providers.setMode(accountId, mode);
+          if (mode === "local") await persistLaunchPreferenceForRouting(deps, "local");
+          else if (mode === "cloud") await persistLaunchPreferenceForRouting(deps, "cloud");
           return { ok: true };
         } catch (err) {
           mapStoreError(err);
@@ -2135,14 +2152,19 @@ export function createDispatcher(deps: RouterDeps) {
             if (!ids.includes(accountId)) ids.push(accountId);
             if (filter === "local") {
               await deps.providers.setSharedLocalOnly(true, ids);
+              await persistLaunchPreferenceForRouting(deps, "local");
             } else {
               await deps.providers.setSharedLocalOnly(false, ids, {
                 afterDisable: { accountId, filter },
               });
+              if (filter === "cloud") {
+                await persistLaunchPreferenceForRouting(deps, "cloud");
+              }
             }
             return { ok: true };
           }
           await deps.providers.setPlacementFilter(accountId, filter);
+          await persistLaunchPreferenceForRouting(deps, filter);
           return { ok: true };
         } catch (err) {
           mapStoreError(err);

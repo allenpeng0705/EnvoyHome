@@ -915,6 +915,18 @@ exit 0
   const afterStop = await strata.getStatus();
   assert.equal(afterStop.providerSelected, false);
   assert.equal(afterStop.running, false);
+  const cfgStopped = JSON.parse(await readFile(cfgPath, "utf8")) as { enabled?: boolean };
+  assert.equal(cfgStopped.enabled, false, "owner Stop must opt out of boot restore");
+
+  const strataNoRestore = new StrataService(paths, providers, undefined, {
+    probeModels: async () => ({ running: false, modelCount: 0 }),
+    waitForReady: async () => {
+      throw new Error("restore must not start when owner stopped");
+    },
+  });
+  await strataNoRestore.load();
+  await strataNoRestore.restoreOnBoot();
+  assert.equal((await strataNoRestore.getStatus()).running, false);
 });
 
 test("V-STRATA-8: embed ports untouched by Strata module", async () => {

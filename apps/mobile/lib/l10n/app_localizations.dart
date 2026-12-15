@@ -2046,8 +2046,62 @@ abstract class AppLocalizations {
   /// No description provided for @webSearchObscuraInstallHintNote.
   ///
   /// In en, this message translates to:
-  /// **'Desktop builds ship Obscura (or the daemon auto-installs on first boot). On the home computer that runs EnvoyHome (not this phone), override with ENVOYHOME_OBSCURA / PATH if needed, then reopen Settings.'**
+  /// **'Install runs on the home computer that runs the daemon (not this phone). Desktop builds can one-tap Install below.'**
   String get webSearchObscuraInstallHintNote;
+
+  /// No description provided for @webSearchObscuraDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading Obscura on daemon host…'**
+  String get webSearchObscuraDownloading;
+
+  /// No description provided for @webSearchObscuraFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Obscura install failed on daemon host'**
+  String get webSearchObscuraFailed;
+
+  /// No description provided for @webSearchObscuraDownloadingNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Download in progress on the EnvoyHome host. Refresh status or open Connections on desktop.'**
+  String get webSearchObscuraDownloadingNote;
+
+  /// No description provided for @webSearchObscuraFailedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Install did not finish — tap Install to retry.'**
+  String get webSearchObscuraFailedNote;
+
+  /// No description provided for @webSearchObscuraInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Install Obscura on host'**
+  String get webSearchObscuraInstall;
+
+  /// No description provided for @webSearchObscuraCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel download'**
+  String get webSearchObscuraCancel;
+
+  /// No description provided for @webSearchObscuraRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh status'**
+  String get webSearchObscuraRefresh;
+
+  /// No description provided for @webSearchObscuraNotNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get webSearchObscuraNotNow;
+
+  /// No description provided for @webSearchObscuraInstallFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Obscura install failed'**
+  String get webSearchObscuraInstallFailed;
 
   /// No description provided for @webSearchSerpBrowserEngine.
   ///
@@ -3326,6 +3380,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'subscribe failed: {error}'**
   String chatSubscribeFailed(String error);
+
+  /// No description provided for @chatGroundingRuntimeMissingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Install Obscura or Chromium on the EnvoyHome host (Connections → Web search).'**
+  String get chatGroundingRuntimeMissingHint;
+
+  /// No description provided for @chatGroundingOpenWebSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Web search settings'**
+  String get chatGroundingOpenWebSearch;
 
   /// No description provided for @chatGroundingNone.
   ///

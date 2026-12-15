@@ -40,7 +40,7 @@ class ChatBubble {
   final String? artifactPath;
   /// Optional signed HTTP URL when publicBaseUrl is reachable.
   final String? artifactUrl;
-  /// `home:turn-finished.webGrounding` — daemon tool provenance (not persisted in transcript v1).
+  /// Daemon tool provenance (`home:turn-finished` + transcript `webGrounding`).
   final Map<String, dynamic>? webGrounding;
 }
 
