@@ -5,6 +5,8 @@ export {
   type ChatContentPart,
   type CompletionRequest,
   type CompletionResult,
+  type CompletionToolCall,
+  type CompletionToolDef,
   type ModelProvider,
   type ProviderKind,
   type ProviderSecretStore,
@@ -12,7 +14,17 @@ export {
   MemorySecretStore,
 } from "./provider.js";
 
-export { createOpenAICompatProvider, type OpenAICompatOptions } from "./openai-compat.js";
+export {
+  chatMessagesToOpenAI,
+  toolsToOpenAIWire,
+  type OpenAIMessageWire,
+} from "./openai-wire.js";
+
+export {
+  createOpenAICompatProvider,
+  isOpenAIToolsWireRejection,
+  type OpenAICompatOptions,
+} from "./openai-compat.js";
 export {
   generateOpenAIImage,
   peekProviderSecret,

@@ -304,6 +304,7 @@ export {
 
 export {
   HomeModelAdapter,
+  homeModelTextComplete,
   createHomeMeshSubmitter,
   buildHomeChildToolRegistry,
   buildParentToolRegistry,

@@ -21,17 +21,36 @@ export function chatContentToText(content: string | ChatContentPart[]): string {
     .join("\n");
 }
 
+/** OpenAI-style tool definition for native tool calling (§8.1 / local Strata). */
+export interface CompletionToolDef {
+  name: string;
+  description?: string;
+  parameters?: Record<string, unknown>;
+}
+
+export interface CompletionToolCall {
+  id: string;
+  name: string;
+  /** Parsed JSON object when arguments are valid JSON; else raw string. */
+  args: Record<string, unknown> | string;
+}
+
 export interface CompletionRequest {
   messages: ChatMessage[];
   model?: string;
   maxTokens?: number;
   signal?: AbortSignal;
+  /** When set, used as OpenAI `messages` instead of `messages` (harness tool rounds). */
+  openaiMessages?: unknown[];
+  /** Native function tools — omitted when empty (text/fence-only providers). */
+  tools?: CompletionToolDef[];
 }
 
 export interface CompletionResult {
   text: string;
   model: string;
   usage?: { promptTokens: number; completionTokens: number };
+  toolCalls?: CompletionToolCall[];
 }
 
 export interface ModelProvider {

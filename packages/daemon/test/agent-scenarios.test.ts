@@ -33,6 +33,7 @@ import {
   PathJailError,
   parentToolNamesForSurface,
   HomeModelAdapter,
+  homeModelTextComplete,
   createHomeMeshSubmitter,
   homeSubagentInput,
   textFromSubagentResult,
@@ -1475,12 +1476,12 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
           registerToolSpec({ name, risk: "network", grantable: true });
         }
         const fenceModel = new HomeModelAdapter(
-          async () => {
+          homeModelTextComplete(async () => {
             const idx = round++;
             let text = replies[idx] ?? "done.";
             if (proposalId) text = substituteVars(text, { ...vars, proposalId });
             return text;
-          },
+          }),
           { allowSmartHome, allowExec, allowHttpFetch: allowTools.includes("http_fetch") },
         );
         const dispatchOrder: string[] = [];

@@ -11,6 +11,7 @@ import {
   homeSubagentInput,
   textFromSubagentResult,
   HomeModelAdapter,
+  homeModelTextComplete,
 } from "../dist/index.js";
 import type { Agent, ModelAdapter, ModelResponse } from "@envoymesh/envoy-harness";
 
@@ -84,13 +85,15 @@ test("V-P2-AGENT-3: Agent runs Home tool from envoyhome-tools fence", async () =
   ]);
   // Use HomeModelAdapter wrapping a text complete that returns a fence once, then final answer.
   let round = 0;
-  const fenceModel = new HomeModelAdapter(async () => {
-    round += 1;
-    if (round === 1) {
-      return 'Looking.\n```envoyhome-tools\n[{"tool":"read_file","args":{"path":"notes/a.txt"}}]\n```';
-    }
-    return "File says hello";
-  });
+  const fenceModel = new HomeModelAdapter(
+    homeModelTextComplete(async () => {
+      round += 1;
+      if (round === 1) {
+        return 'Looking.\n```envoyhome-tools\n[{"tool":"read_file","args":{"path":"notes/a.txt"}}]\n```';
+      }
+      return "File says hello";
+    }),
+  );
   void model;
   const submitter = createHomeMeshSubmitter({
     model: fenceModel,

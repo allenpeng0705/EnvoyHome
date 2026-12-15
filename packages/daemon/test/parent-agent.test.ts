@@ -8,6 +8,7 @@ import { join } from "node:path";
 import type { ModelAdapter, ModelResponse } from "@envoymesh/envoy-harness";
 import {
   HomeModelAdapter,
+  homeModelTextComplete,
   HOME_PARENT_CONTINUATION_PHASES,
   HOME_PARENT_MAX_ITERATIONS,
   HOME_SCHEDULE_MAX_TOOL_ROUNDS,
@@ -257,13 +258,13 @@ test("V-P2-AGENT-4: parent fence → read_file via jail dispatch", async () => {
   const dispatched: string[] = [];
   let round = 0;
   const fenceModel = new HomeModelAdapter(
-    async () => {
+    homeModelTextComplete(async () => {
       round += 1;
       if (round === 1) {
         return '```envoyhome-tools\n[{"tool":"read_file","args":{"path":"notes/a.txt"}}]\n```';
       }
       return "File contents noted.";
-    },
+    }),
     { allowSandbox: true, normalizeTaskArgs: true },
   );
 
@@ -311,17 +312,119 @@ test("V-P2-AGENT-4: parent fence → read_file via jail dispatch", async () => {
   );
 });
 
+test("V-P2-AGENT-4: native tool_calls → read_file (local/cloud parity)", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "eh-parent-native-"));
+  let round = 0;
+  const nativeModel = new HomeModelAdapter(
+    async (req) => {
+      round += 1;
+      if (round === 1 && req.tools?.some((t) => t.name === "read_file")) {
+        return {
+          text: "",
+          model: "stub",
+          toolCalls: [
+            {
+              id: "call_native_1",
+              name: "read_file",
+              args: { path: "notes/a.txt" },
+            },
+          ],
+        };
+      }
+      return { text: "File contents noted.", model: "stub" };
+    },
+    { allowSandbox: true },
+  );
+  const dispatched: string[] = [];
+  const deps: TurnDeps = {
+    ctx: baseCtx(),
+    provider: {
+      complete: async () => ({ text: "" }),
+      ensurePicked: () => undefined,
+      lastPick: () => undefined,
+    } as TurnDeps["provider"],
+    approval: { authorize: async () => "allowed" as const } as TurnDeps["approval"],
+    fs: {
+      readFile: async (path: string) => {
+        dispatched.push(path);
+        return "hello-native";
+      },
+      writeFile: async () => undefined,
+    } as TurnDeps["fs"],
+  };
+  const events = [];
+  for await (const ev of runAgentTurn({
+    userText: "read notes",
+    history: [],
+    deps,
+    sessionDir: dir,
+    sessionId: "sess-1",
+    turnId: "turn-native",
+    model: nativeModel,
+  })) {
+    events.push(ev);
+  }
+  assert.ok(dispatched.includes("notes/a.txt"));
+  assert.ok(events.some((e) => e.kind === "tool_call" && e.tool === "read_file"));
+});
+
+test("V-P2-AGENT-4: supportsTools false uses fence only (no native tools on wire)", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "eh-parent-fenceonly-"));
+  let sawToolsOnWire = false;
+  const gatedModel = new HomeModelAdapter(
+    async (req) => {
+      if (req.tools && req.tools.length > 0) sawToolsOnWire = true;
+      return {
+        text: '```envoyhome-tools\n[{"tool":"read_file","args":{"path":"notes/a.txt"}}]\n```',
+        model: "stub",
+      };
+    },
+    {
+      allowSandbox: true,
+      shouldUseNativeTools: () => false,
+    },
+  );
+  const deps: TurnDeps = {
+    ctx: baseCtx(),
+    provider: {
+      complete: async () => ({ text: "" }),
+      ensurePicked: () => undefined,
+      lastPick: () => undefined,
+      pickedSupportsNativeTools: () => false,
+    } as TurnDeps["provider"],
+    approval: { authorize: async () => "allowed" as const } as TurnDeps["approval"],
+    fs: {
+      readFile: async () => "fence-only",
+      writeFile: async () => undefined,
+    } as TurnDeps["fs"],
+  };
+  const events = [];
+  for await (const ev of runAgentTurn({
+    userText: "read",
+    history: [],
+    deps,
+    sessionDir: dir,
+    sessionId: "sess-1",
+    turnId: "turn-fence",
+    model: gatedModel,
+  })) {
+    events.push(ev);
+  }
+  assert.equal(sawToolsOnWire, false);
+  assert.ok(events.some((e) => e.kind === "tool_call" && e.tool === "read_file"));
+});
+
 test("V-P2-AGENT-4: approval deny fail-closed on parent tool", async () => {
   const dir = await mkdtemp(join(tmpdir(), "eh-parent-"));
   let round = 0;
   const fenceModel = new HomeModelAdapter(
-    async () => {
+    homeModelTextComplete(async () => {
       round += 1;
       if (round === 1) {
         return '```envoyhome-tools\n[{"tool":"write_file","args":{"path":"x.txt","content":"no"}}]\n```';
       }
       return "Could not write.";
-    },
+    }),
     { allowSandbox: true },
   );
   const deps: TurnDeps = {
@@ -439,13 +542,13 @@ test("V-P2-AGENT-4: parent task fence → LocalMeshSubmitter child", async () =>
 
   let parentRound = 0;
   const parentOnlyModel = new HomeModelAdapter(
-    async () => {
+    homeModelTextComplete(async () => {
       parentRound += 1;
       if (parentRound === 1) {
         return '```envoyhome-tools\n[{"tool":"task","args":{"objective":"summarize the notes"}}]\n```';
       }
       return "Done — helper summarized the notes.";
-    },
+    }),
     { allowSandbox: true, normalizeTaskArgs: true },
   );
 
@@ -528,13 +631,13 @@ test("V-P2-AGENT-4: tool_call yields before final text (live Tracer)", async () 
   const dir = await mkdtemp(join(tmpdir(), "eh-parent-live-"));
   let round = 0;
   const fenceModel = new HomeModelAdapter(
-    async () => {
+    homeModelTextComplete(async () => {
       round += 1;
       if (round === 1) {
         return '```envoyhome-tools\n[{"tool":"read_file","args":{"path":"a.txt"}}]\n```';
       }
       return "Read done.";
-    },
+    }),
     { allowSandbox: true },
   );
   const deps: TurnDeps = {
@@ -604,8 +707,10 @@ test("V-P2-AGENT-5: maxIterations cap emits continue cue + onIterationCap", asyn
   const dir = await mkdtemp(join(tmpdir(), "eh-parent-cap-"));
   let capped = 0;
   const fenceModel = new HomeModelAdapter(
-    async () =>
-      '```envoyhome-tools\n[{"tool":"read_file","args":{"path":"a.txt"}}]\n```',
+    homeModelTextComplete(
+      async () =>
+        '```envoyhome-tools\n[{"tool":"read_file","args":{"path":"a.txt"}}]\n```',
+    ),
     { allowSandbox: true },
   );
   const deps: TurnDeps = {

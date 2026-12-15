@@ -36,6 +36,8 @@ import {
   clampParentContinuationPhases,
   type HomeModelAdapterOptions,
 } from "./home-harness-bridge.js";
+import { prependOpenAISystem } from "./harness-openai-wire.js";
+import type { OpenAIMessageWire } from "@envoyhome/providers";
 import {
   HomeAgentSession,
   isHarnessAgentSystemPromptLeak,
@@ -361,21 +363,42 @@ export async function* runAgentTurn(
     allowHttpFetch: !schedulesSurface,
     ...(input.localSqlReady === true ? { allowLocalSql: true } : {}),
     normalizeTaskArgs: true,
+    shouldUseNativeTools: () => {
+      try {
+        deps.provider.ensurePicked(userText);
+      } catch {
+        return true;
+      }
+      return deps.provider.pickedSupportsNativeTools();
+    },
   };
 
   const model =
     input.model ??
-    new HomeModelAdapter(async (messages) => {
-      const standing = deps.ctx.standing_inject;
-      const withStanding =
-        standing && standing.trim()
-          ? [{ role: "system" as const, content: standing }, ...messages]
-          : messages;
+    new HomeModelAdapter(async (req) => {
+      const standing = deps.ctx.standing_inject?.trim() ?? "";
+      const withStanding = standing
+        ? [{ role: "system" as const, content: standing }, ...req.messages]
+        : req.messages;
+      let openaiMessages = req.openaiMessages;
+      if (standing && Array.isArray(openaiMessages) && openaiMessages.length > 0) {
+        openaiMessages = prependOpenAISystem(
+          openaiMessages as OpenAIMessageWire[],
+          standing,
+        );
+      }
       const out = await deps.provider.complete({
+        ...req,
         messages: withStanding,
-        maxTokens: 2048,
+        ...(openaiMessages !== undefined ? { openaiMessages } : {}),
+        maxTokens: req.maxTokens ?? 2048,
       });
-      return out.text ?? "";
+      return {
+        text: out.text ?? "",
+        model: out.model,
+        ...(out.toolCalls !== undefined ? { toolCalls: out.toolCalls } : {}),
+        ...(out.usage !== undefined ? { usage: out.usage } : {}),
+      };
     }, adapterOpts);
 
   const tools = buildParentToolRegistry(toolNames, async (tool, args) => {
@@ -432,8 +455,8 @@ export async function* runAgentTurn(
     schedulesSurface
       ? "This is Schedules chat — only use the schedule tool."
       : `Available tools: ${toolNames.join(", ")}, and task (harness sub-agents).`,
-    "When you need a tool, emit a ```envoyhome-tools fence with JSON [{tool,args}].",
-    "Prefer answering without tools when possible.",
+    "When you need a tool, call it via native tool calling when available, or emit a ```envoyhome-tools fence with JSON [{tool,args}].",
+    "For file, web, schedule, smart-home, or memory tasks you MUST call the matching tool — do not only describe what you would do.",
     ...(input.resumePreamble?.trim() ? [input.resumePreamble.trim()] : []),
   ].join("\n");
 

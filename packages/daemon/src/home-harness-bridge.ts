@@ -23,7 +23,13 @@ import {
   type Tool,
 } from "@envoymesh/envoy-harness";
 import { parseAssistantToolCalls, type ProviderHandle } from "@envoyhome/harness-host";
-import type { ChatMessage } from "@envoyhome/providers";
+import type {
+  ChatMessage,
+  CompletionRequest,
+  CompletionResult,
+  CompletionToolCall,
+} from "@envoyhome/providers";
+import { harnessMessagesToOpenAI, harnessToolsToOpenAI } from "./harness-openai-wire.js";
 
 /**
  * Harness-registered tools Home deliberately keeps after `new Agent(...)`.
@@ -232,6 +238,29 @@ export interface HomeModelAdapterOptions {
   allowLocalSql?: boolean;
   /** Rewrite Home-style task fences into harness TaskInput. */
   normalizeTaskArgs?: boolean;
+  /**
+   * When true (default), send OpenAI `tools` on local/compat providers so locals
+   * can use native `tool_calls` like cloud models, with envoyhome-tools fence fallback.
+   */
+  nativeToolCalling?: boolean;
+  /**
+   * Per-completion gate (e.g. from MixRouter `supportsTools` on the active provider).
+   * When it returns false, only envoyhome-tools fence is used for that round.
+   */
+  shouldUseNativeTools?: () => boolean;
+}
+
+/** Provider-backed or test stub completion (Design §8.1 tool parity). */
+export type HomeModelComplete = (req: CompletionRequest) => Promise<CompletionResult>;
+
+/** Wrap legacy text-only stubs used in unit tests. */
+export function homeModelTextComplete(
+  fn: (messages: ChatMessage[]) => Promise<string> | string,
+): HomeModelComplete {
+  return async (req) => ({
+    text: await fn(req.messages),
+    model: "stub",
+  });
 }
 
 /**
@@ -239,7 +268,7 @@ export interface HomeModelAdapterOptions {
  */
 export class HomeModelAdapter implements ModelAdapter {
   constructor(
-    private readonly completeText: (messages: ChatMessage[]) => Promise<string>,
+    private readonly completeFn: HomeModelComplete,
     private readonly opts: HomeModelAdapterOptions = {},
   ) {}
 
@@ -247,29 +276,94 @@ export class HomeModelAdapter implements ModelAdapter {
     handle: ProviderHandle,
     opts?: HomeModelAdapterOptions,
   ): HomeModelAdapter {
-    return new HomeModelAdapter(async (messages) => {
-      const out = await handle.complete({ messages, maxTokens: 2048 });
-      return out.text ?? "";
+    return new HomeModelAdapter(async (req) => {
+      const out = await handle.complete({
+        ...req,
+        maxTokens: req.maxTokens ?? 2048,
+      });
+      return {
+        text: out.text ?? "",
+        model: out.model,
+        ...(out.toolCalls !== undefined ? { toolCalls: out.toolCalls } : {}),
+        ...(out.usage !== undefined ? { usage: out.usage } : {}),
+      };
     }, opts);
   }
 
-  async complete(input: CompleteInput): Promise<ModelResponse> {
-    const chat = toChatMessages(input.messages);
-    const raw = await this.completeText(chat);
-    const allowed = new Set(input.tools.map((t) => t.name));
-    const { tools, replyText } = parseAssistantToolCalls(raw, {
+  private parseFenceOptions() {
+    return {
       allowSandbox: this.opts.allowSandbox !== false,
       allowSmartHome: this.opts.allowSmartHome === true,
       schedulesOnly: this.opts.schedulesOnly === true,
       allowExec: this.opts.allowExec === true,
       allowHttpFetch: this.opts.allowHttpFetch === true,
       ...(this.opts.allowLocalSql ? { allowLocalSql: true } : {}),
+    };
+  }
+
+  private toolCallsToContent(
+    allowed: Set<string>,
+    native: CompletionToolCall[],
+    replyText: string,
+  ): ContentBlock[] | null {
+    const calls = native.filter((c) => allowed.has(c.name));
+    if (calls.length === 0) return null;
+    const content: ContentBlock[] = [];
+    if (replyText.trim()) content.push({ type: "text", text: replyText.trim() });
+    for (const c of calls.slice(0, 6)) {
+      let args: unknown = c.args;
+      if (
+        this.opts.normalizeTaskArgs &&
+        c.name === "task" &&
+        args &&
+        typeof args === "object" &&
+        !Array.isArray(args)
+      ) {
+        args = homeTaskArgsToHarness(args as Record<string, unknown>);
+      }
+      content.push({
+        type: "tool_call",
+        id: c.id?.trim() || `home-${randomUUID().slice(0, 8)}`,
+        name: c.name,
+        args,
+      });
+    }
+    return content;
+  }
+
+  async complete(input: CompleteInput): Promise<ModelResponse> {
+    const allowed = new Set(input.tools.map((t) => t.name));
+    const profileOk = this.opts.shouldUseNativeTools?.() ?? true;
+    const useNative =
+      this.opts.nativeToolCalling !== false &&
+      profileOk &&
+      input.tools.length > 0;
+    const openaiMessages = harnessMessagesToOpenAI(input.messages);
+    const tools = useNative ? harnessToolsToOpenAI(input.tools) : undefined;
+
+    const standingChat = toChatMessages(input.messages);
+    const result = await this.completeFn({
+      messages: standingChat,
+      ...(openaiMessages.length > 0 ? { openaiMessages } : {}),
+      ...(tools !== undefined && tools.length > 0 ? { tools } : {}),
+      ...(input.maxTokens !== undefined ? { maxTokens: input.maxTokens } : {}),
+      ...(input.signal !== undefined ? { signal: input.signal } : {}),
     });
-    const calls = tools.filter((t) => allowed.has(t.tool));
-    if (calls.length > 0) {
+
+    const raw = result.text ?? "";
+    if (result.toolCalls?.length) {
+      const nativeContent = this.toolCallsToContent(allowed, result.toolCalls, raw);
+      if (nativeContent) {
+        return { content: nativeContent, stopReason: "tool_use" };
+      }
+    }
+
+    const { tools: fenced, replyText } = parseAssistantToolCalls(raw, this.parseFenceOptions());
+    const fenceCalls = fenced.filter((t) => allowed.has(t.tool));
+    if (fenceCalls.length > 0) {
       const content: ContentBlock[] = [];
       if (replyText.trim()) content.push({ type: "text", text: replyText.trim() });
-      for (const c of calls.slice(0, 6)) {
+      for (const c of fenceCalls.slice(0, 6)) {
         let args = c.args;
         if (
           this.opts.normalizeTaskArgs &&
@@ -290,7 +384,7 @@ export class HomeModelAdapter implements ModelAdapter {
       return { content, stopReason: "tool_use" };
     }
     return {
-      content: [{ type: "text", text: raw || "(empty)" }],
+      content: [{ type: "text", text: raw || replyText || "(empty)" }],
       stopReason: "end_turn",
     };
   }
@@ -402,8 +496,8 @@ export function createHomeMeshSubmitter(
         allowTools.some((t) => t.startsWith("mcp__"))
           ? "Never call task, spawn_helper, exec, ha_*, mqtt_*, or browser."
           : "Never call task, spawn_helper, exec, ha_*, mqtt_*, mcp__*, or browser.",
-        "When you need a tool, emit a ```envoyhome-tools fence with JSON [{tool,args}].",
-        "Prefer answering without tools when possible.",
+        "When you need a tool, use native tool calling or a ```envoyhome-tools fence with JSON [{tool,args}].",
+        "You MUST call tools for real work — do not only describe actions.",
       ]
         .filter((l) => l.length > 0)
         .join("\n");

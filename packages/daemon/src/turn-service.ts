@@ -4727,7 +4727,17 @@ ${lines.join("\n")}
       forceLocal,
       input.objective,
     );
-    const model = HomeModelAdapter.fromProviderHandle(provider);
+    const model = HomeModelAdapter.fromProviderHandle(provider, {
+      allowSandbox: true,
+      shouldUseNativeTools: () => {
+        try {
+          provider.ensurePicked(input.objective);
+        } catch {
+          return true;
+        }
+        return provider.pickedSupportsNativeTools();
+      },
+    });
     const workspace = await this.workspaceStamp(input.accountId);
     const childCtx: TurnContext = {
       account_id: input.accountId,

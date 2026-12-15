@@ -8,6 +8,7 @@ import { join } from "node:path";
 import {
   HOME_PARENT_CONTINUATION_PHASES,
   HomeModelAdapter,
+  homeModelTextComplete,
   SessionStore,
   TURN_INCOMPLETE_CONTINUE_CUE,
   TURN_INCOMPLETE_ERROR,
@@ -155,8 +156,10 @@ function baseCtx(): TurnContext {
 test("V-P2-AGENT-5: emitIncompleteCue false omits continue footer", async () => {
   const dir = await mkdtemp(join(tmpdir(), "eh-long-cue-"));
   const fenceModel = new HomeModelAdapter(
-    async () =>
-      '```envoyhome-tools\n[{"tool":"read_file","args":{"path":"a.txt"}}]\n```',
+    homeModelTextComplete(
+      async () =>
+        '```envoyhome-tools\n[{"tool":"read_file","args":{"path":"a.txt"}}]\n```',
+    ),
     { allowSandbox: true },
   );
   const deps: TurnDeps = {
@@ -264,10 +267,10 @@ test("V-P2-AGENT-5: silent continuation phase runs before continue cue", async (
   let completes = 0;
   let capped = 0;
   const fenceModel = new HomeModelAdapter(
-    async () => {
+    homeModelTextComplete(async () => {
       completes += 1;
       return '```envoyhome-tools\n[{"tool":"read_file","args":{"path":"a.txt"}}]\n```';
-    },
+    }),
     { allowSandbox: true },
   );
   const deps: TurnDeps = {
@@ -317,10 +320,10 @@ test("V-P2-AGENT-5: phases=0 caps on first budget (no silent continue)", async (
   const dir = await mkdtemp(join(tmpdir(), "eh-long-nophase-"));
   let completes = 0;
   const fenceModel = new HomeModelAdapter(
-    async () => {
+    homeModelTextComplete(async () => {
       completes += 1;
       return '```envoyhome-tools\n[{"tool":"read_file","args":{"path":"a.txt"}}]\n```';
-    },
+    }),
     { allowSandbox: true },
   );
   const deps: TurnDeps = {

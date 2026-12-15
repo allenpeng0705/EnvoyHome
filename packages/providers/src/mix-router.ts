@@ -61,11 +61,20 @@ export interface MixPolicy {
 
 export interface PickDecision {
   provider: ModelProvider;
+  /** Routing profile for the picked slot (tools, context, vision). */
+  profile?: ModelProfile;
   reason: RouteReason;
   placementFilter: PlacementFilter;
   autoModelSwitch: boolean;
   eligibleCount: number;
   needClass?: NeedClass;
+}
+
+function pickDecision(
+  slot: ProviderSlot,
+  base: Omit<PickDecision, "provider" | "profile">,
+): PickDecision {
+  return { ...base, provider: slot.provider, profile: profileOf(slot) };
 }
 
 function filterFromMode(mode: ModelMode | undefined): PlacementFilter {
@@ -169,13 +178,12 @@ export class MixRouter {
       const byDefault = defaultId
         ? cloud.find((s) => s.provider.id === defaultId)
         : undefined;
-      return {
-        provider: (byDefault ?? cloud[0]!).provider,
+      return pickDecision(byDefault ?? cloud[0]!, {
         reason: "local_fallback",
         placementFilter,
         autoModelSwitch,
         eligibleCount: cloud.length,
-      };
+      });
     }
 
     if (eligible.length === 0) {
@@ -188,13 +196,12 @@ export class MixRouter {
     }
 
     if (eligible.length === 1) {
-      return {
-        provider: eligible[0]!.provider,
+      return pickDecision(eligible[0]!, {
         reason: policy.forceLocal ? "privacy" : "config",
         placementFilter,
         autoModelSwitch,
         eligibleCount: 1,
-      };
+      });
     }
 
     const defaultId = policy.defaultProviderId;
@@ -203,13 +210,12 @@ export class MixRouter {
       : undefined;
 
     if (policy.forceLocal) {
-      return {
-        provider: (byDefault ?? eligible[0]!).provider,
+      return pickDecision(byDefault ?? eligible[0]!, {
         reason: "privacy",
         placementFilter,
         autoModelSwitch,
         eligibleCount: eligible.length,
-      };
+      });
     }
 
     if (autoModelSwitch && policy.text !== undefined) {
@@ -219,72 +225,66 @@ export class MixRouter {
         throw new Error("no provider configured");
       }
       if (filtered.length === 1) {
-        return {
-          provider: filtered[0]!.provider,
+        return pickDecision(filtered[0]!, {
           reason: "auto_switch",
           placementFilter,
           autoModelSwitch,
           eligibleCount: filtered.length,
           needClass,
-        };
+        });
       }
       const ranked = rankByNeedClass(
         needClass,
         filtered.map((s) => ({ item: s, profile: profileOf(s) })),
       );
       const best = ranked[0]!;
-      return {
-        provider: best.item.provider,
+      return pickDecision(best.item, {
         reason: "auto_switch",
         placementFilter,
         autoModelSwitch,
         eligibleCount: filtered.length,
         needClass,
-      };
+      });
     }
 
     // Auto-switch on but no text yet — stay on default until complete() supplies text.
     if (autoModelSwitch) {
-      return {
-        provider: (byDefault ?? eligible[0]!).provider,
+      return pickDecision(byDefault ?? eligible[0]!, {
         reason: "default",
         placementFilter,
         autoModelSwitch,
         eligibleCount: eligible.length,
-      };
+      });
     }
 
     if (byDefault) {
-      return {
-        provider: byDefault.provider,
+      return pickDecision(byDefault, {
         reason: "default",
         placementFilter,
         autoModelSwitch,
         eligibleCount: eligible.length,
-      };
+      });
     }
 
     // Compat: mix without default historically preferred cloud.
     if ((policy.mode === "mix" || placementFilter === "any") && !defaultId) {
       const cloud = eligible.find((s) => s.placement === "cloud");
       if (cloud) {
-        return {
-          provider: cloud.provider,
+        return pickDecision(cloud, {
           reason: "mode",
           placementFilter,
           autoModelSwitch,
           eligibleCount: eligible.length,
-        };
+        });
       }
     }
 
-    return {
-      provider: eligible[0]!.provider,
+    return pickDecision(eligible[0]!, {
       reason: "default",
       placementFilter,
       autoModelSwitch,
       eligibleCount: eligible.length,
-    };
+    });
   }
 
   /**

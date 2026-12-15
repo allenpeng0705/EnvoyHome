@@ -11,6 +11,7 @@ import {
   type PickDecision,
   type ChatMessage,
   type CompletionRequest,
+  type CompletionToolCall,
   type ModelProvider,
 } from "@envoyhome/providers";
 
@@ -67,6 +68,16 @@ export class ProviderHandle {
 
   lastPick(): PickDecision | undefined {
     return this.lastDecision;
+  }
+
+  /**
+   * Whether the picked model profile allows OpenAI-style native tool calls.
+   * Unset profile → try native (then fence). Explicit `supportsTools: false` → fence only.
+   */
+  pickedSupportsNativeTools(): boolean {
+    const profile = this.lastDecision?.profile;
+    if (!profile) return true;
+    return profile.supportsTools !== false;
   }
 
   /** Resolve (and emit onPicked) without calling the model — used when completionText short-circuits. */
@@ -127,6 +138,7 @@ export class ProviderHandle {
     model: string;
     providerId: string;
     usage?: { promptTokens: number; completionTokens: number };
+    toolCalls?: CompletionToolCall[];
   }> {
     const text =
       this.opts.autoModelSwitch === true
@@ -140,6 +152,7 @@ export class ProviderHandle {
         model: result.model,
         providerId: provider.id,
         ...(result.usage !== undefined ? { usage: result.usage } : {}),
+        ...(result.toolCalls !== undefined ? { toolCalls: result.toolCalls } : {}),
       };
     } catch (err) {
       // Mid-turn: one cloud soft-fallback after failoverable local failure (V-LLM-12).
@@ -204,6 +217,7 @@ export class ProviderHandle {
         model: result.model,
         providerId: cloudDecision.provider.id,
         ...(result.usage !== undefined ? { usage: result.usage } : {}),
+        ...(result.toolCalls !== undefined ? { toolCalls: result.toolCalls } : {}),
       };
     }
   }
