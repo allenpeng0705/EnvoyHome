@@ -441,6 +441,34 @@
       }
     }
   },
+  "chatGroundingNone": "出典：モデル知識（このターンではウェブ検索なし）",
+  "chatGroundingSearchHits": "ウェブ検索{meta}：{count} 件",
+  "@chatGroundingSearchHits": {
+    "placeholders": {
+      "meta": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "chatGroundingSearchEmpty": "ウェブ検索{meta}：結果なし{code}",
+  "@chatGroundingSearchEmpty": {
+    "placeholders": {
+      "meta": { "type": "String" },
+      "code": { "type": "String" }
+    }
+  },
+  "chatGroundingResearchHits": "深掘り検索{meta}：{count} リンク",
+  "@chatGroundingResearchHits": {
+    "placeholders": {
+      "meta": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "chatGroundingResearchEmpty": "深掘り検索{meta}：リンクなし",
+  "@chatGroundingResearchEmpty": {
+    "placeholders": { "meta": { "type": "String" } }
+  },
+  "chatGroundingExtractOk": "ページ抽出：成功",
+  "chatGroundingExtractEmpty": "ページ抽出：空または失敗",
   "chatUsingModel": "{name} を使用中",
   "@chatUsingModel": {
     "placeholders": {

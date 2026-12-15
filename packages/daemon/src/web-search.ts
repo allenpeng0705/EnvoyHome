@@ -112,7 +112,37 @@ export type WebSearchResult = {
   error?: string;
   fallback?: WebSearchFallback;
   engine?: BrowserSerpEngine;
+  /** Browser-leg failure code when results empty. */
+  code?: string;
+  /** Model-facing guidance (not for end-user paste verbatim). */
+  hint?: string;
 };
+
+/** Actionable copy when web_search returns zero hits. */
+export function webSearchEmptyHint(code?: string, error?: string): string | undefined {
+  const err = (error ?? "").trim();
+  const c = (code ?? "").trim();
+  if (c === "browser_busy" || /in progress/i.test(err)) {
+    return "Household browser/SERP lock was busy — call web_search once after the prior leg finishes (do not run two searches in parallel or claim a background timeout).";
+  }
+  if (c === "browser_rate_limited" || /spacing|rate-limited/i.test(err)) {
+    return "Browser search spacing (~10s after a successful SERP) — wait a few seconds and call web_search again.";
+  }
+  if (c === "captcha_or_block" || /captcha|安全验证|unusual traffic/i.test(err)) {
+    return "SERP blocked or CAPTCHA — try a shorter query, enable Obscura/Chromium under Connections → Web search, or suggest the user open 豆瓣/猫眼 directly.";
+  }
+  if (c === "runtime_missing" || /runtime_missing|Chromium|Obscura/i.test(err)) {
+    return "No headless SERP engine — enable Obscura or install Chromium (Connections → Web search). Plain HTTP was already attempted.";
+  }
+  if (c === "timeout" || /timeout|aborted/i.test(err)) {
+    return "Search timed out on the network — retry web_search once; if it persists, check Connections → Web search and daemon network.";
+  }
+  if (c === "parse_empty" || /parse_empty/i.test(err)) {
+    return "SERP returned HTML but no parseable hits — retry with a simpler query or enable Obscura/Chromium for a full render.";
+  }
+  if (err) return err.slice(0, 280);
+  return undefined;
+}
 
 export type RunSearchOptions = {
   origin?: "attended" | "unattended";
@@ -831,6 +861,8 @@ export class WebSearchService {
     }
 
     const fbErr = browser.error ?? browser.code ?? `${label} failed`;
+    const code = browser.code ?? undefined;
+    const hint = webSearchEmptyHint(code, fbErr);
     // After the browser leg actually ran, surface only its outcome — not stacked
     // primary_timeout noise that reads like "you allowed but nothing happened".
     return truncateResultJson({
@@ -839,6 +871,8 @@ export class WebSearchService {
       fallback: meta.mode === "primary" ? "none" : "browser",
       ...(browser.engine ? { engine: browser.engine } : {}),
       error: fbErr,
+      ...(code ? { code } : {}),
+      ...(hint ? { hint } : {}),
     });
   }
 

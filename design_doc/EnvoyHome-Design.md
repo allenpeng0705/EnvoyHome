@@ -32,6 +32,8 @@
 | 2026-12-14b | **Hygiene (§8.5 / §8.5.2 UX):** Settings **Local Model** lists **Strata first** (guided default badge); llama.cpp / Ollama stay optional tiers. Daemon prefers `envoyhome-strata` for default local provider + `listProviders` local order; boot restores Strata before llama and skips llama spawn when Strata is the enabled provider. One local at a time unchanged; embed `:18793` unchanged. No `protocolApiVersion` bump. |
 | 2026-12-14 | **Normative (§8.5.2 / V-LLM-13 UX):** Drop Desktop/mobile **Use Strata now** — **Start** (and llama **Enable** / Ollama **Connect**) is the sole select-as-local control. `home.useStrataNow` remains an additive RPC alias for thin clients. **`home.stopStrata`** clears `envoyhome-strata` selection when the sidecar stops (no “In use” while down). Stop UI only when running **and** selected. No `protocolApiVersion` bump. |
 | 2026-12-13r | **Hygiene (protocol catalogue):** `home:strata-progress` event schema; §4.3.1 lists `home.repairStrataAccess` (owner-scope) + `home.putUnattendedGrants` (account-scoped). No `protocolApiVersion` bump. |
+| 2026-12-15w | **UX (§9.5f):** Daemon derives **`webGrounding`** from per-turn tool trace; **`home:turn-finished`** carries it (additive). Thin clients show a footer chip: **web_search / web_research / web_extract / none** + optional URLs. Parent prompt: no fake fetch dates; time-sensitive claims without web tools ⇒ model-knowledge label. No `protocolApiVersion` bump. |
+| 2026-12-15v | **UX (§9.5f.1):** SERP **rate limit arms only after ≥1 hit**; attended waits on **in-progress** lock (not instant `browser_busy`); `web_search` JSON adds **`hint`** for empty/error legs; harness summarizes hits/failures for the model. |
 | 2026-12-15u | **Harden (§9.5f.1):** Plain SERP `fetchSerpHtmlPlain` uses **manual redirects** + per-hop `assertPublicHttpsUrl` and **bing/google/baidu** host allow-list. `authorizeBrowserSearchFallback` applies **unattended grant** + `restricted` same as `web_search`. No wire bump. |
 | 2026-12-15t | **Normative (§4.3.2 / §4.4):** `restricted` **denies** `admin`/`sensitive` before `attendedAllow`; approval waiter registered before UI emit (fast Allow race). §4.4 safety-class: attended standard uses `attendedAllow` (no card); unattended dispatch still `actuation_never_unattended`. No wire bump. |
 | 2026-12-15s | **Normative (§4.3.2 / §5.7.2 / §9.5g / §9.5f.2 / V-OUT-8):** Attended + `toolPolicy: standard` — **`web_extract`**, **`browser`** (Owner-enabled catalogue), and **`ha_call_service` / `mqtt_publish`** use **`attendedAllow`** (no approval card). Unattended still requires grants; safety-class still **denies unattended**; actuation journal unchanged. **`http_fetch` / `exec` / schedule confirm** still ask. Restricted policy denies network/exec/admin. No `protocolApiVersion` bump. |
@@ -2506,6 +2508,14 @@ Plus secret file for API key (channel-secret pattern). Additive Owner-scope `hom
 - Disabled or primary not ready → catalogue `available: false` when no usable path remains (if only Brave is selected without a key and fallback is `none`, unavailable)
 
 Not sandbox-fence. Appears in `home.listWorkflowTools`. Settings: Connections → Web search (desktop); slim Owner entry on mobile. V-OUT-6.
+
+**Provenance chip (`2026-12-15w`, Normative).** The daemon MUST derive `webGrounding` from the turn’s **tool trace** (not model self-report) and include it on successful `home:turn-finished` when `status: ok`:
+
+```json
+{ "source": "none" | "web_search" | "web_research" | "web_extract", "hitCount?", "ok?", "provider?", "engine?", "urls?", "code?" }
+```
+
+`source: "none"` means no `web_search` / `web_research` / `web_extract` ran this turn. Empty search still reports `web_search` with `hitCount: 0`. Thin clients SHOULD show the chip under the assistant bubble (optional URL list). Parent Agent system prompt MUST require: time-sensitive web claims without a successful web tool ⇒ **model knowledge** label; after search ⇒ cite URLs from tool JSON — never invent fetch dates or site attribution.
 
 #### 9.5f.1 Browser SERP (fallback + optional primary) (Normative — `2026-10-19c`, amend `2026-11-10n`)
 

@@ -441,6 +441,34 @@
       }
     }
   },
+  "chatGroundingNone": "출처: 모델 지식(이번 턴에 웹 검색 없음)",
+  "chatGroundingSearchHits": "웹 검색{meta}: {count}건",
+  "@chatGroundingSearchHits": {
+    "placeholders": {
+      "meta": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "chatGroundingSearchEmpty": "웹 검색{meta}: 결과 없음{code}",
+  "@chatGroundingSearchEmpty": {
+    "placeholders": {
+      "meta": { "type": "String" },
+      "code": { "type": "String" }
+    }
+  },
+  "chatGroundingResearchHits": "심층 검색{meta}: 링크 {count}개",
+  "@chatGroundingResearchHits": {
+    "placeholders": {
+      "meta": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "chatGroundingResearchEmpty": "심층 검색{meta}: 링크 없음",
+  "@chatGroundingResearchEmpty": {
+    "placeholders": { "meta": { "type": "String" } }
+  },
+  "chatGroundingExtractOk": "페이지 추출: 성공",
+  "chatGroundingExtractEmpty": "페이지 추출: 비어 있거나 실패",
   "chatUsingModel": "{name} 사용 중",
   "@chatUsingModel": {
     "placeholders": {

@@ -532,6 +532,7 @@ export async function* runAgentTurn(
       : `Available tools: ${toolNames.join(", ")}, and task (harness sub-agents).`,
     "When you need a tool, call it via the model's native tool API (`tools` / `tool_calls` or Anthropic `tool_use`). Use a ```envoyhome-tools fence only when native tools are unavailable.",
     "For file, web, schedule, smart-home, or memory tasks you MUST call the matching tool — do not only describe what you would do.",
+    "For time-sensitive web facts (news, rankings, prices, showtimes): call web_search or web_research first. Do not invent fetch dates or claim a site (e.g. 豆瓣) without tool URLs. If you answer without a successful web tool in this turn, label time-sensitive claims as model knowledge (未检索 / not from live search) and cite at least two https URLs from the tool JSON after a successful search.",
     ...(input.resumePreamble?.trim() ? [input.resumePreamble.trim()] : []),
   ].join("\n");
 

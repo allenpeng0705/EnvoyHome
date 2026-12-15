@@ -71,6 +71,19 @@ export const EVENTS: Readonly<Record<string, EventSpec>> = {
         at: iso(),
         /** Design §7.2.2 — id when attended auto-save materialized a workflow this turn. */
         workflowSavedId: str({ minLength: 1 }),
+        /** Design §9.5f — daemon-derived web tool provenance (not model self-report). */
+        webGrounding: obj(
+          {
+            source: enumOf("none", "web_search", "web_research", "web_extract"),
+            hitCount: int({ minimum: 0 }),
+            ok: bool(),
+            provider: str(),
+            engine: str(),
+            urls: arr(str()),
+            code: str(),
+          },
+          ["source"],
+        ),
       },
       ["turnId", "sessionId", "accountId", "status", "at"],
     ),

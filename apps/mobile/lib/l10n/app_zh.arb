@@ -448,6 +448,34 @@
   "chatDeleteMessage": "删除消息",
   "chatCancel": "取消",
   "chatSubscribeFailed": "订阅失败：{error}",
+  "chatGroundingNone": "来源：模型知识（本轮未执行网页检索）",
+  "chatGroundingSearchHits": "网页检索{meta}：{count} 条结果",
+  "@chatGroundingSearchHits": {
+    "placeholders": {
+      "meta": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "chatGroundingSearchEmpty": "网页检索{meta}：无结果{code}",
+  "@chatGroundingSearchEmpty": {
+    "placeholders": {
+      "meta": { "type": "String" },
+      "code": { "type": "String" }
+    }
+  },
+  "chatGroundingResearchHits": "深度检索{meta}：{count} 个链接",
+  "@chatGroundingResearchHits": {
+    "placeholders": {
+      "meta": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "chatGroundingResearchEmpty": "深度检索{meta}：无链接",
+  "@chatGroundingResearchEmpty": {
+    "placeholders": { "meta": { "type": "String" } }
+  },
+  "chatGroundingExtractOk": "网页提取：成功",
+  "chatGroundingExtractEmpty": "网页提取：无内容或失败",
   "chatUsingModel": "正在使用 {name}",
   "@chatUsingModel": {
     "placeholders": {

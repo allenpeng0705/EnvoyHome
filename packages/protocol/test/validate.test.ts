@@ -432,6 +432,13 @@ test("envelope: request/response/event round-trip, and a numeric id keeps its ty
     accountId: "a",
     status: "ok",
     at: "2026-10-07T00:00:00Z",
+    webGrounding: {
+      source: "web_search",
+      hitCount: 2,
+      ok: true,
+      engine: "baidu",
+      urls: ["https://example.com/a"],
+    },
   });
   assert.deepEqual(validateEventData(ev.event, ev.data), []);
 

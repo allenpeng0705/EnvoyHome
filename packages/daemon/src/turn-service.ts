@@ -128,6 +128,7 @@ import {
   type SessionPurpose,
 } from "./home-intent.js";
 import { recordToolInvokeStyle } from "./tool-invoke-stats.js";
+import { summarizeWebGrounding, type WebGrounding } from "./web-grounding.js";
 import { waitForApprovalAnswer as waitForApprovalDecision } from "./approval-turn-wait.js";
 
 export interface TurnWireResult {
@@ -156,6 +157,8 @@ export interface TurnCompleteInfo {
   memoryTrust?: "owner" | "agent" | "untrusted";
   /** Captured when status=error for turn-liveness / supervisor. */
   errorSummary?: string;
+  /** Daemon tool trace — Design §9.5f web provenance chip. */
+  webGrounding?: WebGrounding;
 }
 
 interface ActiveTurn {
@@ -2436,6 +2439,7 @@ ${lines.join("\n")}
       ...(info.deviceId ? { deviceId: info.deviceId } : {}),
       ...(locale ? { locale } : {}),
       ...(info.workflowSavedId ? { workflowSavedId: info.workflowSavedId } : {}),
+      ...(info.webGrounding ? { webGrounding: info.webGrounding } : {}),
     });
     if (info.status === "ok") {
       void this.maybeAfterTurnEnrich(info);
@@ -3856,6 +3860,11 @@ ${lines.join("\n")}
       ) {
         this.backfillPlannedToolTrace(input.turnId, input.plannedTools);
       }
+      let webGrounding: WebGrounding | undefined;
+      if (status === "ok" && !input.abort.signal.aborted) {
+        const traceRow = this.workflowTraces.get(input.turnId);
+        if (traceRow) webGrounding = summarizeWebGrounding(traceRow.steps);
+      }
       const workflowSavedId = await this.maybeAutoSaveWorkflowFromAgent({
         turnId: input.turnId,
         accountId: input.accountId,
@@ -3870,6 +3879,7 @@ ${lines.join("\n")}
         status: input.abort.signal.aborted ? "cancelled" : status,
         replyText,
         origin,
+        ...(webGrounding ? { webGrounding } : {}),
         ...(workflowSavedId ? { workflowSavedId } : {}),
         ...(turnErrorSummary && status === "error" ? { errorSummary: turnErrorSummary } : {}),
         ...(input.channel !== undefined ? { channel: input.channel } : {}),

@@ -260,8 +260,17 @@ export type BrowserSerpResult = {
   engine?: BrowserSerpEngine;
   results: WebSearchHit[];
   error?: string;
-  code?: "captcha_or_block" | "timeout" | "runtime_missing" | "browser_busy" | "parse_empty";
+  code?:
+    | "captcha_or_block"
+    | "timeout"
+    | "runtime_missing"
+    | "browser_busy"
+    | "browser_rate_limited"
+    | "parse_empty";
 };
+
+/** Wait for an in-flight SERP leg (same household lock); not for rate spacing. */
+export const BROWSER_GATE_WAIT_MS = 22_000;
 
 /** Injectable for tests — returns HTML for a SERP URL. */
 export type BrowserFetchHtml = (url: string, timeoutMs: number) => Promise<string>;
@@ -332,29 +341,55 @@ export function tryAcquireBrowserGate(
 ): {
   ok: boolean;
   error?: string;
-  code?: "browser_busy";
+  code?: "browser_busy" | "browser_rate_limited";
 } {
   const opts =
     typeof now === "function" ? { now, rateLimit: true as boolean } : { now: Date.now, rateLimit: true, ...now };
   const clock = opts.now ?? Date.now;
   const rateLimit = opts.rateLimit !== false;
   if (browserBusy) {
-    return { ok: false, error: "browser_busy", code: "browser_busy" };
-  }
-  if (rateLimit && clock() - lastBrowserAt < BROWSER_SERP_RATE_MS) {
     return {
       ok: false,
-      error: "browser rate-limited (max 1 / 10s)",
+      error: "another household SERP/browser search is in progress",
       code: "browser_busy",
     };
   }
+  if (rateLimit && clock() - lastBrowserAt < BROWSER_SERP_RATE_MS) {
+    const waitSec = Math.ceil((BROWSER_SERP_RATE_MS - (clock() - lastBrowserAt)) / 1000);
+    return {
+      ok: false,
+      error: `browser search spacing (retry in ~${waitSec}s)`,
+      code: "browser_rate_limited",
+    };
+  }
   browserBusy = true;
-  if (rateLimit) lastBrowserAt = clock();
   return { ok: true };
 }
 
-export function releaseBrowserGate(): void {
+export function releaseBrowserGate(input?: {
+  rateLimit?: boolean;
+  /** Arm the 10s SERP spacing only after a successful SERP (≥1 hit). */
+  armRateAfterSuccess?: boolean;
+  now?: () => number;
+}): void {
   browserBusy = false;
+  if (input?.rateLimit !== false && input?.armRateAfterSuccess) {
+    lastBrowserAt = (input.now ?? Date.now)();
+  }
+}
+
+/** Attended UX: block on concurrency, not instant fail while another leg runs. */
+export async function acquireBrowserGateForSerp(
+  now: () => number = Date.now,
+): Promise<ReturnType<typeof tryAcquireBrowserGate>> {
+  const deadline = now() + BROWSER_GATE_WAIT_MS;
+  while (true) {
+    const gate = tryAcquireBrowserGate({ now, rateLimit: true });
+    if (gate.ok) return gate;
+    if (gate.code === "browser_rate_limited") return gate;
+    if (now() >= deadline) return gate;
+    await new Promise((r) => setTimeout(r, 200));
+  }
 }
 
 async function resolveHeadlessSerpFetch(
@@ -386,8 +421,8 @@ export async function runBrowserSerpFallback(input: {
   plainFetch?: typeof fetch;
   now?: () => number;
 }): Promise<BrowserSerpResult> {
-  const now = input.now ?? Date.now;
-  const gate = tryAcquireBrowserGate(now);
+  const clock = input.now ?? Date.now;
+  const gate = await acquireBrowserGateForSerp(clock);
   if (!gate.ok) {
     return {
       results: [],
@@ -397,6 +432,7 @@ export async function runBrowserSerpFallback(input: {
   }
 
   const count = Math.min(BROWSER_SERP_MAX_HITS, Math.max(1, input.count));
+  let armRateAfterSuccess = false;
   const engines =
     input.engines.length > 0
       ? input.engines
@@ -418,12 +454,12 @@ export async function runBrowserSerpFallback(input: {
     if (headless) strategies.push(headless);
   }
 
-  const started = now();
+  const started = clock();
   try {
     let lastError = "parse_empty";
     let lastCode: BrowserSerpResult["code"] = "parse_empty";
     for (const engine of engines) {
-      const remaining = BROWSER_SERP_TIMEOUT_MS - (now() - started);
+      const remaining = BROWSER_SERP_TIMEOUT_MS - (clock() - started);
       if (remaining < 2000) {
         return { results: [], error: "timeout", code: "timeout", engine };
       }
@@ -460,6 +496,7 @@ export async function runBrowserSerpFallback(input: {
               ? parseBaiduSerpHtml(html, count)
               : parseGoogleSerpHtml(html, count);
         if (results.length > 0) {
+          armRateAfterSuccess = true;
           return { engine, results };
         }
         lastError = "parse_empty";
@@ -473,7 +510,11 @@ export async function runBrowserSerpFallback(input: {
     }
     return { results: [], error: lastError, code: lastCode };
   } finally {
-    releaseBrowserGate();
+    releaseBrowserGate({
+      rateLimit: true,
+      armRateAfterSuccess,
+      now: clock,
+    });
   }
 }
 

@@ -542,6 +542,7 @@ export function createHomeMeshSubmitter(
           : "Never call task, spawn_helper, exec, ha_*, mqtt_*, mcp__*, or browser.",
         "When you need a tool, prefer native tool calling (`tool_calls` / `tool_use`). Use a ```envoyhome-tools fence with JSON [{tool,args}] only when native tools are unavailable.",
         "You MUST call tools for real work — do not only describe actions.",
+        "For live web facts use web_search/web_research; do not fake fetch dates. Without a successful web tool this turn, say answers are model knowledge (未检索); after search, cite URLs from the tool result.",
       ]
         .filter((l) => l.length > 0)
         .join("\n");

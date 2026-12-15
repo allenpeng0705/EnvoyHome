@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import 'chat_grounding.dart';
 import 'chat_helpers.dart';
 import 'chat_models.dart';
 
@@ -70,6 +71,11 @@ class ChatMessageBubble extends StatelessWidget {
     }
     if (children.isEmpty) return const SizedBox.shrink();
 
+    final groundingLabel =
+        !isUser ? chatWebGroundingLabel(l10n, bubble.webGrounding) : null;
+    final groundingUrls =
+        !isUser ? chatWebGroundingUrls(bubble.webGrounding) : const <String>[];
+
     final canDelete =
         bubble.messageId != null && bubble.messageId!.isNotEmpty && !busy;
     final canCopy = chatCopyTextForBubble(bubble).isNotEmpty && !busy && onCopy != null;
@@ -92,7 +98,34 @@ class ChatMessageBubble extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: children,
+        children: [
+          ...children,
+          if (groundingLabel != null) ...[
+            const SizedBox(height: 8),
+            Divider(
+              height: 1,
+              color: theme.colorScheme.outline.withValues(alpha: 0.35),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              groundingLabel,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.58),
+                height: 1.35,
+              ),
+            ),
+            for (final url in groundingUrls) ...[
+              const SizedBox(height: 4),
+              SelectableText(
+                url,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  height: 1.3,
+                ),
+              ),
+            ],
+          ],
+        ],
       ),
     );
 

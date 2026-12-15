@@ -1733,6 +1733,35 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get chatGroundingNone => '출처: 모델 지식(이번 턴에 웹 검색 없음)';
+
+  @override
+  String chatGroundingSearchHits(String meta, int count) {
+    return '웹 검색$meta: $count건';
+  }
+
+  @override
+  String chatGroundingSearchEmpty(String meta, String code) {
+    return '웹 검색$meta: 결과 없음$code';
+  }
+
+  @override
+  String chatGroundingResearchHits(String meta, int count) {
+    return '심층 검색$meta: 링크 $count개';
+  }
+
+  @override
+  String chatGroundingResearchEmpty(String meta) {
+    return '심층 검색$meta: 링크 없음';
+  }
+
+  @override
+  String get chatGroundingExtractOk => '페이지 추출: 성공';
+
+  @override
+  String get chatGroundingExtractEmpty => '페이지 추출: 비어 있거나 실패';
+
+  @override
   String chatUsingModel(String name) {
     return '$name 사용 중';
   }

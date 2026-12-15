@@ -413,7 +413,7 @@ test("V-OUT-7: rate / busy gates", async () => {
     fetchHtml: async () => html,
     now: () => t + 1000,
   });
-  assert.equal(second.code, "browser_busy");
+  assert.equal(second.code, "browser_rate_limited");
   t += 11_000;
   const third = await runBrowserSerpFallback({
     query: "q",
@@ -425,9 +425,11 @@ test("V-OUT-7: rate / busy gates", async () => {
   assert.equal(third.results.length, 1);
 });
 
-test("V-OUT-7: empty attempt still arms rate limit", async () => {
+test("V-OUT-7: empty attempt allows immediate retry (rate limit only after hits)", async () => {
   __resetBrowserSerpGatesForTests();
   let t = 2_000_000;
+  const html =
+    `<li class="b_algo"><h2><a href="https://retry.example/">R</a></h2></li>`;
   const empty = await runBrowserSerpFallback({
     query: "q",
     count: 3,
@@ -436,16 +438,14 @@ test("V-OUT-7: empty attempt still arms rate limit", async () => {
     now: () => t,
   });
   assert.equal(empty.results.length, 0);
-  const blocked = await runBrowserSerpFallback({
-    query: "q",
+  const retry = await runBrowserSerpFallback({
+    query: "q2",
     count: 3,
     engines: ["bing"],
-    fetchHtml: async () => {
-      throw new Error("should not run");
-    },
+    fetchHtml: async () => html,
     now: () => t + 500,
   });
-  assert.equal(blocked.code, "browser_busy");
+  assert.equal(retry.results.length, 1);
 });
 
 test("V-OUT-7: browser fallback error does not stack primary_timeout after leg ran", async () => {

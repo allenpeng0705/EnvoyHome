@@ -3113,6 +3113,103 @@ function chatRouteChipHtml() {
   return `<p class="muted chat-using-chip${fb}" id="chat-using-chip" data-provider="${escapeHtml(chatRouteChip.providerId)}"${chatRouteChip.predicted ? ' data-predicted="1"' : ""}>${escapeHtml(text)}</p>`;
 }
 
+/** @param {unknown} g home:turn-finished.webGrounding */
+function chatWebGroundingMetaSuffix(g) {
+  if (!g || typeof g !== "object") return "";
+  const engine =
+    typeof /** @type {{ engine?: string }} */ (g).engine === "string"
+      ? /** @type {{ engine?: string }} */ (g).engine.trim()
+      : "";
+  const provider =
+    typeof /** @type {{ provider?: string }} */ (g).provider === "string"
+      ? /** @type {{ provider?: string }} */ (g).provider.trim()
+      : "";
+  const meta = engine || provider;
+  return meta ? ` · ${meta}` : "";
+}
+
+/** @param {unknown} g */
+function chatWebGroundingLabel(g) {
+  if (!g || typeof g !== "object") return "";
+  const src = /** @type {{ source?: string }} */ (g).source;
+  if (src === "none" || !src) return t("chat.groundingNone");
+  const meta = chatWebGroundingMetaSuffix(g);
+  const hitCount =
+    typeof /** @type {{ hitCount?: number }} */ (g).hitCount === "number"
+      ? /** @type {{ hitCount?: number }} */ (g).hitCount
+      : 0;
+  const ok = /** @type {{ ok?: boolean }} */ (g).ok;
+  if (src === "web_extract") {
+    return ok !== false && hitCount > 0
+      ? t("chat.groundingExtractOk")
+      : t("chat.groundingExtractEmpty");
+  }
+  if (src === "web_research") {
+    return ok !== false && hitCount > 0
+      ? t("chat.groundingResearchHits", { meta, count: hitCount })
+      : t("chat.groundingResearchEmpty", { meta });
+  }
+  if (src === "web_search") {
+    if (ok !== false && hitCount > 0) {
+      return t("chat.groundingSearchHits", { meta, count: hitCount });
+    }
+    const code =
+      typeof /** @type {{ code?: string }} */ (g).code === "string"
+        ? /** @type {{ code?: string }} */ (g).code.trim()
+        : "";
+    return t("chat.groundingSearchEmpty", {
+      meta,
+      code: code ? ` (${code})` : "",
+    });
+  }
+  return "";
+}
+
+/** @param {unknown} g */
+function chatWebGroundingHtml(g) {
+  const label = chatWebGroundingLabel(g);
+  if (!label) return "";
+  const src =
+    g && typeof g === "object" && typeof /** @type {{ source?: string }} */ (g).source === "string"
+      ? /** @type {{ source?: string }} */ (g).source
+      : "none";
+  const urls = Array.isArray(/** @type {{ urls?: unknown[] }} */ (g).urls)
+    ? /** @type {{ urls?: unknown[] }} */ (g).urls.filter((u) => typeof u === "string" && u)
+    : [];
+  const links =
+    urls.length > 0
+      ? `<ul class="chat-web-grounding-links">${urls
+          .slice(0, 6)
+          .map(
+            (u) =>
+              `<li><a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer">${escapeHtml(u)}</a></li>`,
+          )
+          .join("")}</ul>`
+      : "";
+  const hitCount =
+    typeof /** @type {{ hitCount?: number }} */ (g).hitCount === "number"
+      ? /** @type {{ hitCount?: number }} */ (g).hitCount
+      : 0;
+  const ok = /** @type {{ ok?: boolean }} */ (g).ok;
+  let warn = "";
+  if (src === "none") warn = " is-muted";
+  else if (ok === false || hitCount === 0) warn = " is-warn";
+  return `<div class="chat-web-grounding${warn}" data-grounding="${escapeHtml(src)}"><span class="chat-web-grounding-label">${escapeHtml(label)}</span>${links}</div>`;
+}
+
+/** @param {Array<Record<string, unknown>>} log */
+function attachWebGroundingToLog(log, turnId, grounding) {
+  if (!turnId || !grounding) return;
+  for (let i = log.length - 1; i >= 0; i--) {
+    if (log[i].role === "assistant" && log[i].turnId === turnId) {
+      log[i].webGrounding = grounding;
+      return;
+    }
+  }
+  const last = log[log.length - 1];
+  if (last?.role === "assistant") last.webGrounding = grounding;
+}
+
 function patchChatUsingChip() {
   const form = document.getElementById("chat-form");
   if (!form) return;
@@ -3758,7 +3855,11 @@ function chatBubbleHtml(m) {
       m.format === "plain" || m.format === "markdown" || m.format === "link"
         ? ` data-format="${escapeHtml(m.format)}"`
         : "";
-    return `<div class="bubble ${role}"${mid}${fmt}><div class="bubble-body">${body}${mediaHtml}</div>${actions}</div>`;
+    const grounding =
+      m.webGrounding !== undefined && m.webGrounding !== null
+        ? chatWebGroundingHtml(m.webGrounding)
+        : "";
+    return `<div class="bubble ${role}"${mid}${fmt}><div class="bubble-body">${body}${mediaHtml}</div>${grounding}${actions}</div>`;
   }
   const text = String(m.text || "");
   if (!text && !mediaHtml) return "";
@@ -4945,6 +5046,9 @@ function connect() {
             void (async () => {
               try {
                 await hydrateChatLogFromTranscript(aid, sid, log, epoch);
+                if (data?.webGrounding && finishedTurn) {
+                  attachWebGroundingToLog(log, finishedTurn, data.webGrounding);
+                }
                 if (data?.status === "error") {
                   log.push({ role: "system", text: t("chat.turnFailed") });
                   showToast(t("chat.turnFailed"), "err");

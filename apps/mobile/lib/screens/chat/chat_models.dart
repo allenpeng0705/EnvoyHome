@@ -28,6 +28,7 @@ class ChatBubble {
     this.format,
     this.artifactPath,
     this.artifactUrl,
+    this.webGrounding,
   });
   final String role;
   final String text;
@@ -39,6 +40,8 @@ class ChatBubble {
   final String? artifactPath;
   /// Optional signed HTTP URL when publicBaseUrl is reachable.
   final String? artifactUrl;
+  /// `home:turn-finished.webGrounding` — daemon tool provenance (not persisted in transcript v1).
+  final Map<String, dynamic>? webGrounding;
 }
 
 /// Compact icon-only action — peer EnvoyGo `_EhBubbleIconButton` / EnvoyMesh Social.

@@ -3327,6 +3327,48 @@ abstract class AppLocalizations {
   /// **'subscribe failed: {error}'**
   String chatSubscribeFailed(String error);
 
+  /// No description provided for @chatGroundingNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Source: model knowledge (no web search this turn)'**
+  String get chatGroundingNone;
+
+  /// No description provided for @chatGroundingSearchHits.
+  ///
+  /// In en, this message translates to:
+  /// **'Web search{meta}: {count} result(s)'**
+  String chatGroundingSearchHits(String meta, int count);
+
+  /// No description provided for @chatGroundingSearchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Web search{meta}: no results{code}'**
+  String chatGroundingSearchEmpty(String meta, String code);
+
+  /// No description provided for @chatGroundingResearchHits.
+  ///
+  /// In en, this message translates to:
+  /// **'Web research{meta}: {count} link(s)'**
+  String chatGroundingResearchHits(String meta, int count);
+
+  /// No description provided for @chatGroundingResearchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Web research{meta}: no links'**
+  String chatGroundingResearchEmpty(String meta);
+
+  /// No description provided for @chatGroundingExtractOk.
+  ///
+  /// In en, this message translates to:
+  /// **'Page extract: success'**
+  String get chatGroundingExtractOk;
+
+  /// No description provided for @chatGroundingExtractEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Page extract: empty or failed'**
+  String get chatGroundingExtractEmpty;
+
   /// No description provided for @chatUsingModel.
   ///
   /// In en, this message translates to:

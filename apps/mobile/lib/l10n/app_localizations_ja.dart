@@ -1731,6 +1731,35 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get chatGroundingNone => '出典：モデル知識（このターンではウェブ検索なし）';
+
+  @override
+  String chatGroundingSearchHits(String meta, int count) {
+    return 'ウェブ検索$meta：$count 件';
+  }
+
+  @override
+  String chatGroundingSearchEmpty(String meta, String code) {
+    return 'ウェブ検索$meta：結果なし$code';
+  }
+
+  @override
+  String chatGroundingResearchHits(String meta, int count) {
+    return '深掘り検索$meta：$count リンク';
+  }
+
+  @override
+  String chatGroundingResearchEmpty(String meta) {
+    return '深掘り検索$meta：リンクなし';
+  }
+
+  @override
+  String get chatGroundingExtractOk => 'ページ抽出：成功';
+
+  @override
+  String get chatGroundingExtractEmpty => 'ページ抽出：空または失敗';
+
+  @override
   String chatUsingModel(String name) {
     return '$name を使用中';
   }

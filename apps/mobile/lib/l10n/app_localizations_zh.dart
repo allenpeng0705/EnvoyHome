@@ -1711,6 +1711,35 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get chatGroundingNone => '来源：模型知识（本轮未执行网页检索）';
+
+  @override
+  String chatGroundingSearchHits(String meta, int count) {
+    return '网页检索$meta：$count 条结果';
+  }
+
+  @override
+  String chatGroundingSearchEmpty(String meta, String code) {
+    return '网页检索$meta：无结果$code';
+  }
+
+  @override
+  String chatGroundingResearchHits(String meta, int count) {
+    return '深度检索$meta：$count 个链接';
+  }
+
+  @override
+  String chatGroundingResearchEmpty(String meta) {
+    return '深度检索$meta：无链接';
+  }
+
+  @override
+  String get chatGroundingExtractOk => '网页提取：成功';
+
+  @override
+  String get chatGroundingExtractEmpty => '网页提取：无内容或失败';
+
+  @override
   String chatUsingModel(String name) {
     return '正在使用 $name';
   }

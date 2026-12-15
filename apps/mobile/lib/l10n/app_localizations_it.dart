@@ -1799,6 +1799,37 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
+  String get chatGroundingNone =>
+      'Fonte: conoscenza del modello (nessuna ricerca web in questo turno)';
+
+  @override
+  String chatGroundingSearchHits(String meta, int count) {
+    return 'Ricerca web$meta: $count risultato/i';
+  }
+
+  @override
+  String chatGroundingSearchEmpty(String meta, String code) {
+    return 'Ricerca web$meta: nessun risultato$code';
+  }
+
+  @override
+  String chatGroundingResearchHits(String meta, int count) {
+    return 'Ricerca approfondita$meta: $count link';
+  }
+
+  @override
+  String chatGroundingResearchEmpty(String meta) {
+    return 'Ricerca approfondita$meta: nessun link';
+  }
+
+  @override
+  String get chatGroundingExtractOk => 'Estrazione pagina: OK';
+
+  @override
+  String get chatGroundingExtractEmpty =>
+      'Estrazione pagina: vuota o non riuscita';
+
+  @override
   String chatUsingModel(String name) {
     return 'In uso $name';
   }

@@ -1063,6 +1063,9 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
     if (_sending) return;
     setState(() {
       final draft = _assistantDraft?.trim();
+      Map<String, dynamic>? webGrounding;
+      final wg = data['webGrounding'];
+      if (wg is Map) webGrounding = Map<String, dynamic>.from(wg);
       if (draft != null && draft.isNotEmpty) {
         _bubbles.add(ChatBubble(
           role: 'assistant',
@@ -1070,6 +1073,7 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
           format: _draftFormat ?? classifyChatFormat(draft),
           artifactPath: _draftArtifactPath,
           artifactUrl: _draftArtifactUrl,
+          webGrounding: webGrounding,
         ));
       }
       _assistantDraft = null;

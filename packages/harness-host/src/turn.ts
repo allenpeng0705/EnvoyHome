@@ -1052,6 +1052,15 @@ export function humanizeSandboxToolError(
     const rest = msg.replace(/^[\s\S]*envoyhome\.bad_params:\s*/i, "").trim();
     if (rest) return rest.slice(0, 240);
   }
+  if (/envoyhome\.approval_pending/i.test(msg)) {
+    return "Tool waiting on an approval card in chat — answer Allow/Deny there, then retry (web_search does not need approval when Web search is enabled).";
+  }
+  if (
+    (tool === "web_search" || tool === "web_research") &&
+    /tool_unavailable|privacy_mode/i.test(msg)
+  ) {
+    return "Web search unavailable — check Connections → Web search is enabled and Privacy Mode allows network tools.";
+  }
   return undefined;
 }
 
@@ -1137,6 +1146,35 @@ export function formatSandboxToolResultLines(
         /* fall through */
       }
       lines.push(`promote_knowledge → ${r.output.slice(0, 500)}`);
+    } else if (r.tool === "web_search" || r.tool === "web_research") {
+      try {
+        const j = JSON.parse(r.output) as {
+          results?: Array<{ title?: string; url?: string }>;
+          error?: string;
+          hint?: string;
+          engine?: string;
+          fallback?: string;
+        };
+        const n = Array.isArray(j.results) ? j.results.length : 0;
+        if (n > 0) {
+          const top = j.results!.slice(0, 3).map((h, i) => {
+            const t = (h.title ?? h.url ?? "link").trim().slice(0, 80);
+            return `${i + 1}. ${t}`;
+          });
+          const meta = [j.engine, j.fallback !== "none" ? j.fallback : ""].filter(Boolean).join(" ");
+          lines.push(
+            `web_search: ${n} hit(s)${meta ? ` [${meta}]` : ""} — ${top.join("; ")}`,
+          );
+          continue;
+        }
+        const hint =
+          (typeof j.hint === "string" && j.hint.trim()) ||
+          (typeof j.error === "string" && j.error.trim()) ||
+          "no results";
+        lines.push(`web_search: 0 hits — ${hint.slice(0, 400)}`);
+      } catch {
+        lines.push(`${r.tool} → ${r.output.slice(0, 500)}`);
+      }
     } else if (r.tool === "table_transform") {
       try {
         const j = JSON.parse(r.output) as {

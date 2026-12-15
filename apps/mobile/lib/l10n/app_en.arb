@@ -743,6 +743,34 @@
       }
     }
   },
+  "chatGroundingNone": "Source: model knowledge (no web search this turn)",
+  "chatGroundingSearchHits": "Web search{meta}: {count} result(s)",
+  "@chatGroundingSearchHits": {
+    "placeholders": {
+      "meta": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "chatGroundingSearchEmpty": "Web search{meta}: no results{code}",
+  "@chatGroundingSearchEmpty": {
+    "placeholders": {
+      "meta": { "type": "String" },
+      "code": { "type": "String" }
+    }
+  },
+  "chatGroundingResearchHits": "Web research{meta}: {count} link(s)",
+  "@chatGroundingResearchHits": {
+    "placeholders": {
+      "meta": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "chatGroundingResearchEmpty": "Web research{meta}: no links",
+  "@chatGroundingResearchEmpty": {
+    "placeholders": { "meta": { "type": "String" } }
+  },
+  "chatGroundingExtractOk": "Page extract: success",
+  "chatGroundingExtractEmpty": "Page extract: empty or failed",
   "chatUsingModel": "Using {name}",
   "@chatUsingModel": {
     "placeholders": {

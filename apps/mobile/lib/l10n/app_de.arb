@@ -441,6 +441,34 @@
       }
     }
   },
+  "chatGroundingNone": "Quelle: Modellwissen (keine Websuche in dieser Runde)",
+  "chatGroundingSearchHits": "Websuche{meta}: {count} Treffer",
+  "@chatGroundingSearchHits": {
+    "placeholders": {
+      "meta": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "chatGroundingSearchEmpty": "Websuche{meta}: keine Treffer{code}",
+  "@chatGroundingSearchEmpty": {
+    "placeholders": {
+      "meta": { "type": "String" },
+      "code": { "type": "String" }
+    }
+  },
+  "chatGroundingResearchHits": "Web-Recherche{meta}: {count} Link(s)",
+  "@chatGroundingResearchHits": {
+    "placeholders": {
+      "meta": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "chatGroundingResearchEmpty": "Web-Recherche{meta}: keine Links",
+  "@chatGroundingResearchEmpty": {
+    "placeholders": { "meta": { "type": "String" } }
+  },
+  "chatGroundingExtractOk": "Seitenextrakt: OK",
+  "chatGroundingExtractEmpty": "Seitenextrakt: leer oder fehlgeschlagen",
   "chatUsingModel": "Nutzt {name}",
   "@chatUsingModel": {
     "placeholders": {

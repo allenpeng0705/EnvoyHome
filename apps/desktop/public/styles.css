@@ -5394,6 +5394,33 @@ body[data-view="schedulesChat"] .schedules-hub-panel > .chat-page {
   color: var(--warn, #a15c00);
 }
 
+.chat-web-grounding {
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid color-mix(in srgb, var(--border, #ccc) 65%, transparent);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.chat-web-grounding.is-muted .chat-web-grounding-label {
+  color: var(--muted, #666);
+}
+
+.chat-web-grounding.is-warn .chat-web-grounding-label {
+  color: var(--warn, #a15c00);
+}
+
+.chat-web-grounding-links {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  max-width: 100%;
+  word-break: break-all;
+}
+
+.chat-web-grounding-links a {
+  color: var(--link, #0b57d0);
+}
+
 .chat-composer-row {
   display: flex;
   gap: 0.55rem;
