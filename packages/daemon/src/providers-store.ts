@@ -21,6 +21,7 @@ import {
   pickPreferredLocalProvider,
 } from "./local-engine/local-provider-priority.js";
 import { wrapHomeLocalChatProvider } from "./local-engine/wire-model.js";
+import { toolInvokeStyleStatsSummary } from "./tool-invoke-stats.js";
 
 export type WireProviderKind =
   | "local_llama_cpp"
@@ -295,6 +296,7 @@ export class ProviderStore {
         healthy,
         profile: {
           placement,
+          toolWire: rec.kind === "cloud_anthropic_compat" ? "anthropic" : "openai",
           cloudKind: this.isCloudKind(rec.kind),
           ...(rec.cost !== undefined ? { cost: rec.cost } : {}),
           ...(rec.costRank !== undefined ? { costRank: rec.costRank } : {}),
@@ -304,7 +306,9 @@ export class ProviderStore {
             : {}),
           ...(rec.latencyClass !== undefined ? { latencyClass: rec.latencyClass } : {}),
           ...(rec.contextTokens !== undefined ? { contextTokens: rec.contextTokens } : {}),
-          ...(rec.supportsTools !== undefined ? { supportsTools: rec.supportsTools } : {}),
+          ...(rec.supportsTools !== undefined
+            ? { supportsTools: rec.supportsTools }
+            : { supportsTools: true }),
           ...(rec.supportsVision !== undefined ? { supportsVision: rec.supportsVision } : {}),
           ...(rec.supportsLogprobs !== undefined
             ? { supportsLogprobs: rec.supportsLogprobs }
@@ -631,11 +635,12 @@ export class ProviderStore {
           : existing?.contextTokens !== undefined
             ? { contextTokens: existing.contextTokens }
             : {}),
-      ...(input.supportsTools !== undefined
-        ? { supportsTools: input.supportsTools }
-        : existing?.supportsTools !== undefined
-          ? { supportsTools: existing.supportsTools }
-          : {}),
+      supportsTools:
+        input.supportsTools !== undefined
+          ? input.supportsTools
+          : existing?.supportsTools !== undefined
+            ? existing.supportsTools
+            : true,
       ...(input.supportsVision !== undefined
         ? { supportsVision: input.supportsVision }
         : existing?.supportsVision !== undefined
@@ -860,6 +865,26 @@ export class ProviderStore {
       };
     }
     return out;
+  }
+
+  /** Doctor: summarise enabled providers' native tool wire (no secrets). */
+  agentToolWireDoctorMessage(): string {
+    const enabled = this.state.providers.filter((p) => p.enabled);
+    if (enabled.length === 0) {
+      return "No enabled model providers — agent native tools unavailable until one is configured.";
+    }
+    const lines = enabled
+      .map((p) => {
+        const wire = p.kind === "cloud_anthropic_compat" ? "anthropic" : "openai-compat";
+        const tools =
+          p.supportsTools === false
+            ? "fence fallback only (supportsTools: false)"
+            : "native tools when supported";
+        return `${p.label ?? p.id} (${wire}, ${tools})`;
+      })
+      .join("; ");
+    const stats = toolInvokeStyleStatsSummary();
+    return stats ? `${lines}. Session samples: ${stats}` : lines;
   }
 
   /** Placement of an enabled provider id (for post-pick inject profile). */

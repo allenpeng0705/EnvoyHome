@@ -106,6 +106,26 @@ export function normalizePurpose(raw: unknown): SessionPurpose {
   return "general";
 }
 
+/** Design §5.7.8 native wire — actuation tools on provider `tools[]` this turn. */
+export function computeHomeActuationNative(input: {
+  sessionPurpose: SessionPurpose;
+  homeSurface: boolean;
+  toolLoop: boolean;
+  plannedTools?: ReadonlyArray<{ tool: string }>;
+}): boolean {
+  if (!input.homeSurface) return false;
+  if (input.sessionPurpose === "home") return true;
+  if (input.toolLoop) return true;
+  if (
+    input.plannedTools?.some((s) =>
+      s.tool === "ha_call_service" || s.tool === "mqtt_publish",
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
 type BoundDevicePick = Pick<ObjectRecord, "displayName" | "sourceId" | "class"> & {
   channel?: string;
 };
@@ -711,11 +731,12 @@ export function buildBoundObjectCard(
     ...lines,
     more,
     "When controlling a device, call ha_call_service / mqtt_* with `objectId` set to a handle from this list (form `channel:sourceId`).",
-    "Emit tool proposals in a fenced `envoyhome-tools` JSON array in the SAME message, e.g.:",
+    "Prefer the model native tool API (`tool_calls` / `tool_use`) for ha_* and mqtt_* — use a ```envoyhome-tools JSON fence only when native tools are unavailable.",
+    "Example fence shape (fallback):",
     "```envoyhome-tools",
     '[{"tool":"ha_call_service","args":{"objectId":"homeassistant:light.example","domain":"light","service":"turn_on"},"summary":"Turn on Example"}]',
     "```",
-    "Never claim Approvals were requested unless you emitted that fence — chat text alone does not actuate.",
+    "Never claim Approvals were submitted unless you actually called a tool (native or fence) — chat text alone does not actuate.",
     "For multi-round offers (“需要我把…吗？”), name the device and setpoint clearly; the user may answer 是的/yes next turn.",
     "Do not ask the user to type confirm/好 in chat for Approvals — Approvals UI collects Allow/Deny after a real tool call.",
   ]

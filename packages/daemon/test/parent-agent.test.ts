@@ -113,6 +113,14 @@ test("V-P2-AGENT-4: parentToolNamesForSurface respects schedules/home", () => {
   assert.ok(home.includes("ha_call_service"));
   assert.ok(home.includes("mqtt_publish"));
 
+  const homeReadOnly = parentToolNamesForSurface({
+    homeSurface: true,
+    schedulesSurface: false,
+    homeActuationNative: false,
+  });
+  assert.ok(homeReadOnly.includes("ha_get_state"));
+  assert.ok(!homeReadOnly.includes("ha_call_service"));
+
   const withSql = parentToolNamesForSurface({
     homeSurface: false,
     schedulesSurface: false,
@@ -365,6 +373,58 @@ test("V-P2-AGENT-4: native tool_calls → read_file (local/cloud parity)", async
     events.push(ev);
   }
   assert.ok(dispatched.includes("notes/a.txt"));
+  assert.ok(events.some((e) => e.kind === "tool_call" && e.tool === "read_file"));
+});
+
+test("V-P2-AGENT-9: Anthropic tool_use via HomeModelAdapter (anthropic wire)", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "eh-parent-ant-"));
+  let sawAnthropicWire = false;
+  const model = new HomeModelAdapter(
+    async (req) => {
+      if (req.anthropicWire && req.tools?.length) {
+        sawAnthropicWire = true;
+        return {
+          text: "",
+          model: "claude-stub",
+          toolCalls: [
+            { id: "tu_1", name: "read_file", args: { path: "notes/a.txt" } },
+          ],
+        };
+      }
+      return { text: "done", model: "claude-stub" };
+    },
+    {
+      allowSandbox: true,
+      shouldUseNativeTools: () => true,
+      toolWire: () => "anthropic",
+    },
+  );
+  const deps: TurnDeps = {
+    ctx: baseCtx(),
+    provider: {
+      complete: async () => ({ text: "" }),
+      ensurePicked: () => undefined,
+      lastPick: () => undefined,
+    } as TurnDeps["provider"],
+    approval: { authorize: async () => "allowed" as const } as TurnDeps["approval"],
+    fs: {
+      readFile: async () => "anthropic-body",
+      writeFile: async () => undefined,
+    } as TurnDeps["fs"],
+  };
+  const events = [];
+  for await (const ev of runAgentTurn({
+    userText: "read notes",
+    history: [],
+    deps,
+    sessionDir: dir,
+    sessionId: "sess-ant",
+    turnId: "turn-ant",
+    model,
+  })) {
+    events.push(ev);
+  }
+  assert.equal(sawAnthropicWire, true);
   assert.ok(events.some((e) => e.kind === "tool_call" && e.tool === "read_file"));
 });
 

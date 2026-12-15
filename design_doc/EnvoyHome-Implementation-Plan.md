@@ -792,7 +792,10 @@ Every verification ID from Design §3.6, §3.7, §4.5, §5.6, **§5.7.6**, §6.4
 | V-P2-MEDIA-2, V-P2-MEDIA-3 | **P2-D2** | generate Owner/Privacy/attended; artifacts under output/media (Design §19.12 D2) |
 | V-P2-AGENT-1, V-P2-AGENT-2 | **P2-E** | spawn_helper origin/allow-list; depth/caps; Q10 default (Design §19.13) |
 | V-P2-AGENT-3 | **P2-E2** | harness `task`/meshSubmitter; caps/batching; origin inherit; no sessions_spawn (Design §19.13 E2) |
-| V-P2-AGENT-4 | **P2-E3** | parent Agent path; tools via ApprovalSink; transcript durable; task depth-1 (Design §19.13 E3) |
+| V-P2-AGENT-4 | **P2-E3** | parent Agent path; tools via ApprovalSink; transcript durable; task depth-1; native `tool_calls`/`tool_use` (Design §19.13 E3 / `2026-12-15`) |
+| V-P2-AGENT-9 | **P2-E3** | `runTurn` native tools + Anthropic wire; `toolInvokeStyle` on turn deltas; Doctor `agent.tool_wire` (Design §19.13 E3 `2026-12-15`) |
+| V-P2-AGENT-10 | **P2-E3** | native catalogue from `home.listWorkflowTools` metadata; fence/native same allow-list; token/MCP budget (Design §19.13 `2026-12-15d`) |
+| V-HA-25 | **P2-E3** (with §5.7.8) | native wire HA read vs actuation gate; general-Chat home turns omit actuation unless `toolLoop` / `plannedTools` (Design `2026-12-15d`) |
 | V-P2-AGENT-5 | **P2-E3** | long-task: parent default iterations; attended silent `maxContinuationPhases` (default 2); schedule `maxToolRounds` enforced + phases `0`; attended continue cue + one auto-hop (Design §19.13 / `2026-10-27` / `2026-11-23`) |
 | V-P2-AGENT-6, V-P2-AGENT-7, V-P2-AGENT-8 | **P2-E4** | plan-execute: simple/medium corpus; write/admin confirm; attended hop budget / unattended no-op (Design §19.13 E4 / `2026-11-03`) |
 | Design Appendix C.2 (pre-MVP floor) | **B0–B14 (gate)** | every C.2 row green, including the smart-home safety IDs (V-HA-4/5/7/8/11/13/14/19) in the every-PR `smarthome` suite |
@@ -1045,6 +1048,10 @@ If you need to change the answer to "in what order we build," edit this doc and 
 | 2026-11-04b | **P2-H Normative board:** §9.5g.3 browser form assist (dynamic fields card; login ⊂ forms); epic `[ ]` pending Owner Accept; V-OUT-16…19. Aligns Design `2026-11-04b`. |
 | 2026-11-04 | **P2-G shipped:** §9.5g.2 observe→act→verify (`snapshotId`, `verify`, `wait`/`press`, `blocked`); V-OUT-11…15. Aligns Design `2026-11-04`. |
 | 2026-11-03b | **P2-F shipped:** §9.5h MCP Owner-add + Test; `McpHub`/RPCs/turn/`mcp__*`; mobile Connections → MCP; V-MCP-1…6. Aligns Design `2026-11-03b`. |
+| 2026-12-15f | **Product 0.7.0:** ship P2-E3 native tools + per-turn catalogue + hygiene (mix-router `auto_switch`, schedule `stop` drain, MCP wire registration). Aligns Design `2026-12-15f`. |
+| 2026-12-15e | **Product priority:** agent + workflows over HA on default turns; §1.3 execution stack. Aligns Design `2026-12-15e`. |
+| 2026-12-15d | **P2-E3 refine:** per-turn native catalogue from workflow metadata; HA read/actuation native gate; `runTurn` limits (`task` optional, no `suggest_follow_ups`, no multi-hop fallback). V-P2-AGENT-10, V-HA-25. Aligns Design `2026-12-15d`. |
+| 2026-12-15 | **P2-E3 tool parity:** native OpenAI + Anthropic tools on parent `HomeModelAdapter` and `runTurn`; fence fallback; `toolInvokeStyle`; V-P2-AGENT-9. Aligns Design `2026-12-15`. |
 | 2026-11-03 | **P2-E4 shipped:** attended plan→execute; V-P2-AGENT-6/7/8; simple/medium non-regression. Aligns Design `2026-11-03`. |
 | 2026-10-27b | **KB SQLite indexes:** `knowledge-index.sqlite` / `episodic-index.sqlite` via `node:sqlite` + FTS5 trigram + sqlite-vec (BLOB cosine fallback); JSON migrate-once; Active coding epic cleared. |
 | 2026-10-27 | **KB item 5 close:** live `agent:eval:kb` green (auto-inject + standing filter); ship `knowledgeInject`/`episodicInject` default **`auto`**; V-KB/V-KY/V-EMB checklist in Plan. |

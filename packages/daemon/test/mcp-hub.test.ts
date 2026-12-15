@@ -97,6 +97,7 @@ test("V-MCP-1/2/4/6: upsert, test lists tools without call, enable gate, remove"
   const names = await hub.listReadyToolNames();
   assert.ok(names.includes("mcp__demo__ping"));
   assert.ok(toolSpec("mcp__demo__ping"));
+  assert.deepEqual(await hub.listUnregisteredReadyToolNames(), []);
 
   await hub.remove("demo");
   assert.deepEqual(await hub.listServers(), []);

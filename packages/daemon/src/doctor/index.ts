@@ -96,10 +96,21 @@ export async function collectDoctorIssues(
     } | null;
     /** When true, KnowYou summarize was skipped for Privacy Mode this boot (optional). */
     knowYouSummarizeSkippedPrivacy?: string[];
+    /** Agent P2-E3 — enabled provider native tool wire summary. */
+    agentToolWireDoctorMessage?: () => string;
   },
   options: CollectDoctorOptions = {},
 ): Promise<DoctorIssue[]> {
   const issues: DoctorIssue[] = [];
+
+  if (deps.agentToolWireDoctorMessage) {
+    issues.push({
+      id: "agent.tool_wire",
+      severity: "info",
+      message: deps.agentToolWireDoctorMessage(),
+      fixable: false,
+    });
+  }
 
   issues.push(
     ...collectMeshDoctorIssues({

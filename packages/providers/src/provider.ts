@@ -42,6 +42,8 @@ export interface CompletionRequest {
   signal?: AbortSignal;
   /** When set, used as OpenAI `messages` instead of `messages` (harness tool rounds). */
   openaiMessages?: unknown[];
+  /** Anthropic Messages API payload (system + messages wire). */
+  anthropicWire?: { system?: string; messages: unknown[] };
   /** Native function tools — omitted when empty (text/fence-only providers). */
   tools?: CompletionToolDef[];
 }

@@ -29,5 +29,9 @@ export interface TurnContext {
     homeSurface?: boolean;
     /** Design §7.4 — Schedules chat: only the schedule tool. */
     schedulesSurface?: boolean;
+    /** Session meta purpose — drives Home chat vs general Chat (Design `2026-12-15d`). */
+    sessionPurpose?: "general" | "home" | "schedules";
+    /** `ha_call_service` / `mqtt_publish` on native wire + fence actuation (V-HA-25). */
+    homeActuationNative?: boolean;
   };
 }

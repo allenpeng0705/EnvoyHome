@@ -195,15 +195,6 @@ export class MixRouter {
       throw new Error("no provider configured");
     }
 
-    if (eligible.length === 1) {
-      return pickDecision(eligible[0]!, {
-        reason: policy.forceLocal ? "privacy" : "config",
-        placementFilter,
-        autoModelSwitch,
-        eligibleCount: 1,
-      });
-    }
-
     const defaultId = policy.defaultProviderId;
     const byDefault = defaultId
       ? eligible.find((s) => s.provider.id === defaultId)
@@ -224,15 +215,6 @@ export class MixRouter {
       if (filtered.length === 0) {
         throw new Error("no provider configured");
       }
-      if (filtered.length === 1) {
-        return pickDecision(filtered[0]!, {
-          reason: "auto_switch",
-          placementFilter,
-          autoModelSwitch,
-          eligibleCount: filtered.length,
-          needClass,
-        });
-      }
       const ranked = rankByNeedClass(
         needClass,
         filtered.map((s) => ({ item: s, profile: profileOf(s) })),
@@ -244,6 +226,15 @@ export class MixRouter {
         autoModelSwitch,
         eligibleCount: filtered.length,
         needClass,
+      });
+    }
+
+    if (eligible.length === 1) {
+      return pickDecision(eligible[0]!, {
+        reason: "config",
+        placementFilter,
+        autoModelSwitch,
+        eligibleCount: 1,
       });
     }
 

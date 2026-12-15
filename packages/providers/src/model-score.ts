@@ -5,8 +5,12 @@ import type { Placement } from "./mix-router.js";
 
 export type LatencyClass = "fast" | "standard" | "slow";
 
+export type ToolWireFormat = "openai" | "anthropic";
+
 export interface ModelProfile {
   placement: Placement;
+  /** Native tool API wire (OpenAI-compat locals vs Anthropic Messages). */
+  toolWire?: ToolWireFormat;
   /** True when kind is cloud_* (capability bump if paramCount unknown). */
   cloudKind?: boolean;
   costRank?: number;

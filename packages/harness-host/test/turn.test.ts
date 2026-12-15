@@ -22,6 +22,7 @@ import {
   registerToolSpec,
   runTurn,
   type TurnContext,
+  type TurnDeps,
 } from "../dist/index.js";
 import { MixRouter } from "@envoyhome/providers";
 
@@ -712,7 +713,55 @@ test("V-HA-21: dispatchTool refuses ha_*/mqtt_* when homeSurface is off", async 
       args: { topic: "t", payload: "1" },
     });
     assert.equal(mqtt.ok, false);
-    assert.match(mqtt.reason, /home tools not enabled/);
+    assert.match(mqtt.reason, /home actuation not enabled/);
+  } finally {
+    clearExtraToolSpecsForTests();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("V-HA-25: dispatchTool refuses actuation when homeActuationNative is off", async () => {
+  __resetActiveXForTests();
+  clearExtraToolSpecsForTests();
+  registerToolSpec({ name: "ha_get_state", risk: "read", grantable: false });
+  registerToolSpec({ name: "ha_call_service", risk: "admin", grantable: true });
+  const root = await mkdtemp(join(tmpdir(), "eh-turn-act-off-"));
+  try {
+    const store = new ApprovalStore((id) => join(root, id));
+    const ctx = baseCtx({
+      sandbox_root: join(root, "files"),
+      turn_id: "t-act-off",
+      policy_snapshot: {
+        origin: "attended",
+        tool_policy: "standard",
+        model_mode: "local",
+        homeSurface: true,
+        homeActuationNative: false,
+      },
+    });
+    const approval = new ApprovalSink({
+      store,
+      policy: ctx.policy_snapshot,
+      toolPolicy: "standard",
+    });
+    const deps = {
+      ctx,
+      provider: new ProviderHandle({ router: new MixRouter(undefined, undefined), mode: "local" }),
+      approval,
+      fs: { writeFile: async () => undefined, readFile: async () => "" },
+      extraToolImpl: async () => "state=on",
+    };
+    const read = await dispatchTool(deps, {
+      tool: "ha_get_state",
+      args: { objectId: "homeassistant:light.x" },
+    });
+    assert.equal(read.ok, true);
+    const act = await dispatchTool(deps, {
+      tool: "ha_call_service",
+      args: { objectId: "homeassistant:light.x", domain: "light", service: "turn_on" },
+    });
+    assert.equal(act.ok, false);
+    if (!act.ok) assert.match(act.reason, /actuation not enabled/);
   } finally {
     clearExtraToolSpecsForTests();
     await rm(root, { recursive: true, force: true });
@@ -971,8 +1020,8 @@ test("parseAssistantToolCalls: extracts ha_*/mqtt_* from envoyhome-tools fence",
     ]),
     "```",
   ].join("\n");
-  // Default: smart-home only (sandbox off) — export_document ignored; exec ignored.
-  const parsed = parseAssistantToolCalls(raw);
+  // Actuation tier requires explicit opt-in (V-HA-25); export_document/exec still ignored.
+  const parsed = parseAssistantToolCalls(raw, { allowSmartHomeActuation: true });
   assert.equal(parsed.tools.length, 1);
   assert.equal(parsed.tools[0]!.tool, "ha_call_service");
   assert.equal(
@@ -1507,6 +1556,7 @@ test("toolLoop: dispatches parsed home tools then yields reply", async () => {
         tool_policy: "standard",
         model_mode: "local",
         homeSurface: true,
+        homeActuationNative: true,
       },
     });
     const approval = new ApprovalSink({
@@ -1658,6 +1708,69 @@ test("V-MCP-5: MCP approval summary uses mcp:<label> tool", async () => {
     assert.match(lastSummary, /^mcp:Demo MCP ping/);
   } finally {
     clearExtraToolSpecsForTests();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("V-P2-AGENT-9: runTurn uses native tool_calls (no fence)", async () => {
+  __resetActiveXForTests();
+  const root = await mkdtemp(join(tmpdir(), "eh-runturn-native-"));
+  try {
+    const store = new ApprovalStore((id) => join(root, id));
+    const ctx = baseCtx();
+    let sawNativeWire = false;
+    const provider = {
+      complete: async (req: {
+        tools?: Array<{ name: string }>;
+        openaiMessages?: unknown[];
+      }) => {
+        assert.ok(req.tools?.some((t) => t.name === "read_file"));
+        assert.ok(req.openaiMessages?.length);
+        sawNativeWire = true;
+        return {
+          text: "",
+          toolCalls: [{ id: "c1", name: "read_file", args: { path: "notes/a.txt" } }],
+        };
+      },
+      ensurePicked: () => ({
+        profile: { supportsTools: true, toolWire: "openai" as const },
+      }),
+      pickedSupportsNativeTools: () => true,
+      pickedToolWire: () => "openai" as const,
+    } as TurnDeps["provider"];
+    const approval = new ApprovalSink({
+      store,
+      policy: ctx.policy_snapshot,
+      toolPolicy: "standard",
+    });
+    const events = [];
+    for await (const ev of runTurn({
+      userText: "read notes",
+      deps: {
+        ctx,
+        provider,
+        approval,
+        fs: {
+          readFile: async (p) => (p === "notes/a.txt" ? "body" : ""),
+          writeFile: async () => undefined,
+        },
+        toolCatalog: [
+          {
+            name: "read_file",
+            description: "Read a sandbox file",
+            parameters: { type: "object" },
+          },
+        ],
+      },
+    })) {
+      events.push(ev);
+    }
+    assert.equal(sawNativeWire, true);
+    assert.ok(events.some((e) => e.kind === "tool_call" && e.tool === "read_file"));
+    assert.ok(
+      events.some((e) => e.kind === "tool_call" && e.toolInvokeStyle === "native"),
+    );
+  } finally {
     await rm(root, { recursive: true, force: true });
   }
 });

@@ -2584,6 +2584,7 @@ export function createDispatcher(deps: RouterDeps) {
             ...(deps.embedEngine ? { embedEngine: deps.embedEngine } : {}),
             ...(deps.knowledge ? { knowledge: deps.knowledge } : {}),
             ...(deps.strata ? { strata: deps.strata } : {}),
+            agentToolWireDoctorMessage: () => deps.providers.agentToolWireDoctorMessage(),
           },
           {
             dualModeNotes: deps.meshDualModeNotes?.() ?? [],

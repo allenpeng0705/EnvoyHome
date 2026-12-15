@@ -76,6 +76,27 @@ test("config: single eligible provider uses config reason", () => {
   assert.equal(d.eligibleCount, 1);
 });
 
+test("auto-switch: single eligible provider still classifies needClass", () => {
+  const router = new MixRouter();
+  router.setPool([
+    slot("cloud-only", "cloud", {
+      cloudKind: true,
+      paramCountB: 70,
+      costRank: 100,
+    }),
+  ]);
+  const d = router.pickDetailed({
+    placementFilter: "any",
+    defaultProviderId: "cloud-only",
+    autoModelSwitch: true,
+    text: "Please architect and implement a distributed lock",
+  });
+  assert.equal(d.provider.id, "cloud-only");
+  assert.equal(d.reason, "auto_switch");
+  assert.equal(d.needClass, "hard");
+  assert.equal(d.eligibleCount, 1);
+});
+
 test("V-LLM-4: describe never echoes secret", () => {
   const secrets = new MemorySecretStore();
   secrets.set("p1", "sk-secret");

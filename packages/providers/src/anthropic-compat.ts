@@ -5,10 +5,12 @@ import type {
   ChatMessage,
   CompletionRequest,
   CompletionResult,
+  CompletionToolCall,
   ModelProvider,
   ProviderSecretStore,
 } from "./provider.js";
 import { chatContentToText } from "./provider.js";
+import { isAnthropicToolsWireRejection, toolsToAnthropicWire } from "./anthropic-wire.js";
 import { joinProviderUrl } from "./url.js";
 
 export interface AnthropicCompatOptions {
@@ -18,7 +20,6 @@ export interface AnthropicCompatOptions {
   defaultModel: string;
   secrets: ProviderSecretStore;
   fetchImpl?: typeof fetch;
-  /** Anthropic-Version header; default 2023-06-01. */
   anthropicVersion?: string;
 }
 
@@ -60,14 +61,12 @@ function coalesceContent(
   a: string | AnthropicContentBlock[],
   b: string | AnthropicContentBlock[],
 ): string | AnthropicContentBlock[] {
-  // Same-role text turns → one string (Anthropic accepts string or blocks).
   if (typeof a === "string" && typeof b === "string") {
     return `${a}\n${b}`;
   }
   const toBlocks = (c: string | AnthropicContentBlock[]): AnthropicContentBlock[] =>
     typeof c === "string" ? [{ type: "text", text: c }] : c;
   const blocks = [...toBlocks(a), ...toBlocks(b)];
-  // Pure-text block merges collapse to a string for a compact wire body.
   if (blocks.length > 0 && blocks.every((x) => x.type === "text")) {
     return blocks.map((x) => x.text).join("\n");
   }
@@ -76,27 +75,36 @@ function coalesceContent(
 
 function toAnthropicBody(req: CompletionRequest, defaultModel: string): Record<string, unknown> {
   const model = req.model ?? defaultModel;
-  let system: string | undefined;
+  let system: string | undefined = req.anthropicWire?.system?.trim() || undefined;
   const messages: AnthropicMsg[] = [];
-  for (const m of req.messages) {
-    if (m.role === "system") {
-      const text = chatContentToText(m.content);
-      system = system ? `${system}\n${text}` : text;
-      continue;
+  if (req.anthropicWire?.messages?.length) {
+    for (const raw of req.anthropicWire.messages) {
+      if (!raw || typeof raw !== "object") continue;
+      const m = raw as { role?: string; content?: unknown };
+      if (m.role === "user" || m.role === "assistant") {
+        messages.push({ role: m.role, content: m.content as never });
+      }
     }
-    if (m.role === "tool") {
-      messages.push({ role: "user", content: chatContentToText(m.content) });
-      continue;
+  } else {
+    for (const m of req.messages) {
+      if (m.role === "system") {
+        const text = chatContentToText(m.content);
+        system = system ? `${system}\n${text}` : text;
+        continue;
+      }
+      if (m.role === "tool") {
+        messages.push({ role: "user", content: chatContentToText(m.content) });
+        continue;
+      }
+      messages.push({
+        role: m.role === "assistant" ? "assistant" : "user",
+        content: contentToAnthropic(m.content),
+      });
     }
-    messages.push({
-      role: m.role === "assistant" ? "assistant" : "user",
-      content: contentToAnthropic(m.content),
-    });
   }
   if (messages.length === 0) {
     messages.push({ role: "user", content: "(empty)" });
   }
-  // Anthropic requires alternating roles starting with user — coalesce if needed.
   const normalized: AnthropicMsg[] = [];
   for (const m of messages) {
     const last = normalized[normalized.length - 1];
@@ -115,7 +123,32 @@ function toAnthropicBody(req: CompletionRequest, defaultModel: string): Record<s
     messages: normalized,
   };
   if (system) body.system = system;
+  if (req.tools?.length) {
+    body.tools = toolsToAnthropicWire(req.tools);
+  }
   return body;
+}
+
+function parseAnthropicToolCalls(
+  content: Array<{ type?: string; id?: string; name?: string; input?: unknown; text?: string }>,
+): { text: string; toolCalls: CompletionToolCall[] } {
+  let text = "";
+  const toolCalls: CompletionToolCall[] = [];
+  for (const block of content) {
+    if (block.type === "text" && block.text) text += block.text;
+    if (block.type === "tool_use" && block.name?.trim()) {
+      const args =
+        block.input && typeof block.input === "object" && !Array.isArray(block.input)
+          ? (block.input as Record<string, unknown>)
+          : {};
+      toolCalls.push({
+        id: block.id?.trim() || `anthropic-${toolCalls.length + 1}`,
+        name: block.name.trim(),
+        args,
+      });
+    }
+  }
+  return { text, toolCalls };
 }
 
 export function createAnthropicCompatProvider(opts: AnthropicCompatOptions): ModelProvider {
@@ -141,29 +174,47 @@ export function createAnthropicCompatProvider(opts: AnthropicCompatOptions): Mod
         "anthropic-version": version,
       };
       if (secret) headers["x-api-key"] = secret;
-      const init: RequestInit = {
-        method: "POST",
-        headers,
-        body: JSON.stringify(toAnthropicBody(req, opts.defaultModel)),
-      };
-      if (req.signal !== undefined) init.signal = req.signal;
       const url = joinProviderUrl(opts.baseUrl, "/v1/messages");
-      const res = await fetchImpl(url, init);
-      if (!res.ok) {
+      const post = async (body: Record<string, unknown>) => {
+        const init: RequestInit = {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+        };
+        if (req.signal !== undefined) init.signal = req.signal;
+        return fetchImpl(url, init);
+      };
+
+      let bodyRecord = toAnthropicBody(req, opts.defaultModel);
+      let res = await post(bodyRecord);
+      if (!res.ok && req.tools && req.tools.length > 0) {
+        const detail = await res.text().catch(() => "");
+        if (isAnthropicToolsWireRejection(res.status, detail)) {
+          const { tools: _t, ...rest } = bodyRecord;
+          bodyRecord = rest;
+          res = await post(bodyRecord);
+        } else {
+          throw new Error(
+            `provider ${opts.id} HTTP ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+          );
+        }
+      } else if (!res.ok) {
         const detail = await res.text().catch(() => "");
         throw new Error(
           `provider ${opts.id} HTTP ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ""}`,
         );
       }
       const body = (await res.json()) as {
-        content?: Array<{ type?: string; text?: string }>;
+        model?: string;
+        content?: Array<{ type?: string; id?: string; name?: string; input?: unknown; text?: string }>;
         usage?: { input_tokens?: number; output_tokens?: number };
       };
-      const text = (body.content ?? [])
-        .filter((b) => b.type === "text" || b.text)
-        .map((b) => b.text ?? "")
-        .join("");
-      const result: CompletionResult = { text, model };
+      const parsed = parseAnthropicToolCalls(body.content ?? []);
+      const result: CompletionResult = {
+        text: parsed.text,
+        model: body.model ?? model,
+        ...(parsed.toolCalls.length > 0 ? { toolCalls: parsed.toolCalls } : {}),
+      };
       if (body.usage) {
         result.usage = {
           promptTokens: body.usage.input_tokens ?? 0,
@@ -175,7 +226,6 @@ export function createAnthropicCompatProvider(opts: AnthropicCompatOptions): Mod
   };
 }
 
-/** Test helper — expose message mapping. */
 export function __anthropicBodyForTests(
   messages: ChatMessage[],
   defaultModel = "claude-test",

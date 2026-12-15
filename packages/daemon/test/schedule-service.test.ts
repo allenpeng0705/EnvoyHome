@@ -6,6 +6,10 @@ import { join } from "node:path";
 import { homePaths } from "../dist/home-paths.js";
 import { ScheduleService } from "../dist/schedule/service.js";
 
+async function rmStateDir(dir: string): Promise<void> {
+  await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+}
+
 async function withService(
   fn: (svc: ScheduleService, clock: { now: Date }) => Promise<void>,
 ) {
@@ -27,7 +31,7 @@ async function withService(
     return fires;
   } finally {
     await svc.stop();
-    await rm(stateDir, { recursive: true, force: true });
+    await rmStateDir(stateDir);
   }
 }
 
@@ -52,7 +56,7 @@ test("V-CRON: account IANA TZ preferred over host default for propose", async ()
     assert.equal(proposal.spec.timeZone, "Asia/Shanghai");
   } finally {
     await svc.stop();
-    await rm(stateDir, { recursive: true, force: true });
+    await rmStateDir(stateDir);
   }
 });
 
@@ -82,7 +86,7 @@ test("V-CRON: resolveTimeZone override > account > host", async () => {
     assert.equal(proposal.spec.timeZone, "America/New_York");
   } finally {
     await svc.stop();
-    await rm(stateDir, { recursive: true, force: true });
+    await rmStateDir(stateDir);
   }
 });
 
@@ -290,7 +294,7 @@ test("V-CRON: proposal survives store reload (durable)", async () => {
     assert.equal(job.enabled, true);
     await svc2.stop();
   } finally {
-    await rm(stateDir, { recursive: true, force: true });
+    await rmStateDir(stateDir);
   }
 });
 
@@ -552,7 +556,7 @@ test("V-CRON-12: agentTurn job fires with frozen prompt; missPolicy skip", async
     assert.equal(job.payload.maxToolRounds, 3);
   } finally {
     await svc.stop();
-    await rm(stateDir, { recursive: true, force: true });
+    await rmStateDir(stateDir);
   }
 });
 
@@ -626,6 +630,40 @@ test("V-CRON-10: ensureReviewJob when reviewEnabled; disable when off", async ()
   });
 });
 
+test("stop(): drains in-flight timer tick before returning", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "eh-sched-stop-"));
+  const clock = { now: new Date("2026-10-09T06:00:00.000Z") };
+  let fireCount = 0;
+  const svc = new ScheduleService({
+    paths: homePaths(stateDir),
+    now: () => clock.now,
+    defaultTimeZone: "UTC",
+    onFire: async () => {
+      fireCount += 1;
+      await new Promise((r) => setTimeout(r, 30));
+      return { execStatus: "ok", deliveryStatus: "none" };
+    },
+  });
+  try {
+    await svc.watchAccount("alice");
+    const job = await svc.createJob({
+      accountId: "alice",
+      name: "due",
+      spec: { kind: "at", whenInstant: clock.now.toISOString(), timeZone: "UTC" },
+      payload: { kind: "notify", message: "x" },
+    });
+    job.nextRunAt = clock.now.toISOString();
+    job.enabled = true;
+    await svc.store.upsertJob(job);
+    const ticking = svc.tick(clock.now);
+    await svc.stop();
+    await ticking;
+    assert.equal(fireCount, 1);
+  } finally {
+    await rmStateDir(stateDir);
+  }
+});
+
 test("V-CRON-10: system flush/review fire stubs invoke onFire", async () => {
   const stateDir = await mkdtemp(join(tmpdir(), "eh-sched-sys-"));
   const clock = { now: new Date("2026-10-09T06:00:00.000Z") };
@@ -659,18 +697,20 @@ test("V-CRON-10: system flush/review fire stubs invoke onFire", async () => {
       job.enabled = true;
       await svc.store.upsertJob(job);
     }
-    let receipts: Awaited<ReturnType<typeof svc.tick>> = [];
+    svc.clearScheduledTimer();
     for (let i = 0; i < 8; i++) {
-      receipts = receipts.concat(await svc.tick(clock.now));
+      await svc.tick(clock.now);
       if (fired.includes("review") && fired.includes("flush")) break;
       await new Promise((r) => setTimeout(r, 10));
     }
-    assert.ok(receipts.length >= 2, `receipts=${receipts.length} fired=${fired.join(",")}`);
     assert.ok(fired.includes("review"));
     assert.ok(fired.includes("flush"));
+    const stored = await svc.store.listReceipts("alice");
+    assert.ok(stored.some((r) => r.jobId.includes("flush")));
+    assert.ok(stored.some((r) => r.jobId.includes("review")));
   } finally {
     await svc.stop();
-    await rm(stateDir, { recursive: true, force: true });
+    await rmStateDir(stateDir);
   }
 });
 
@@ -704,7 +744,7 @@ test("V-CRON: auto-disable after consecutive errors", async () => {
     assert.match(final?.lastError ?? "", /auto_disabled/);
   } finally {
     await svc.stop();
-    await rm(stateDir, { recursive: true, force: true });
+    await rmStateDir(stateDir);
   }
 });
 
@@ -731,7 +771,7 @@ test("propose uses account locale for ask-candidates when the client omits one",
   } finally {
     await zh.stop();
     await en.stop();
-    await rm(stateDir, { recursive: true, force: true });
+    await rmStateDir(stateDir);
   }
 });
 
@@ -760,6 +800,6 @@ test("reschedule confirm updates the same job", async () => {
     assert.equal(jobs.filter((j) => j.payload.kind !== "system").length, 1);
   } finally {
     await svc.stop();
-    await rm(stateDir, { recursive: true, force: true });
+    await rmStateDir(stateDir);
   }
 });

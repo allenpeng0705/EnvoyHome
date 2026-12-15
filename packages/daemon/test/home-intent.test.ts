@@ -621,9 +621,9 @@ test("V-HA-21: general Chat refuses ha_* and mqtt_* when turn is non-home", asyn
       daemon,
       "alice",
       sessionId,
-      /home tools not enabled/i,
+      /home (tools|actuation) not enabled/i,
     );
-    assert.match(joined, /home tools not enabled/i);
+    assert.match(joined, /home (tools|actuation) not enabled/i);
   } finally {
     await cleanup();
   }

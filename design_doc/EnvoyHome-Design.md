@@ -5,7 +5,7 @@
 | **Document** | Single all-in-one design for EnvoyHome |
 | **Role** | Ground truth for **implementation** and **verification** |
 | **Status** | Living draft — refine in place; bump changelog |
-| **Last updated** | 2026-12-13 (product 0.6.0 / Local Strata) |
+| **Last updated** | 2026-12-15 (product 0.7.0 / P2-E3 native tools) |
 | **Not** | A port of HomeClaw; a clone of Hermes / OpenClaw / OpenHuman |
 
 **How to use this doc**
@@ -22,6 +22,7 @@
 
 | Date | Change |
 |------|--------|
+| 2026-12-15f | **Ship (product 0.7.0):** P2-E3 **native tool wire** on parent `HomeModelAdapter` + harness `runTurn` (`tool_calls` / `tool_use`) with ```envoyhome-tools fence fallback; per-turn catalogue from `home.listWorkflowTools` (agent-first ordering, HA read/actuation gate, MCP cap); `toolInvokeStyle` on deltas + Doctor samples; `spawn_helper` native catalogue; smart routing emits `auto_switch` + `needClass` when auto-switch classifies even a single eligible provider; schedule service `stop()` drains in-flight ticks. V-P2-AGENT-9/10, V-HA-25. No `protocolApiVersion` bump. Desktop **0.7.0**; mobile store not required (thin client). |
 | 2026-12-14c | **Hygiene (§8.5.2 Strata catalog):** Curated families use Strata CLI ids (`qwen`, `coder`, `inkling-2-mini`, `hy4-flash`, `qwen36`) and setup.py quant tiers for `--model` (hardware pick + persisted `activeLaunchQuant` after download). Fixes Coder downloads (`coder` + `IQ1_M`, not display family + `Coder`). Peer: EnvoyMesh `envoy-local-strata-catalog`. No `protocolApiVersion` bump. |
 | 2026-12-14b | **Hygiene (§8.5 / §8.5.2 UX):** Settings **Local Model** lists **Strata first** (guided default badge); llama.cpp / Ollama stay optional tiers. Daemon prefers `envoyhome-strata` for default local provider + `listProviders` local order; boot restores Strata before llama and skips llama spawn when Strata is the enabled provider. One local at a time unchanged; embed `:18793` unchanged. No `protocolApiVersion` bump. |
 | 2026-12-14 | **Normative (§8.5.2 / V-LLM-13 UX):** Drop Desktop/mobile **Use Strata now** — **Start** (and llama **Enable** / Ollama **Connect**) is the sole select-as-local control. `home.useStrataNow` remains an additive RPC alias for thin clients. **`home.stopStrata`** clears `envoyhome-strata` selection when the sidecar stops (no “In use” while down). Stop UI only when running **and** selected. No `protocolApiVersion` bump. |
@@ -82,6 +83,9 @@
 | 2026-11-10l | **Product (mobile):** Live-verify checklist **PASS** — soft-disconnect keeps push token (unit); APNs prior evidence; claim sheet mobile row updated. Store/TestFlight still external. No wire bump. |
 | 2026-11-10k | **Ship (P2-AUTO / §19.8):** Household **Scenes** authoring — Settings → Skills → Scenes (desktop) + mobile Skills → Scenes. Templates create standing orders (`scene:*` ids) on ScheduleService; presence templates require Privacy Mode + `blockSmartHomeEgress` (V-P2-PRIV-2 honesty). Not a second engine / hub. V-UX-15. No wire bump. |
 | 2026-11-10j | **Ship (P2-PRIV / §19.4):** `home.getPrivacyMode` / `home.setPrivacyMode` (owner-scope, per seat). Settings → Models → Routing (+ mobile Routing). V-P2-PRIV-1: cloud tools fail closed (`web_search` / `browser` / `http_fetch` / `web_extract` / `web_research` / remote MCP / `image_generate` / `message`; turns forceLocal). V-P2-PRIV-2: when `enabled && blockSmartHomeEgress`, refuse `ha_call_service` / `mqtt_publish` + event-source notify. Catalogue §3.2 / §4.3.1 / Appendix A. Lift early-adopter silence for Privacy Mode only. No wire bump. |
+| 2026-12-15e | **Product priority (agent + workflows > HA layer):** Normative **execution priority** — (1) parent **Agent** sandbox/office/memory/MCP tools on every general turn, (2) **static workflows** for repeatable/zero-LLM automation, (3) **smart-home** only when HA/MQTT is connected **and** routing allows — never crowd agent tool wire or default chat UX. B14/§5.7 ship bar unchanged; emphasis shifts to agent quality. §1.3, §7.1, §5.7.8, §19.13. No wire bump. |
+| 2026-12-15d | **Normative refine (P2-E3 native catalogue + HA gate):** Per-turn native `tools[]` **MUST** match fence allow-list (§5.7.8 read/actuation split + `sessionPurpose` / `homeActuationNative` turn signals; §19.13 catalogue quality). Summaries/**sampleArgs** from `home.listWorkflowTools`; omit `available: false`. **Reject** `suggest_follow_ups` on `runTurn`; **Reject** growing `runTurn` into a multi-hop Agent. `task` on `runTurn` catalog **MAY** be added for dispatch parity only. V-P2-AGENT-10, V-HA-25. No wire bump. |
+| 2026-12-15 | **Ship (P2-E3 tool parity — admission + fix):** Prior parent/`ProviderHandle` turns sent **messages-only** HTTP; tools depended on the ```envoyhome-tools fence (local **and** cloud). **Normative:** parent `HomeModelAdapter` and harness-host `runTurn` **MUST** use provider-native tools when the picked profile has `supportsTools !== false` (OpenAI-compat `tools`/`tool_calls`; Anthropic Messages `tools`/`tool_use`). Fence **MAY** remain as compat fallback when the provider rejects tools or `supportsTools: false`. `home:turn-delta` **MAY** carry `toolInvokeStyle` (`native` \| `fence`). Doctor info `agent.tool_wire`. V-P2-AGENT-9 (+ extend V-P2-AGENT-4). No wire bump. |
 | 2026-11-10i | **Product (§9.5d / §9.5j):** Desktop Chat opens sandbox paths in a **right-side document pane** (Markdown rendered; conversation stays visible). System → Files keeps the modal viewer. Escape / Close dismisses the pane. No wire bump. |
 | 2026-11-10h | **Hygiene (P2-K8):** Managed LO download — TDF origin + manual https redirects, pinned catalog `sha256`, size cap, `safeJoin` managed `sofficeRelPath`, sync install lock, Windows `pathToFileURL` UserInstallation. Shared promote-path predicate (desktop+mobile). Mobile System → Files LO status/install. Appendix A: `home.promoteKnowledgeFile` wire block; `autoInstall` required on LO status. No wire bump. |
 | 2026-11-10g | **Ship (P2-K8 / §9.5b):** Managed LibreOffice under `stateDir/libreoffice/`. **Silent first-boot** auto-download when missing (non-blocking); on failure/decline → Setup + System → Files one-click with why-copy. `ENVOYHOME_LIBREOFFICE_AUTO=0` disables silent. JS writers always remain. RPCs: expand `home.getDocumentExportStatus`; add `home.installLibreOffice` / `home.cancelLibreOfficeInstall` / `home.setLibreOfficeInstallPreference`. V-OFFICE-12…14. No wire bump. |
@@ -323,7 +327,7 @@
 
 **EnvoyHome** is a self-hosted **home agent control plane**: multi-account, security-first, with **EnvoyMesh transport** as the first-party super channel, pluggable **harnesses** (default **envoy-harness**), optional other IM channels, a **smart-home surface** (§5.7) for MQTT / Home Assistant, strong **local LLM + static workflow** support, and Settings-first ops.
 
-**The "home" in the name is load-bearing.** A home agent that cannot observe or act on the home is a chat assistant with a misleading name. Smart-home is therefore **v1 Core**, not an add-on: see §1.3, §5.7 and Build Stage **B14**.
+**The "home" in the name is load-bearing** — but **product emphasis** is the **household agent** (memory, files, web/office, schedules, MCP, parent `Agent`) and **workflows** for automation; smart-home is a **capability layer** when the Owner connects HA/MQTT (still **v1 Core** at the ship bar — §1.3, §5.7, **B14** — without owning every chat turn).
 
 **HA relationship (Normative).** EnvoyHome’s job toward Home Assistant is to **enhance AI for HA** — natural language, Approvals, multi-account binding, workflows, and safe actuation — **not** to become HA (no entity/area model, no radio hub, no replacement UI for HA’s device graph). HA remains the aggregator; EnvoyHome remains the gated agent (§5.7.1, §5.7.8).
 
@@ -366,6 +370,20 @@ Mesh in EnvoyHome = **pairing + dial to the home daemon** (Coder-style hosting) 
 | **Non-goals** | Clone Hermes/OpenClaw/OpenHuman; YAML-primary household UX; sandbox-off defaults; coding IDE as primary UX (EnvoyDev); **EnvoyMesh Social product** (≠ family multi-account); **being a home-automation hub** (we integrate with hubs, we do not replace them — §19.8) |
 
 **Smart home is Core, and it changes the risk model.** EnvoyHome can now *act on the physical world*, so §4.3 classifies actuation as `admin` and §5.7 requires that unattended actuation hold a grant. The design of that boundary is the hard part, not the MQTT client — see §5.7 and B14.
+
+#### Execution priority (`2026-12-15e` — Normative)
+
+When tradeoffs compete (token budget, engineering focus, default UX, test priority), apply this **stack** — higher rows win:
+
+| Priority | Surface | Role |
+|----------|---------|------|
+| **1** | **Parent Agent** (`Agent.run`, P2-E3) | Default interactive brain: sandbox, knowledge/KnowYou, web/browser, office pipeline, schedules chat tools, MCP, `task` children. **Native tool wire quality** (§19.13) applies here first. |
+| **2** | **Static workflows** (§7) | **Repeatable automation** — keyword / cron / event graphs with **no open tool loop** unless a step needs `llm_*`. Prefer workflows over “ask the agent every morning” when the procedure is known. |
+| **3** | **Smart-home add-on** (§5.7, when HA/MQTT **ready**) | NL + Approvals + binding on top of an existing hub — **optional** until channels are configured. On general Chat, HA tools **MUST NOT** dominate the default tool list or standing inject; use **Home chat**, **toolLoop**, **local planner**, or **workflows** for device automation. |
+
+**Reject:** treating every general-chat turn as an HA agent; shrinking sandbox/office/MCP native schemas to make room for HA tools; building a second orchestrator inside chat that replaces §7 workflows.
+
+**Still Normative when HA is off:** households without HA/MQTT **MUST** have a full agent (no degraded “HA required” chat).
 
 ### 1.4 Sibling reuse boundary (Normative)
 
@@ -1519,6 +1537,7 @@ Object state is far more sensitive than chat text: motion sensors, door locks, a
 | V-HA-22 | **Home-surface inject lists household-bound objects only** (any profile; capped §5.7.8); a full HA entity dump MUST NOT appear in standing inject or the default system prologue |
 | V-HA-23 | **Home chat** (`purpose: "home"`) always enables the smart-home tool set + bound inject; a casual non-home phrase still cannot actuate without Approvals |
 | V-HA-24 | **Ambiguous or low-confidence home intent does not actuate** — the daemon / harness MUST clarify or refuse rather than call `ha_call_service` / `mqtt_publish` |
+| V-HA-25 | **Native wire HA gate** — per §5.7.8 read/actuation table; `ha_call_service` / `mqtt_publish` absent from native `tools[]` on general-Chat home turns unless `toolLoop` or `plannedTools` actuation (V-HA-21 native parity) |
 
 #### 5.7.7 Actuation delivery: idempotency and the journal (Normative)
 
@@ -1538,7 +1557,7 @@ A physical action is not a file write: `lock.unlock` twice is harmless, `light.t
 
 #### 5.7.8 Natural-language home control (Normative)
 
-**Product goal.** Natural language may control devices **through** HA/MQTT — that is a flagship EnvoyHome capability: **AI enhancement for the hub you already run**, not a second Home Assistant. It is **not** a license to turn every chat turn into an HA search agent, and it is **not** a license for silent actuation.
+**Product goal.** When the Owner connects HA/MQTT, natural language may control devices **through** the hub — **AI enhancement for Home Assistant**, not a second HA. Smart-home is **priority 3** in §1.3 (agent + workflows first). It is **not** a license to turn **general Chat** into an HA search agent, and it is **not** a license for silent actuation. **Prefer §7 workflows** (cron/event/keyword) for known automations; use chat HA tools for ad-hoc NL only.
 
 **Two Normative principles** (every routing / inject / UX choice is judged against both):
 
@@ -1573,7 +1592,7 @@ Dedicated Home chat is the **high-recall, low-cost** path for deliberate home ta
 **On / off outcomes**
 
 - **Non-home** → harness `tools[]` MUST omit `ha_*` and `mqtt_*` (and skills that only wrap them); standing inject MUST omit the bound-object card.  
-- **Home** → expose the smart-home tool set and the bound-object card (§ below).  
+- **Home routing on** → bound-object card + smart-home tools per the **read/actuation table** (§ Native tool wire parity — not always the full actuation set on general Chat).  
 - **Ambiguity** → keep tools **off** (P2: no false enter). The assistant MAY reply with a **one-line** invite: switch to Home chat or rephrase (“Did you mean a device? Open Home chat.”) — that reply MUST NOT itself enable actuation tools. Verification: V-HA-21, V-HA-24.
 
 **Accuracy split (Normative)**
@@ -1597,6 +1616,29 @@ Dedicated Home chat is the **high-recall, low-cost** path for deliberate home ta
 - Unattended paths still need a full-digest grant; safety class is never grant-satisfiable (§5.7.2).  
 - Workflows are **not** an approval bypass (V-HA-4).  
 - A model tool call is a **proposal**. Until Allow / grant clears the gate, HA MUST NOT receive the service call. Verification: V-HA-23, V-HA-24, V-UX-7.
+
+##### Native tool wire parity (`2026-12-15d`)
+
+Provider-native `tools` / `tool_calls` (and Anthropic `tool_use`) **MUST** follow the **same per-turn allow-list** as ```envoyhome-tools fence parsing — not a superset baked only into the ToolRegistry.
+
+| Turn shape | Read-tier on native wire (`ha_list_*`, `ha_get_state`, `mqtt_subscribe`, `mqtt_read`) | Actuation on native wire (`ha_call_service`, `mqtt_publish`) |
+|------------|----------------------------------------------------------------------------------------|----------------------------------------------------------------|
+| **Non-home** (§5.7.8 routing off) | **MUST** omit | **MUST** omit |
+| **`purpose: "home"`** (Home chat) | **MUST** include when channel ready | **MUST** include when channel ready (still Approvals — V-HA-23) |
+| **General Chat, home surfaced** (`homeSurface` / bound card, not Home chat) | **MUST** include when home tools are on | **MUST** include **only** when TurnService sets **`toolLoop`** for that turn **or** **`plannedTools`** carries an actuation step — otherwise **MUST** omit (P2: no false actuation proposals) |
+
+Fence `allowSmartHome` and native catalogue generation **MUST** use one builder so native and fence cannot diverge. Verification: **V-HA-25** (extends V-HA-21 for native wire).
+
+**Turn signals (implementation — Normative):** TurnService **MUST** pass enough into `TurnContext.policy_snapshot` (or equivalent turn record) for a deterministic catalogue without re-deriving from transcript:
+
+| Field | Meaning |
+|-------|---------|
+| `homeSurface` | Bound card + read-tier HA allowed (already shipped) |
+| `schedulesSurface` | Schedule-only surface (already shipped) |
+| `sessionPurpose` | `general` \| `home` \| `schedules` from session meta — **required for V-HA-25** (Home chat vs general Chat) |
+| `homeActuationNative` | Actuation tools (`ha_call_service`, `mqtt_publish`) on native wire **this turn** — true when `sessionPurpose === "home"`, or `toolLoop`, or `plannedTools` includes actuation, else false on general Chat |
+
+`homeActuationNative` mirrors fence `allowSmartHome` for actuation-shaped tools. Read-tier HA **MAY** be on the wire when `homeSurface` is true even if `homeActuationNative` is false.
 
 ##### Session `purpose` (wire — additive)
 
@@ -1718,6 +1760,8 @@ So v1 ships the **built-in catalogue row only** (envoy-harness). The ACP confirm
 **Execution model:** an **acyclic directed graph** of nodes. A legacy linear `steps: [A, B, C]` list is compiled to edges `A→B→C` (one path, no branches) and remains fully supported. Branching uses explicit `nodes` + `edges` with optional `when` conditions.
 
 A matched rule → static workflow; otherwise the harness. Both use the same account sandbox, the same `provider_handle`, and the same `approval_sink` (§6.1).
+
+**Priority (Normative `2026-12-15e`).** Workflows are **not** a legacy sidebar — they are the **primary zero-LLM / low-cost automation path** (§1.3 priority 2). Product and Settings **MUST** keep workflow authoring, `home.listWorkflowTools`, and schedule/event triggers first-class. The chat agent **MUST NOT** be the only supported way to run recurring home or office procedures when a workflow definition fits.
 
 ### 7.2 Workflow definition sketch (Normative invent — adapt HomeClaw planner_executor)
 
@@ -3317,6 +3361,9 @@ Federation, Bot Mode, silent skill overwrite, vLLM-as-required, **EnvoyMesh Soci
 | V-P2-AGENT-1 | `spawn_helper` child inherits origin and cannot escalate unattended admin; reduced allow-list enforced (§19.13) |
 | V-P2-AGENT-2 | Helper depth ≤ 1, concurrency / TTL / token caps enforced; user-facing agent remains `default` (Q10) (§19.13) |
 | V-P2-AGENT-3 | Harness `task` / mesh submitter wired for parallel children; caps + origin inherit; no OpenClaw `sessions_spawn` (§19.13 P2-E2) |
+| V-P2-AGENT-4 | Parent Agent path; tools via ApprovalSink; transcript durable; task depth-1; native `tool_calls` / `tool_use` when `supportsTools !== false` (§19.13 P2-E3) |
+| V-P2-AGENT-9 | `runTurn` fallback + Anthropic-compat native tools; `home:turn-delta.toolInvokeStyle`; Doctor `agent.tool_wire` (§19.13 P2-E3 `2026-12-15`) |
+| V-P2-AGENT-10 | Native catalogue uses `home.listWorkflowTools` summaries (+ optional sampleArgs hints); token/MCP budget; fence/native same names (§19.13 `2026-12-15d`) |
 | V-P2-AGENT-5 | Long-task: parent default iterations; attended silent `maxContinuationPhases` (default 2); schedule `maxToolRounds` enforced + phases `0`; attended continue cue + one auto-hop (§19.13 / `2026-10-27` / `2026-11-23`) |
 | V-P2-AGENT-6 | Simple/medium corpus never enters plan-execute path (§19.13 P2-E4) |
 | V-P2-AGENT-7 | Complex → checklist; read-only auto-runs; write/admin requires one-tap confirm (§19.13 P2-E4) |
@@ -3495,7 +3542,7 @@ No cross-seat / cross-account session or message access. **Reject** OpenClaw `se
 
 - Tool `task`: `objective`\|`prompt` or `tasks[]` of `{ objective|prompt, allowTools? }`; shared reduce allow-list; **inherited origin**.
 - Caps (fail closed): `TASK_MAX_SUBAGENTS` (8, refuse-all), `TASK_MAX_PARALLEL` (4), `TASK_ACCOUNT_CONCURRENCY` (8, shared with `spawn_helper`).
-- Each child: fresh `InMemorySession` + Home `ToolRegistry` (jail via `dispatchTool`) + `HomeModelAdapter` (ProviderHandle + fence→tool_use). **No** nested `meshSubmitter` on children (depth ≤ 1).
+- Each child: fresh `InMemorySession` + Home `ToolRegistry` (jail via `dispatchTool`) + `HomeModelAdapter` (ProviderHandle + **native tools when `supportsTools !== false`**, else fence→tool_use). **No** nested `meshSubmitter` on children (depth ≤ 1).
 - `spawn_helper` is a **thin wrapper** over single-child `task` (`via: "task"`, `engine: "local-mesh"`).
 - Children are **execution workers**, not a Settings roster — Q10 holds; no cross-account spawn.
 - Unattended: grant required (risk `exec`); children MUST NOT escalate beyond parent grants.
@@ -3507,6 +3554,17 @@ No cross-seat / cross-account session or message access. **Reject** OpenClaw `se
 **Shipped contract:**
 
 - Parent `Agent`: full Home tool set for the turn surface (`homeSurface` / `schedulesSurface` still gate allow); jail via `dispatchTool` + existing `ApprovalSink`.
+- **Tool invoke (Normative `2026-12-15`):** Parent `HomeModelAdapter` **MUST** pass native tool definitions on the wire when the picked model profile has `supportsTools !== false` (`toolWire: openai` for OpenAI-compat locals/cloud/Strata; `toolWire: anthropic` for `cloud_anthropic_compat`). The ```envoyhome-tools fence is **fallback only** (provider rejection or `supportsTools: false`). harness-host `runTurn` (**`ENVOYHOME_PARENT_AGENT=0`**) uses the same rule via `toolCatalog` + `ProviderHandle`.
+- **Native catalogue quality (`2026-12-15d` — Normative):**
+  - **One builder per turn** — the daemon **MUST** assemble the native tool list (parent `ToolRegistry` + `runTurn` `toolCatalog`) from the **same names and metadata** as `home.listWorkflowTools` for that account/surface (summaries required; `sampleArgs` **MAY** be folded into description or a loose `parameters` hint). **MUST NOT** ship name-only stubs as the long-term shape.
+  - **Parameters** — default **loose** JSON Schema (`type: object`, `additionalProperties: true`) is acceptable; high-risk tools (`ha_call_service`, `mqtt_publish`, `schedule`, `browser` actuation) **SHOULD** carry the catalogue’s sample shape so models see required fields. **Reject** inventing a second schema source that diverges from the workflow catalogue.
+  - **Token budget** — native `tools[]` **MUST** respect the same caps as catalogue exposure (MCP names already capped in standing tips; native wire **MUST NOT** exceed the ready MCP list passed for that turn). Owner MCP servers off-catalogue **MUST NOT** appear on the wire. Tools marked `available: false` in `home.listWorkflowTools` **MUST NOT** appear on the native wire (fail closed — no “call anyway” stubs).
+  - **Parent-only harness tools** — `task` and `suggest_follow_ups` are registered by envoy-harness on the parent `Agent` only; they **MAY** use harness descriptions and **MUST NOT** be required to appear in `home.listWorkflowTools`. `suggest_follow_ups` **MUST NOT** appear on `runTurn` native catalog.
+  - **Agent-first ordering (`2026-12-15e`)** — per-turn native `tools[]` **MUST** include the full **agent core** for the surface (sandbox, memory search, web, office, schedules on their surfaces, etc.) before appending conditional HA/MQTT entries. **MUST NOT** drop or stub agent tools to save tokens for smart-home; if context is tight, **trim HA/MCP last** (after omitting `available: false`), never sandbox/read/office core.
+  - **Shortcuts** — dynamic `skill:<id>` **MUST NOT** appear on native wire; progressive disclosure stays `skills_list` / `skill_view` / `skill_propose` (fence **MAY** still accept registered `skill:<id>` where today’s parser allows).
+  - **Harness-only** — `suggest_follow_ups` is **parent `Agent` + TurnHints only**; **MUST NOT** be added to `runTurn` native catalog (no daemon handler on the fallback path).
+- **`runTurn` + `task` (`2026-12-15d`):** **`task` / multi-hop sub-agents remain normative on parent `Agent.run`** (harness loop + tool-result rounds). `runTurn` **MAY** include `task` on the native catalog so rollback can *dispatch* one-shot; **Reject** expanding `runTurn` into a second full Agent (no multi-iteration native tool loop on the fallback path). `spawn_helper` stays on the builtin catalogue like today.
+- **Smart-home native gate** — §5.7.8 read/actuation table; parent registry registration **MUST** follow per-turn catalogue output, not “all `homeSurface` HA names always.” Verification: **V-HA-25**, **V-P2-AGENT-10**.
 - `meshSubmitter` on the parent so harness-native `task` is available; children still depth-capped (no nested mesh on child Agents).
 - Home transcript durability: Session adapter over account session dir (`appendTranscriptLine` / `readTranscript`), not a throwaway-only session for the parent path.
 - Tracer events map to `home:turn-delta` (tool_call / tool_result / text / error).
@@ -3530,7 +3588,7 @@ No cross-seat / cross-account session or message access. **Reject** OpenClaw `se
 
 **Non-goals for P2-E / E2 / E3 / E4:** Settings roster UI, cross-agent mailbox, ACP marketplace, deleting `runTurn` entirely, Continuable/remote mesh, rewriting the workflow-keyword path to Agent, unattended plan multi-hop, team/job orchestrator from EnvoyCoder.
 
-**Verification:** V-P2-AGENT-1, V-P2-AGENT-2 (E); V-P2-AGENT-3 (E2); **V-P2-AGENT-4** (E3: parent Agent path; tools via ApprovalSink; transcript durable; task depth-1); **V-P2-AGENT-5** (long-task: silent attended phases / continue cue / schedule `maxToolRounds` enforce + phases `0` / attended one-hop auto-continue); **V-P2-AGENT-6** (simple/medium never enter plan path); **V-P2-AGENT-7** (complex checklist; read-only auto-run; write/admin one-tap); **V-P2-AGENT-8** (attended hop budget; unattended never auto-advances plan).
+**Verification:** V-P2-AGENT-1, V-P2-AGENT-2 (E); V-P2-AGENT-3 (E2); **V-P2-AGENT-4** (E3: parent Agent path; tools via ApprovalSink; transcript durable; task depth-1; native tools without fence when supported); **V-P2-AGENT-9** (E3: `runTurn` + Anthropic wire; `toolInvokeStyle` observability); **V-P2-AGENT-10** (E3: enriched native catalogue + fence/native parity); **V-HA-25** (§5.7.8 native HA read/actuation gate); **V-P2-AGENT-5** (long-task: silent attended phases / continue cue / schedule `maxToolRounds` enforce + phases `0` / attended one-hop auto-continue); **V-P2-AGENT-6** (simple/medium never enter plan path); **V-P2-AGENT-7** (complex checklist; read-only auto-run; write/admin one-tap); **V-P2-AGENT-8** (attended hop budget; unattended never auto-advances plan).
 
 **Ship order (Normative intent):** P2-A → P2-B → P2-C → P2-D1 → P2-E → P2-D2 → P2-E2 → P2-E3 → **P2-E4**. Owner MAY reorder.
 

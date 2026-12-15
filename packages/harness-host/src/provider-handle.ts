@@ -80,6 +80,11 @@ export class ProviderHandle {
     return profile.supportsTools !== false;
   }
 
+  pickedToolWire(): "openai" | "anthropic" {
+    const w = this.lastDecision?.profile?.toolWire;
+    return w === "anthropic" ? "anthropic" : "openai";
+  }
+
   /** Resolve (and emit onPicked) without calling the model — used when completionText short-circuits. */
   ensurePicked(text?: string): PickDecision {
     this.resolve(text);

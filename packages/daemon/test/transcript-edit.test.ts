@@ -5,9 +5,27 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { flushLoop } from "@envoyhome/test-utils";
 import { startDaemon, type RunningDaemon } from "../dist/index.js";
 
 const daemons: RunningDaemon[] = [];
+
+async function waitTurnSettled(
+  daemon: RunningDaemon,
+  accountId: string,
+  sessionId: string,
+  timeoutMs = 8_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await flushLoop(12);
+    if (daemon.turns.activeTurnCount() === 0) {
+      const lines = await daemon.turns.getTranscript(accountId, sessionId);
+      if (lines.some((l) => String(l.role) === "assistant")) return;
+    }
+  }
+  throw new Error("timeout waiting for turn idle + assistant transcript line");
+}
 
 after(async () => {
   for (const d of daemons.splice(0)) {
@@ -190,8 +208,7 @@ test("first message auto-titles; rename locks title", async () => {
     callerKind: "test",
     completionText: "ok",
   });
-  // Drain background turn briefly.
-  await new Promise((r) => setTimeout(r, 50));
+  await waitTurnSettled(daemon, accountId, sessionId);
   const listed1 = await daemon.turns.listSessions(accountId);
   const row1 = (listed1.sessions as Array<{ sessionId: string; title?: string }>).find(
     (s) => s.sessionId === sessionId,
@@ -209,7 +226,7 @@ test("first message auto-titles; rename locks title", async () => {
     callerKind: "test",
     completionText: "ok",
   });
-  await new Promise((r) => setTimeout(r, 50));
+  await waitTurnSettled(daemon, accountId, sessionId);
   const listed2 = await daemon.turns.listSessions(accountId);
   const row2 = (listed2.sessions as Array<{ sessionId: string; title?: string }>).find(
     (s) => s.sessionId === sessionId,

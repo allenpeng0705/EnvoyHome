@@ -23,7 +23,9 @@ import {
   type PlannedToolStep,
   type TurnDeps,
   type TurnEvent,
+  type ToolInvokeStyle,
 } from "@envoyhome/harness-host";
+import type { CompletionToolDef } from "@envoyhome/providers";
 import {
   HomeModelAdapter,
   buildParentToolRegistry,
@@ -36,7 +38,12 @@ import {
   clampParentContinuationPhases,
   type HomeModelAdapterOptions,
 } from "./home-harness-bridge.js";
-import { prependOpenAISystem } from "./harness-openai-wire.js";
+import {
+  SMART_HOME_ACTUATION_TOOLS,
+  fenceParseOptsForTurn,
+  filterCatalogDefs,
+} from "./turn-tool-catalog.js";
+import { mergeAnthropicSystem, prependOpenAISystem } from "./harness-openai-wire.js";
 import type { OpenAIMessageWire } from "@envoyhome/providers";
 import {
   HomeAgentSession,
@@ -71,6 +78,11 @@ const LOCAL_SQL_TOOLS = new Set(["sql_load", "sql_query"]);
 export function parentToolNamesForSurface(opts: {
   homeSurface: boolean;
   schedulesSurface: boolean;
+  /**
+   * V-HA-25 actuation on wire. When omitted + `homeSurface`, legacy tests include full HA set.
+   * Production turns use `buildTurnToolCatalog` instead.
+   */
+  homeActuationNative?: boolean;
   /** Design §9.5h — ready MCP catalogue names (`mcp__…`). */
   mcpTools?: string[];
   /**
@@ -85,7 +97,11 @@ export function parentToolNamesForSurface(opts: {
     (n) => n !== "task" && (sqlReady || !LOCAL_SQL_TOOLS.has(n)),
   );
   if (opts.homeSurface) {
+    const actuationOn =
+      opts.homeActuationNative === true ||
+      (opts.homeActuationNative === undefined && opts.homeSurface);
     for (const t of HOME_SMART_HOME_TOOLS) {
+      if (SMART_HOME_ACTUATION_TOOLS.has(t) && !actuationOn) continue;
       if (!names.includes(t)) names.push(t);
     }
   }
@@ -93,6 +109,17 @@ export function parentToolNamesForSurface(opts: {
     if (t.startsWith("mcp__") && !names.includes(t)) names.push(t);
   }
   return names;
+}
+
+/** Native tool catalogue for harness-host `runTurn` (same allow-list as parent Agent). */
+export function parentToolCatalogForSurface(
+  opts: Parameters<typeof parentToolNamesForSurface>[0],
+): CompletionToolDef[] {
+  return parentToolNamesForSurface(opts).map((name) => ({
+    name,
+    description: `EnvoyHome tool ${name}`,
+    parameters: { type: "object", additionalProperties: true },
+  }));
 }
 
 export function parentAgentEnabled(): boolean {
@@ -139,7 +166,10 @@ class LiveTurnEventQueue {
 }
 
 class LiveTurnTracer implements Tracer {
-  constructor(private readonly queue: LiveTurnEventQueue) {}
+  constructor(
+    private readonly queue: LiveTurnEventQueue,
+    private readonly lastModelToolStyle: { current?: ToolInvokeStyle },
+  ) {}
 
   emit(event: TraceEvent): void {
     if (event.kind === "tool_call") {
@@ -164,6 +194,9 @@ class LiveTurnTracer implements Tracer {
         kind: "tool_call",
         tool: event.call.name,
         text: JSON.stringify(event.call.args ?? {}),
+        ...(this.lastModelToolStyle.current
+          ? { toolInvokeStyle: this.lastModelToolStyle.current }
+          : {}),
       });
       return;
     }
@@ -311,6 +344,10 @@ export interface RunAgentTurnInput {
   mcpTools?: string[];
   /** Design §9.5k / V-OFFICE-42 — DuckDB ready → include sql_load/sql_query. */
   localSqlReady?: boolean;
+  /** When set, overrides `parentToolNamesForSurface` (per-turn catalogue). */
+  registryToolNames?: string[];
+  /** Enriched native descriptions (V-P2-AGENT-10). */
+  toolCatalogDefs?: CompletionToolDef[];
 }
 
 /**
@@ -347,21 +384,33 @@ export async function* runAgentTurn(
 
   const homeSurface = deps.ctx.policy_snapshot.homeSurface === true;
   const schedulesSurface = deps.ctx.policy_snapshot.schedulesSurface === true;
-  const toolNames = parentToolNamesForSurface({
-    homeSurface,
-    schedulesSurface,
-    ...(input.mcpTools?.length ? { mcpTools: input.mcpTools } : {}),
+  const toolNames =
+    input.registryToolNames ??
+    parentToolNamesForSurface({
+      homeSurface,
+      schedulesSurface,
+      ...(input.mcpTools?.length ? { mcpTools: input.mcpTools } : {}),
+      localSqlReady: input.localSqlReady === true,
+    });
+  const catalogDefs = input.toolCatalogDefs ?? deps.toolCatalog;
+
+  const lastModelToolStyle: { current?: ToolInvokeStyle } = {};
+
+  const fenceOpts = fenceParseOptsForTurn({
+    ctx: deps.ctx,
     localSqlReady: input.localSqlReady === true,
+    allowExec: !schedulesSurface,
+    allowHttpFetch: !schedulesSurface,
   });
 
   const adapterOpts: HomeModelAdapterOptions = {
-    allowSandbox: !schedulesSurface,
-    allowSmartHome: toolLoop && homeSurface && !schedulesSurface,
-    schedulesOnly: schedulesSurface,
-    // Parent general/home: fence may propose exec; ApprovalSink asks / grants.
-    allowExec: !schedulesSurface,
-    allowHttpFetch: !schedulesSurface,
-    ...(input.localSqlReady === true ? { allowLocalSql: true } : {}),
+    allowSandbox: fenceOpts.allowSandbox !== false,
+    schedulesOnly: fenceOpts.schedulesOnly === true,
+    allowSmartHomeRead: fenceOpts.allowSmartHomeRead === true,
+    allowSmartHomeActuation: fenceOpts.allowSmartHomeActuation === true,
+    allowExec: fenceOpts.allowExec === true,
+    allowHttpFetch: fenceOpts.allowHttpFetch === true,
+    ...(fenceOpts.allowLocalSql ? { allowLocalSql: true } : {}),
     normalizeTaskArgs: true,
     shouldUseNativeTools: () => {
       try {
@@ -370,6 +419,17 @@ export async function* runAgentTurn(
         return true;
       }
       return deps.provider.pickedSupportsNativeTools();
+    },
+    toolWire: () => {
+      try {
+        deps.provider.ensurePicked(userText);
+      } catch {
+        return "openai" as const;
+      }
+      return deps.provider.pickedToolWire();
+    },
+    onToolInvokeStyle: (style) => {
+      lastModelToolStyle.current = style;
     },
   };
 
@@ -381,9 +441,16 @@ export async function* runAgentTurn(
         ? [{ role: "system" as const, content: standing }, ...req.messages]
         : req.messages;
       let openaiMessages = req.openaiMessages;
+      let anthropicWire = req.anthropicWire;
       if (standing && Array.isArray(openaiMessages) && openaiMessages.length > 0) {
         openaiMessages = prependOpenAISystem(
           openaiMessages as OpenAIMessageWire[],
+          standing,
+        );
+      }
+      if (standing && anthropicWire) {
+        anthropicWire = mergeAnthropicSystem(
+          anthropicWire as { system?: string; messages: Array<Record<string, unknown>> },
           standing,
         );
       }
@@ -391,6 +458,7 @@ export async function* runAgentTurn(
         ...req,
         messages: withStanding,
         ...(openaiMessages !== undefined ? { openaiMessages } : {}),
+        ...(anthropicWire !== undefined ? { anthropicWire } : {}),
         maxTokens: req.maxTokens ?? 2048,
       });
       return {
@@ -401,13 +469,17 @@ export async function* runAgentTurn(
       };
     }, adapterOpts);
 
-  const tools = buildParentToolRegistry(toolNames, async (tool, args) => {
+  const tools = buildParentToolRegistry(
+    toolNames,
+    async (tool, args) => {
     const normalized =
       tool === "task" ? (homeTaskArgsToHarness(args) as Record<string, unknown>) : args;
     const result = await dispatchTool(deps, { tool, args: normalized });
     if (!result.ok) throw new Error(result.reason);
     return result.output;
-  });
+  },
+    catalogDefs,
+  );
 
   // Seed user/assistant only. Harness Agent injects systemPrompt itself; a prior
   // system row (error, or leaked prompt) would suppress that inject.
@@ -430,11 +502,14 @@ export async function* runAgentTurn(
   });
 
   const childAllow = filterChildAllowTools([...TASK_DEFAULT_ALLOW]);
+  const childCatalogDefs =
+    catalogDefs !== undefined ? filterCatalogDefs({ registryNames: toolNames, defs: catalogDefs }, childAllow) : undefined;
   const mesh =
     input.meshSubmitter ??
     createHomeMeshSubmitter({
       model,
       allowTools: childAllow,
+      ...(childCatalogDefs?.length ? { toolCatalogDefs: childCatalogDefs } : {}),
       cwd: deps.ctx.sandbox_root,
       parentSessionId: sessionId,
       dispatch: async (tool, args) => {
@@ -448,14 +523,14 @@ export async function* runAgentTurn(
     });
 
   const queue = new LiveTurnEventQueue();
-  const tracer = new LiveTurnTracer(queue);
+  const tracer = new LiveTurnTracer(queue, lastModelToolStyle);
   const hooks = new HookRegistry();
   const systemPrompt = [
     "You are EnvoyHome, the household agent (Design §19.13 P2-E3).",
     schedulesSurface
       ? "This is Schedules chat — only use the schedule tool."
       : `Available tools: ${toolNames.join(", ")}, and task (harness sub-agents).`,
-    "When you need a tool, call it via native tool calling when available, or emit a ```envoyhome-tools fence with JSON [{tool,args}].",
+    "When you need a tool, call it via the model's native tool API (`tools` / `tool_calls` or Anthropic `tool_use`). Use a ```envoyhome-tools fence only when native tools are unavailable.",
     "For file, web, schedule, smart-home, or memory tasks you MUST call the matching tool — do not only describe what you would do.",
     ...(input.resumePreamble?.trim() ? [input.resumePreamble.trim()] : []),
   ].join("\n");

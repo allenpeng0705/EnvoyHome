@@ -28,8 +28,14 @@ import type {
   CompletionRequest,
   CompletionResult,
   CompletionToolCall,
+  CompletionToolDef,
 } from "@envoyhome/providers";
-import { harnessMessagesToOpenAI, harnessToolsToOpenAI } from "./harness-openai-wire.js";
+import {
+  harnessMessagesToAnthropic,
+  harnessMessagesToOpenAI,
+  harnessToolsToOpenAI,
+  mergeAnthropicSystem,
+} from "./harness-openai-wire.js";
 
 /**
  * Harness-registered tools Home deliberately keeps after `new Agent(...)`.
@@ -229,7 +235,10 @@ export function homeTaskArgsToHarness(args: Record<string, unknown>): Record<str
 
 export interface HomeModelAdapterOptions {
   allowSandbox?: boolean;
+  /** Legacy — prefer read/actuation split (Design `2026-12-15d`). */
   allowSmartHome?: boolean;
+  allowSmartHomeRead?: boolean;
+  allowSmartHomeActuation?: boolean;
   schedulesOnly?: boolean;
   /** Parent attended turns — fence MAY propose exec (ApprovalSink still asks). */
   allowExec?: boolean;
@@ -248,6 +257,10 @@ export interface HomeModelAdapterOptions {
    * When it returns false, only envoyhome-tools fence is used for that round.
    */
   shouldUseNativeTools?: () => boolean;
+  /** OpenAI chat/completions vs Anthropic Messages tool wire. */
+  toolWire?: () => "openai" | "anthropic";
+  /** Fired when tools are taken from native API vs envoyhome-tools fence. */
+  onToolInvokeStyle?: (style: "native" | "fence") => void;
 }
 
 /** Provider-backed or test stub completion (Design §8.1 tool parity). */
@@ -294,6 +307,12 @@ export class HomeModelAdapter implements ModelAdapter {
     return {
       allowSandbox: this.opts.allowSandbox !== false,
       allowSmartHome: this.opts.allowSmartHome === true,
+      ...(this.opts.allowSmartHomeRead !== undefined
+        ? { allowSmartHomeRead: this.opts.allowSmartHomeRead }
+        : {}),
+      ...(this.opts.allowSmartHomeActuation !== undefined
+        ? { allowSmartHomeActuation: this.opts.allowSmartHomeActuation }
+        : {}),
       schedulesOnly: this.opts.schedulesOnly === true,
       allowExec: this.opts.allowExec === true,
       allowHttpFetch: this.opts.allowHttpFetch === true,
@@ -338,13 +357,20 @@ export class HomeModelAdapter implements ModelAdapter {
       this.opts.nativeToolCalling !== false &&
       profileOk &&
       input.tools.length > 0;
-    const openaiMessages = harnessMessagesToOpenAI(input.messages);
+    const wire = this.opts.toolWire?.() ?? "openai";
     const tools = useNative ? harnessToolsToOpenAI(input.tools) : undefined;
+    let openaiMessages = harnessMessagesToOpenAI(input.messages);
+    let anthropicWire = harnessMessagesToAnthropic(input.messages);
 
     const standingChat = toChatMessages(input.messages);
     const result = await this.completeFn({
       messages: standingChat,
-      ...(openaiMessages.length > 0 ? { openaiMessages } : {}),
+      ...(useNative && wire === "openai" && openaiMessages.length > 0
+        ? { openaiMessages }
+        : {}),
+      ...(useNative && wire === "anthropic"
+        ? { anthropicWire }
+        : {}),
       ...(tools !== undefined && tools.length > 0 ? { tools } : {}),
       ...(input.maxTokens !== undefined ? { maxTokens: input.maxTokens } : {}),
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
@@ -354,6 +380,7 @@ export class HomeModelAdapter implements ModelAdapter {
     if (result.toolCalls?.length) {
       const nativeContent = this.toolCallsToContent(allowed, result.toolCalls, raw);
       if (nativeContent) {
+        this.opts.onToolInvokeStyle?.("native");
         return { content: nativeContent, stopReason: "tool_use" };
       }
     }
@@ -361,6 +388,7 @@ export class HomeModelAdapter implements ModelAdapter {
     const { tools: fenced, replyText } = parseAssistantToolCalls(raw, this.parseFenceOptions());
     const fenceCalls = fenced.filter((t) => allowed.has(t.tool));
     if (fenceCalls.length > 0) {
+      this.opts.onToolInvokeStyle?.("fence");
       const content: ContentBlock[] = [];
       if (replyText.trim()) content.push({ type: "text", text: replyText.trim() });
       for (const c of fenceCalls.slice(0, 6)) {
@@ -399,14 +427,19 @@ export type HomeChildDispatch = (
 export function buildHomeChildToolRegistry(
   allowTools: string[],
   dispatch: HomeChildDispatch,
+  catalog?: CompletionToolDef[],
 ): ToolRegistry {
   const registry = new ToolRegistry();
+  const defByName = new Map((catalog ?? []).map((d) => [d.name, d]));
   // Caller MUST pass an already-filtered allow-list (no task/spawn/exec/ha_/mqtt_/browser).
   for (const name of allowTools) {
     if (!name.trim()) continue;
+    const meta = defByName.get(name);
     const tool: Tool<typeof FlexibleArgs> = {
       name,
-      description: `EnvoyHome sandboxed tool \`${name}\` (account jail).`,
+      description:
+        meta?.description?.trim() ||
+        `EnvoyHome sandboxed tool \`${name}\` (account jail).`,
       parameters: FlexibleArgs,
       async execute(args) {
         try {
@@ -434,13 +467,18 @@ export function buildHomeChildToolRegistry(
 export function buildParentToolRegistry(
   toolNames: string[],
   dispatch: HomeChildDispatch,
+  catalog?: CompletionToolDef[],
 ): ToolRegistry {
   const registry = new ToolRegistry();
+  const defByName = new Map((catalog ?? []).map((d) => [d.name, d]));
   for (const name of toolNames) {
     if (!name.trim() || name === "task") continue;
+    const meta = defByName.get(name);
     const tool: Tool<typeof FlexibleArgs> = {
       name,
-      description: `EnvoyHome tool \`${name}\` (ApprovalSink + account jail).`,
+      description:
+        meta?.description?.trim() ||
+        `EnvoyHome tool \`${name}\` (ApprovalSink + account jail).`,
       parameters: FlexibleArgs,
       async execute(args) {
         try {
@@ -469,6 +507,8 @@ export interface CreateHomeMeshSubmitterOptions {
   cwd: string;
   systemPromptPrefix?: string;
   parentSessionId?: string;
+  /** Enriched defs for child native tool wire (V-P2-AGENT-10). */
+  toolCatalogDefs?: CompletionToolDef[];
 }
 
 /** Real LocalMeshSubmitter with Home-jailed child Agents (depth 1 — no nested mesh). */
@@ -485,7 +525,11 @@ export function createHomeMeshSubmitter(
         permissionMode: "read-only",
         startedAt: new Date().toISOString(),
       });
-      const tools = buildHomeChildToolRegistry(allowTools, opts.dispatch);
+      const tools = buildHomeChildToolRegistry(
+        allowTools,
+        opts.dispatch,
+        opts.toolCatalogDefs,
+      );
       const hooks = new HookRegistry();
       const systemPrompt = [
         prefix,
@@ -496,7 +540,7 @@ export function createHomeMeshSubmitter(
         allowTools.some((t) => t.startsWith("mcp__"))
           ? "Never call task, spawn_helper, exec, ha_*, mqtt_*, or browser."
           : "Never call task, spawn_helper, exec, ha_*, mqtt_*, mcp__*, or browser.",
-        "When you need a tool, use native tool calling or a ```envoyhome-tools fence with JSON [{tool,args}].",
+        "When you need a tool, prefer native tool calling (`tool_calls` / `tool_use`). Use a ```envoyhome-tools fence with JSON [{tool,args}] only when native tools are unavailable.",
         "You MUST call tools for real work — do not only describe actions.",
       ]
         .filter((l) => l.length > 0)

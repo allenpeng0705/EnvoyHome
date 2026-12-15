@@ -36,6 +36,11 @@ export {
   type AnthropicCompatOptions,
   __anthropicBodyForTests,
 } from "./anthropic-compat.js";
+export {
+  chatMessagesToAnthropic,
+  toolsToAnthropicWire,
+  isAnthropicToolsWireRejection,
+} from "./anthropic-wire.js";
 export { createLlamaCppProvider } from "./llama-cpp.js";
 export { joinProviderUrl } from "./url.js";
 export {

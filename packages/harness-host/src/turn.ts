@@ -6,16 +6,27 @@ import { registerResetHook } from "@envoyhome/test-utils";
 import type { TurnContext } from "./context.js";
 import { ApprovalSink, type ToolDispatchRequest } from "./approval-sink.js";
 import type { ProviderHandle } from "./provider-handle.js";
+import {
+  chatMessagesToAnthropic,
+  chatMessagesToOpenAI,
+  type ChatMessage,
+  type CompletionToolCall,
+  type CompletionToolDef,
+} from "@envoyhome/providers";
 import { isRegisteredMcpTool, toolSpec } from "./policy.js";
 import { applyEditFile, applyUnifiedPatch } from "./file-edit.js";
 import { validateIntent } from "./validator.js";
 
 export type TurnEventKind = "text" | "tool_call" | "tool_result" | "error";
 
+export type ToolInvokeStyle = "native" | "fence";
+
 export interface TurnEvent {
   kind: TurnEventKind;
   text?: string;
   tool?: string;
+  /** Present on tool_call when the model used native API tools vs envoyhome-tools fence. */
+  toolInvokeStyle?: ToolInvokeStyle;
 }
 
 export interface SandboxFs {
@@ -84,6 +95,10 @@ export interface TurnDeps {
   recoverHomeTools?: (assistantText: string) => PlannedToolStep[] | undefined;
   /** Stash a multi-round offer when the assistant proposed an action without tools. */
   onHomeProposalOffer?: (assistantText: string) => void;
+  /** Native tool catalogue for `runTurn` (provider tool_calls / Anthropic tool_use). */
+  toolCatalog?: CompletionToolDef[];
+  /** Observability: how the model proposed tools on the last completion. */
+  onToolInvokeStyle?: (style: ToolInvokeStyle) => void;
 }
 
 const activeTurnFailures = new Map<string, { message: string; at: string }>();
@@ -101,6 +116,35 @@ export function peekTurnFailure(turnId: string): { message: string; at: string }
 
 function isSmartHomeToolName(tool: string): boolean {
   return tool.startsWith("ha_") || tool.startsWith("mqtt_");
+}
+
+export function isSmartHomeActuationToolName(tool: string): boolean {
+  return tool === "ha_call_service" || tool === "mqtt_publish";
+}
+
+export function isSmartHomeReadToolName(tool: string): boolean {
+  return (
+    tool === "ha_list_entities" ||
+    tool === "ha_list_services" ||
+    tool === "ha_get_state" ||
+    tool === "mqtt_subscribe" ||
+    tool === "mqtt_read"
+  );
+}
+
+function smartHomeFenceAllowed(tool: string, opts?: ParseToolCallsOptions): boolean {
+  if (!isSmartHomeToolName(tool)) return false;
+  if (isSmartHomeActuationToolName(tool)) {
+    if (opts?.allowSmartHomeActuation === true) return true;
+    if (opts?.allowSmartHomeActuation === false) return false;
+    return opts?.allowSmartHome === true;
+  }
+  if (isSmartHomeReadToolName(tool)) {
+    if (opts?.allowSmartHomeRead === true) return true;
+    if (opts?.allowSmartHomeRead === false) return false;
+    return opts?.allowSmartHome === true;
+  }
+  return false;
 }
 
 /** Sandbox builtins safe to propose via the envoyhome-tools fence (never exec/http_fetch). */
@@ -198,8 +242,15 @@ function isMcpToolName(tool: string): boolean {
 }
 
 export type ParseToolCallsOptions = {
-  /** Design §5.7.8 — ha_/mqtt_ tools only when home surface tool-loop is on. */
+  /**
+   * Legacy: when true and read/actuation flags omitted, both tiers allowed.
+   * Prefer `allowSmartHomeRead` / `allowSmartHomeActuation` (Design `2026-12-15d`).
+   */
   allowSmartHome?: boolean;
+  /** Read-tier ha_/mqtt_ tools when `homeSurface` (V-HA-25). */
+  allowSmartHomeRead?: boolean;
+  /** Actuation `ha_call_service` / `mqtt_publish` when `homeActuationNative`. */
+  allowSmartHomeActuation?: boolean;
   /** Design §9.5b/c — sandbox file tools on every chat turn. */
   allowSandbox?: boolean;
   /** Design §7.4 — Schedules chat accepts only the schedule tool. */
@@ -221,11 +272,25 @@ export async function dispatchTool(
   deps: TurnDeps,
   req: Omit<ToolDispatchRequest, "accountId" | "agentId" | "turnId">,
 ): Promise<{ ok: true; output: string } | { ok: false; reason: string }> {
-  // Design §5.7.8 — general Chat omits ha_*/mqtt_* unless homeSurface is set.
-  if (isSmartHomeToolName(req.tool) && deps.ctx.policy_snapshot.homeSurface !== true) {
+  if (isSmartHomeActuationToolName(req.tool)) {
+    if (deps.ctx.policy_snapshot.homeActuationNative !== true) {
+      return {
+        ok: false,
+        reason:
+          "envoyhome.tool_unavailable: home actuation not enabled for this turn",
+      };
+    }
+  } else if (isSmartHomeReadToolName(req.tool)) {
+    if (deps.ctx.policy_snapshot.homeSurface !== true) {
+      return {
+        ok: false,
+        reason: "envoyhome.tool_unavailable: home tools not enabled for this turn",
+      };
+    }
+  } else if (isSmartHomeToolName(req.tool)) {
     return {
       ok: false,
-      reason: "envoyhome.tool_unavailable: home tools not enabled for this turn",
+      reason: "envoyhome.tool_unavailable: unknown smart-home tool",
     };
   }
   if (deps.ctx.policy_snapshot.schedulesSurface === true && req.tool !== "schedule") {
@@ -691,7 +756,6 @@ export function parseAssistantToolCalls(
   tools: PlannedToolStep[];
   replyText: string;
 } {
-  const allowSmartHome = opts?.allowSmartHome !== false;
   const allowSandbox = opts?.allowSandbox === true;
   const schedulesOnly = opts?.schedulesOnly === true;
   const allowExec = opts?.allowExec === true;
@@ -725,7 +789,7 @@ export function parseAssistantToolCalls(
     if (schedulesOnly) {
       if (!okSchedule) continue;
     } else {
-      const okHome = allowSmartHome && isSmartHomeToolName(name);
+      const okHome = smartHomeFenceAllowed(name, opts);
       const okSandbox =
         allowSandbox && isSandboxToolName(name, { allowLocalSql });
       const okAgentNet = isAgentNetworkToolName(name);
@@ -1298,11 +1362,17 @@ export function formatSandboxToolResultLines(
 async function* dispatchPlannedTools(
   deps: TurnDeps,
   steps: PlannedToolStep[],
+  toolInvokeStyle?: ToolInvokeStyle,
 ): AsyncGenerator<TurnEvent, { ok: boolean; results: Array<{ tool: string; output: string }> }> {
   const results: Array<{ tool: string; output: string }> = [];
   for (const step of steps) {
     if (!validateIntent("tool_call")) return { ok: false, results };
-    yield { kind: "tool_call", tool: step.tool, text: JSON.stringify(step.args) };
+    yield {
+      kind: "tool_call",
+      tool: step.tool,
+      text: JSON.stringify(step.args),
+      ...(toolInvokeStyle ? { toolInvokeStyle } : {}),
+    };
     const result = await dispatchTool(deps, {
       tool: step.tool,
       args: step.args,
@@ -1324,21 +1394,93 @@ async function* dispatchPlannedTools(
   return { ok: true, results };
 }
 
-async function completeAssistantText(
-  deps: TurnDeps,
-  history: HistoryMessage[],
-  userText: string,
-): Promise<string> {
-  if (deps.completionText !== undefined) return deps.completionText;
-  const messages = [
+function toolCallsToPlannedSteps(toolCalls: CompletionToolCall[]): PlannedToolStep[] {
+  const steps: PlannedToolStep[] = [];
+  for (const c of toolCalls) {
+    if (!c.name.trim()) continue;
+    let args: Record<string, unknown> = {};
+    if (typeof c.args === "string") {
+      try {
+        const p = JSON.parse(c.args) as unknown;
+        if (p && typeof p === "object" && !Array.isArray(p)) args = p as Record<string, unknown>;
+      } catch {
+        args = { raw: c.args };
+      }
+    } else if (c.args && typeof c.args === "object") {
+      args = c.args;
+    }
+    steps.push({ tool: c.name.trim(), args });
+  }
+  return steps;
+}
+
+async function completeAssistantTurn(input: {
+  deps: TurnDeps;
+  history: HistoryMessage[];
+  userText: string;
+  fenceOpts?: ParseToolCallsOptions;
+}): Promise<{ text: string; steps: PlannedToolStep[]; invokeStyle: "native" | "fence" | "none" }> {
+  const { deps, history, userText } = input;
+  if (deps.completionText !== undefined) {
+    const injected = deps.completionText;
+    const parsed = parseAssistantToolCalls(injected, input.fenceOpts);
+    if (parsed.tools.length > 0) {
+      return {
+        text: parsed.replyText || injected,
+        steps: parsed.tools,
+        invokeStyle: "fence",
+      };
+    }
+    return { text: injected, steps: [], invokeStyle: "none" };
+  }
+  const messages: ChatMessage[] = [
     ...(deps.ctx.standing_inject
       ? [{ role: "system" as const, content: deps.ctx.standing_inject }]
       : []),
     ...history,
     { role: "user" as const, content: userText },
   ];
-  const completed = await deps.provider.complete({ messages });
-  return completed.text;
+  const catalog = deps.toolCatalog ?? [];
+  const useNative =
+    catalog.length > 0 && deps.provider.pickedSupportsNativeTools() !== false;
+  try {
+    deps.provider.ensurePicked(userText);
+  } catch {
+    /* best-effort */
+  }
+  const wire = deps.provider.pickedToolWire();
+  const completed = await deps.provider.complete({
+    messages,
+    maxTokens: 2048,
+    ...(useNative
+      ? {
+          tools: catalog,
+          ...(wire === "openai"
+            ? { openaiMessages: chatMessagesToOpenAI(messages) }
+            : { anthropicWire: chatMessagesToAnthropic(messages) }),
+        }
+      : {}),
+  });
+  if (completed.toolCalls?.length) {
+    const allowed = new Set(catalog.map((t) => t.name));
+    const steps = toolCallsToPlannedSteps(completed.toolCalls).filter((s) =>
+      allowed.has(s.tool),
+    );
+    if (steps.length > 0) {
+      deps.onToolInvokeStyle?.("native");
+      return { text: completed.text ?? "", steps, invokeStyle: "native" };
+    }
+  }
+  const parsed = parseAssistantToolCalls(completed.text ?? "", input.fenceOpts);
+  if (parsed.tools.length > 0) {
+    deps.onToolInvokeStyle?.("fence");
+    return {
+      text: parsed.replyText || completed.text || "",
+      steps: parsed.tools,
+      invokeStyle: "fence",
+    };
+  }
+  return { text: completed.text ?? "", steps: [], invokeStyle: "none" };
 }
 
 export async function* runTurn(input: RunTurnInput): AsyncGenerator<TurnEvent> {
@@ -1382,38 +1524,55 @@ export async function* runTurn(input: RunTurnInput): AsyncGenerator<TurnEvent> {
         throw new Error("envoyhome.bad_params: missing account_id");
       }
 
+      const schedulesOnly = deps.ctx.policy_snapshot.schedulesSurface === true;
+      const ps = deps.ctx.policy_snapshot;
+      const fenceOpts: ParseToolCallsOptions = {
+        allowSandbox: !schedulesOnly,
+        schedulesOnly,
+        allowSmartHomeRead: ps.homeSurface === true,
+        allowSmartHomeActuation: ps.homeActuationNative === true,
+        ...(localSqlReady ? { allowLocalSql: true } : {}),
+      };
+
       if (plannedTools.length > 0) {
         const dispatched = yield* dispatchPlannedTools(deps, plannedTools);
         if (!dispatched.ok) return;
-        const assistant = await completeAssistantText(deps, history, userText);
+        const plannedOut = await completeAssistantTurn({
+          deps,
+          history,
+          userText,
+          fenceOpts,
+        });
         yield* yieldText(
-          assistant,
+          plannedOut.text,
           toolsIncludeSchedulePropose(plannedTools),
-          assistant,
+          plannedOut.text,
           toolsTouchedSchedule(plannedTools),
         );
         return;
       }
 
-      const assistant = await completeAssistantText(deps, history, userText);
-
-      // Sandbox tools on every turn; smart-home only when home-surface toolLoop.
-      const schedulesOnly = deps.ctx.policy_snapshot.schedulesSurface === true;
-      const parsed = parseAssistantToolCalls(assistant, {
-        allowSandbox: !schedulesOnly,
-        allowSmartHome: toolLoop && !schedulesOnly,
-        schedulesOnly,
-        ...(localSqlReady ? { allowLocalSql: true } : {}),
+      const turnOut = await completeAssistantTurn({
+        deps,
+        history,
+        userText,
+        fenceOpts,
       });
-      if (parsed.tools.length > 0) {
-        const dispatched = yield* dispatchPlannedTools(deps, parsed.tools);
+      const assistant = turnOut.text;
+      const invokeStyle =
+        turnOut.invokeStyle === "native" || turnOut.invokeStyle === "fence"
+          ? turnOut.invokeStyle
+          : undefined;
+
+      if (turnOut.steps.length > 0) {
+        const dispatched = yield* dispatchPlannedTools(deps, turnOut.steps, invokeStyle);
         if (!dispatched.ok) return;
-        const hasHome = parsed.tools.some((t) => isSmartHomeToolName(t.tool));
-        const onlyHome = hasHome && parsed.tools.every((t) => isSmartHomeToolName(t.tool));
-        const hadPropose = toolsIncludeSchedulePropose(parsed.tools);
+        const hasHome = turnOut.steps.some((t) => isSmartHomeToolName(t.tool));
+        const onlyHome = hasHome && turnOut.steps.every((t) => isSmartHomeToolName(t.tool));
+        const hadPropose = toolsIncludeSchedulePropose(turnOut.steps);
         if (onlyHome) {
           yield* yieldText(
-            parsed.replyText || "Requested — Allow in Approvals to apply.",
+            turnOut.text || "Requested — Allow in Approvals to apply.",
             hadPropose,
             assistant,
           );
@@ -1430,7 +1589,7 @@ export async function* runTurn(input: RunTurnInput): AsyncGenerator<TurnEvent> {
           dispatched.results.filter((r) => isScheduleToolName(r.tool)),
         );
         const otherLines = formatSandboxToolResultLines(otherSandbox);
-        let body = appendMissingSandboxHandoffLines(parsed.replyText || "", fileResults);
+        let body = appendMissingSandboxHandoffLines(turnOut.text || "", fileResults);
         if (otherLines.length) {
           body = body.trimEnd()
             ? `${body.trimEnd()}\n\n${otherLines.join("\n")}`
@@ -1441,7 +1600,7 @@ export async function* runTurn(input: RunTurnInput): AsyncGenerator<TurnEvent> {
             ? `${body.trimEnd()}\n\n${scheduleLines.join("\n")}`
             : scheduleLines.join("\n");
         }
-        if (hasHome && !parsed.replyText) {
+        if (hasHome && !turnOut.text) {
           body = body.trimEnd()
             ? `${body.trimEnd()}\n\nRequested — Allow in Approvals to apply.`
             : "Requested — Allow in Approvals to apply.";
@@ -1450,7 +1609,7 @@ export async function* runTurn(input: RunTurnInput): AsyncGenerator<TurnEvent> {
           body.trim() || "Done.",
           hadPropose,
           assistant,
-          toolsTouchedSchedule(parsed.tools),
+          toolsTouchedSchedule(turnOut.steps),
         );
         return;
       }

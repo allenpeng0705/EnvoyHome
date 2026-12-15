@@ -10,7 +10,11 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import type { HomePaths } from "./home-paths.js";
 import { isBlockedHostname } from "./skill-remote.js";
 import { PRODUCT_VERSION } from "./product-version.js";
-import { clearMcpToolSpecs, registerToolSpec } from "@envoyhome/harness-host";
+import {
+  clearMcpToolSpecs,
+  isRegisteredMcpTool,
+  registerToolSpec,
+} from "@envoyhome/harness-host";
 
 export const MCP_MAX_SERVERS = 16;
 export const MCP_MAX_TOOLS_PER_SERVER = 128;
@@ -535,6 +539,15 @@ export class McpHub {
       for (const t of s.cachedTools) names.push(t.name);
     }
     return names;
+  }
+
+  /** Names on the ready wire that are not registered for fence parse (should be empty). */
+  async listUnregisteredReadyToolNames(): Promise<string[]> {
+    const missing: string[] = [];
+    for (const name of await this.listReadyToolNames()) {
+      if (!isRegisteredMcpTool(name)) missing.push(name);
+    }
+    return missing;
   }
 
   async listMcpTools(serverId?: string): Promise<McpToolInfo[]> {

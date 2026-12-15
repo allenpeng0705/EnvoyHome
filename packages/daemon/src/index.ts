@@ -332,6 +332,7 @@ export {
   runAgentTurn,
   parentAgentEnabled,
   parentToolNamesForSurface,
+  parentToolCatalogForSurface,
   TURN_INCOMPLETE_CONTINUE_CUE,
   TURN_INCOMPLETE_ERROR,
 } from "./home-agent-turn.js";

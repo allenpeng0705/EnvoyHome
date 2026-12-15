@@ -112,6 +112,7 @@ import {
   isHomeDenial,
   isSmartHomeReady,
   isTurnContinueIntent,
+  computeHomeActuationNative,
   normalizePurpose,
   pendingFromPlan,
   planAffirmedHomeActuation,
@@ -119,6 +120,7 @@ import {
   resolveHomeSurface,
   type SessionPurpose,
 } from "./home-intent.js";
+import { recordToolInvokeStyle } from "./tool-invoke-stats.js";
 
 export interface TurnWireResult {
   turnId: string;
@@ -2970,6 +2972,14 @@ ${lines.join("\n")}
       }
     }
 
+    const schedulesSurface = purposeNow === "schedules";
+    const homeActuationNative = computeHomeActuationNative({
+      sessionPurpose: purposeNow,
+      homeSurface: home.homeSurface,
+      toolLoop,
+      ...(plannedTools !== undefined ? { plannedTools } : {}),
+    });
+
     const workspace = await this.workspaceStamp(input.accountId);
     const ctx: TurnContext = {
       account_id: input.accountId,
@@ -2990,7 +3000,9 @@ ${lines.join("\n")}
         tool_policy: toolPolicy,
         model_mode: this.providers.modeForAccount(input.accountId),
         homeSurface: home.homeSurface,
-        schedulesSurface: normalizePurpose(turnMeta?.purpose) === "schedules",
+        schedulesSurface,
+        sessionPurpose: purposeNow,
+        homeActuationNative,
       },
     };
 
@@ -3028,7 +3040,7 @@ ${lines.join("\n")}
     let sessionPlanTouched = false;
     let turnErrorSummary: string | undefined;
     try {
-      const turnDeps = {
+      const turnDeps: TurnDeps = {
         ctx,
         provider,
         approval: approvalSink,
@@ -3202,6 +3214,7 @@ ${lines.join("\n")}
           kind: string;
           text?: string;
           tool?: string;
+          toolInvokeStyle?: "native" | "fence";
         }>,
       ): Promise<void> => {
         for await (const ev of turnEvents) {
@@ -3211,6 +3224,12 @@ ${lines.join("\n")}
           }
           if (ev.kind === "tool_call") {
             toolsDispatched = true;
+            if (ev.toolInvokeStyle) {
+              recordToolInvokeStyle(
+                provider.lastPick()?.provider.id ?? "unknown",
+                ev.toolInvokeStyle,
+              );
+            }
             this.emit("home:turn-delta", {
               turnId: input.turnId,
               sessionId: input.sessionId,
@@ -3219,6 +3238,7 @@ ${lines.join("\n")}
               kind: "tool_call",
               tool: { name: ev.tool ?? "unknown" },
               ...(ev.text ? { text: ev.text } : {}),
+              ...(ev.toolInvokeStyle ? { toolInvokeStyle: ev.toolInvokeStyle } : {}),
             });
           }
           if (ev.kind === "tool_result") {
@@ -3304,6 +3324,28 @@ ${lines.join("\n")}
           : [];
       const localSqlReady =
         purposeNow !== "schedules" && isLocalSqlRuntimeReady();
+
+      const { buildTurnToolCatalog } = await import("./turn-tool-catalog.js");
+      const turnCatalog = await buildTurnToolCatalog({
+        sessionPurpose: purposeNow,
+        homeSurface: home.homeSurface,
+        schedulesSurface,
+        homeActuationNative,
+        localSqlReady,
+        includeTaskForRunTurn: !useParentAgent,
+        listWorkflowToolsInput: {
+          skills: this.skills,
+          channels: this.channels,
+          webSearch: this.webSearch,
+          browserControl: this.browserControl,
+          mcpHub: this.mcpHub,
+          forAccountId: input.accountId,
+          ownerAccountId: this.getOwnerAccountId(),
+        },
+        readyMcpNames: new Set(mcpTools),
+      });
+      turnDeps.toolCatalog = turnCatalog.defs;
+
       // Prefer order tip (V-OFFICE-42) + MCP names for fence/runTurn path.
       if (purposeNow !== "schedules") {
         const tips: string[] = [];
@@ -3318,7 +3360,7 @@ ${lines.join("\n")}
         }
         if (!useParentAgent && mcpTools.length > 0) {
           tips.push(
-            `Owner MCP tools (envoyhome-tools fence, approvals apply): ${mcpTools.slice(0, 48).join(", ")}`,
+            `Owner MCP tools (native catalog when supported; envoyhome-tools fence fallback; approvals apply): ${mcpTools.slice(0, 48).join(", ")}`,
           );
         }
         if (tips.length) {
@@ -3347,6 +3389,8 @@ ${lines.join("\n")}
             ...(resumePreamble ? { resumePreamble } : {}),
             ...(mcpTools.length ? { mcpTools } : {}),
             ...(localSqlReady ? { localSqlReady: true } : {}),
+            registryToolNames: turnCatalog.registryNames,
+            toolCatalogDefs: turnCatalog.defs,
             emitIncompleteCue: emitCueFirstHop,
             onIterationCap: () =>
               markIterationCap(
@@ -3410,6 +3454,8 @@ ${lines.join("\n")}
               maxContinuationPhases: resolvedContinuationPhases,
               ...(mcpTools.length ? { mcpTools } : {}),
               ...(localSqlReady ? { localSqlReady: true } : {}),
+              registryToolNames: turnCatalog.registryNames,
+              toolCatalogDefs: turnCatalog.defs,
               resumePreamble:
                 "Auto-continue after step limit. Finish the unfinished task from the transcript. This is the only automatic hop — prefer completing over starting new work.",
               emitIncompleteCue: true,
@@ -4845,7 +4891,23 @@ ${lines.join("\n")}
     const system =
       `You are a turn-scoped helper (EnvoyHome §19.13). Allowed tools only: ${allowList}. ` +
       "Never call spawn_helper, task, exec, ha_*, mqtt_*, or mcp__*. Prefer answering without tools when possible. " +
-      "When you need a tool, emit a ```envoyhome-tools fence with JSON array of {tool,args}.";
+      "When you need a tool, prefer native tool calling (`tool_calls` / `tool_use`). Use a ```envoyhome-tools fence with JSON [{tool,args}] only when native tools are unavailable.";
+
+    const { buildTurnToolCatalog, filterCatalogDefs } = await import(
+      "./turn-tool-catalog.js"
+    );
+    const helperCatalog = await buildTurnToolCatalog({
+      sessionPurpose: "general",
+      homeSurface: false,
+      schedulesSurface: false,
+      homeActuationNative: false,
+      localSqlReady: false,
+      listWorkflowToolsInput: {
+        skills: this.skills,
+        channels: this.channels,
+      },
+    });
+    const toolDefs = filterCatalogDefs(helperCatalog, [...allow]);
 
     type Msg = { role: "system" | "user" | "assistant"; content: string };
     const messages: Msg[] = [
@@ -4916,31 +4978,69 @@ ${lines.join("\n")}
 
     const MAX_ROUNDS = 2;
     let reply = "";
+    const fenceOpts = {
+      allowSandbox: true,
+      ...(allow.has("sql_query") || allow.has("sql_load")
+        ? { allowLocalSql: true as const }
+        : {}),
+    };
+    const plannedStepsFromCompletion = (
+      out: Awaited<ReturnType<typeof provider.complete>>,
+      rawText: string,
+    ) => {
+      const allowedDefs = new Set(toolDefs.map((d) => d.name));
+      if (out.toolCalls?.length) {
+        const fromNative = out.toolCalls
+          .filter((c) => allowedDefs.has(c.name) && allow.has(c.name))
+          .map((c) => ({
+            tool: c.name,
+            args: c.args,
+          }));
+        if (fromNative.length > 0) {
+          recordToolInvokeStyle(out.providerId, "native");
+          return { steps: fromNative, replyText: rawText };
+        }
+      }
+      const parsed = parseAssistantToolCalls(rawText, fenceOpts);
+      const steps = parsed.tools.filter(
+        (t) => allow.has(t.tool) && t.tool !== "spawn_helper",
+      );
+      if (steps.length > 0) {
+        recordToolInvokeStyle(out.providerId, "fence");
+      }
+      return { steps, replyText: parsed.replyText || rawText };
+    };
     try {
+      provider.ensurePicked(input.prompt);
+      const useNative =
+        provider.pickedSupportsNativeTools() !== false && toolDefs.length > 0;
       for (let round = 0; round <= MAX_ROUNDS; round++) {
-        const out = await provider.complete({ messages });
+        const out = await provider.complete({
+          messages: messages.map((m) => ({
+            role: m.role,
+            content: m.content,
+          })),
+          maxTokens: 2048,
+          ...(useNative ? { tools: toolDefs } : {}),
+        });
         reply = out.text;
         if (round === MAX_ROUNDS || allow.size === 0) break;
 
-        const parsed = parseAssistantToolCalls(reply, {
-          allowSandbox: true,
-          ...(allow.has("sql_query") || allow.has("sql_load")
-            ? { allowLocalSql: true }
-            : {}),
-        });
-        const steps = parsed.tools.filter(
-          (t) => allow.has(t.tool) && t.tool !== "spawn_helper",
-        );
+        const { steps, replyText } = plannedStepsFromCompletion(out, reply);
         if (steps.length === 0) {
-          return (parsed.replyText || reply).slice(0, 16_000);
+          return (replyText || reply).slice(0, 16_000);
         }
 
         const results: string[] = [];
         for (const step of steps.slice(0, 6)) {
+          const summary =
+            "summary" in step && typeof step.summary === "string"
+              ? step.summary
+              : undefined;
           const result = await dispatchTool(deps, {
             tool: step.tool,
             args: step.args,
-            ...(step.summary ? { summary: step.summary } : {}),
+            ...(summary ? { summary } : {}),
           });
           if (result.ok) {
             results.push(`${step.tool}: ${result.output.slice(0, 4000)}`);
@@ -4948,7 +5048,7 @@ ${lines.join("\n")}
             results.push(`${step.tool}: ERROR ${result.reason}`);
           }
         }
-        messages.push({ role: "assistant", content: reply });
+        messages.push({ role: "assistant", content: replyText || reply });
         messages.push({
           role: "user",
           content: `Tool results (helper round ${round + 1}):\n${results.join("\n")}\nReply with the final answer or more tools from the allow-list only.`,

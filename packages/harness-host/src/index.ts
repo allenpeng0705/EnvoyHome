@@ -59,6 +59,9 @@ export {
   applyReminderHonestyGuard,
   isHomeOfferQuestion,
   parseAssistantToolCalls,
+  isSmartHomeActuationToolName,
+  isSmartHomeReadToolName,
+  type ParseToolCallsOptions,
   formatSandboxToolResultLines,
   humanizeSandboxToolError,
   appendMissingSandboxHandoffLines,
@@ -79,4 +82,5 @@ export {
   type SandboxFs,
   type TurnEvent,
   type TurnDeps,
+  type ToolInvokeStyle,
 } from "./turn.js";

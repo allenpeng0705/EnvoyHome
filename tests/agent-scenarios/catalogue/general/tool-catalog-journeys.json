@@ -1,0 +1,85 @@
+[
+  {
+    "id": "gen-turn-catalog-general-no-ha",
+    "pack": "general",
+    "mode": "turn",
+    "live": false,
+    "purpose": "general",
+    "prompt": "Summarize my notes",
+    "expect": {
+      "catalog": true,
+      "surfaceToolsForbidden": ["ha_call_service", "ha_get_state", "mqtt_publish", "task", "suggest_follow_ups"]
+    }
+  },
+  {
+    "id": "gen-turn-catalog-home-actuation",
+    "pack": "general",
+    "mode": "turn",
+    "live": false,
+    "purpose": "home",
+    "prompt": "Turn on the kitchen light",
+    "setup": { "haReady": true },
+    "expect": {
+      "catalog": true,
+      "surfaceToolsIncludes": ["ha_call_service", "ha_get_state", "mqtt_publish"]
+    }
+  },
+  {
+    "id": "gen-turn-catalog-home-surface-read-only",
+    "pack": "general",
+    "mode": "turn",
+    "live": false,
+    "purpose": "general",
+    "prompt": "What's the hallway thermostat set to?",
+    "setup": { "haReady": true, "homeSurface": true, "homeActuationNative": false },
+    "expect": {
+      "catalog": true,
+      "surfaceToolsIncludes": ["ha_get_state", "ha_list_entities"],
+      "surfaceToolsForbidden": ["ha_call_service", "mqtt_publish"]
+    }
+  },
+  {
+    "id": "gen-turn-catalog-tool-loop-actuation",
+    "pack": "general",
+    "mode": "turn",
+    "live": false,
+    "purpose": "general",
+    "prompt": "Turn on the living room",
+    "setup": { "haReady": true, "homeSurface": true, "toolLoop": true },
+    "expect": {
+      "catalog": true,
+      "surfaceToolsIncludes": ["ha_call_service"],
+      "surfaceToolsForbidden": ["task"]
+    }
+  },
+  {
+    "id": "gen-turn-catalog-runturn-task",
+    "pack": "general",
+    "mode": "turn",
+    "live": false,
+    "purpose": "general",
+    "prompt": "Delegate a subtask",
+    "setup": { "includeTaskForRunTurn": true },
+    "expect": {
+      "catalog": true,
+      "catalogDefsIncludes": ["task"],
+      "surfaceToolsForbidden": ["task"]
+    }
+  },
+  {
+    "id": "gen-turn-catalog-mcp-ready-filter",
+    "pack": "general",
+    "mode": "turn",
+    "live": false,
+    "purpose": "general",
+    "prompt": "Call MCP",
+    "setup": {
+      "readyMcpNames": ["mcp__weather__echo", "mcp__demo__ping"]
+    },
+    "expect": {
+      "catalog": true,
+      "surfaceToolsIncludes": ["mcp__weather__echo"],
+      "surfaceToolsForbidden": ["mcp__offline__gone"]
+    }
+  }
+]

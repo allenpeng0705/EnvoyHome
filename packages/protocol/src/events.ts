@@ -54,6 +54,8 @@ export const EVENTS: Readonly<Record<string, EventSpec>> = {
         /** Optional signed HTTP URL when publicBaseUrl is reachable (LAN/tunnel). */
         artifactUrl: str(),
         tool: obj({ name: str({ minLength: 1 }), id: str() }, ["name"]),
+        /** Native provider tool_calls/tool_use vs envoyhome-tools fence (P2-E3 tool parity). */
+        toolInvokeStyle: enumOf("native", "fence"),
       },
       ["turnId", "sessionId", "accountId", "kind"],
     ),

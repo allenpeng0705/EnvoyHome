@@ -191,6 +191,49 @@ test("Anthropic-compat complete uses Messages + x-api-key", async () => {
   assert.equal(result.usage?.promptTokens, 3);
 });
 
+test("Anthropic-compat sends tools and parses tool_use", async () => {
+  const secrets = new MemorySecretStore();
+  secrets.set("ant", "sk-ant-test");
+  let seenTools: unknown;
+  const p = createAnthropicCompatProvider({
+    id: "ant",
+    label: "Anthropic",
+    baseUrl: "https://api.anthropic.com",
+    defaultModel: "claude-sonnet-4-20250514",
+    secrets,
+    fetchImpl: async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      seenTools = body.tools;
+      return new Response(
+        JSON.stringify({
+          content: [
+            {
+              type: "tool_use",
+              id: "tu_1",
+              name: "web_search",
+              input: { query: "weather" },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    },
+  });
+  const result = await p.complete({
+    messages: [{ role: "user", content: "search" }],
+    tools: [
+      {
+        name: "web_search",
+        description: "Search the web",
+        parameters: { type: "object", properties: { query: { type: "string" } } },
+      },
+    ],
+  });
+  assert.ok(Array.isArray(seenTools));
+  assert.equal(result.toolCalls?.[0]?.name, "web_search");
+  assert.deepEqual(result.toolCalls?.[0]?.args, { query: "weather" });
+});
+
 test("Anthropic body extracts system and normalizes roles", () => {
   const body = __anthropicBodyForTests([
     { role: "system", content: "sys" },

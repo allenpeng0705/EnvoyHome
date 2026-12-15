@@ -31,7 +31,6 @@ import {
   type RunningDaemon,
   safeJoin,
   PathJailError,
-  parentToolNamesForSurface,
   HomeModelAdapter,
   homeModelTextComplete,
   createHomeMeshSubmitter,
@@ -42,6 +41,22 @@ import { resolveScheduleFromText } from "../dist/schedule/resolve-nl.js";
 import { zonedParts } from "../dist/schedule/cron-next.js";
 import { homePaths } from "../dist/home-paths.js";
 import { runExtendedWorkflowTool, listWorkflowTools } from "../dist/workflow-tools.js";
+import {
+  buildTurnToolCatalog,
+  assertCatalogFenceParity,
+  fenceParseOptsForTurn,
+} from "../dist/turn-tool-catalog.js";
+import {
+  computeHomeActuationNative,
+  normalizePurpose,
+  type SessionPurpose,
+} from "../dist/home-intent.js";
+import type { TurnContext } from "@envoyhome/harness-host";
+import {
+  stubHaReadyChannels,
+  stubChannelsHaOff,
+  stubSkills,
+} from "./helpers/turn-catalog-stubs.mjs";
 import { searchSandboxFiles } from "../dist/sandbox-fs-browse.js";
 import { exportDocument, isExportFormat } from "../dist/document-export.js";
 import {
@@ -57,6 +72,81 @@ import { DeviceCredentialStore } from "../dist/auth.js";
 import { WebSearchService } from "../dist/web-search.js";
 import { matchesAny } from "../../../tests/agent-scenarios/lib/expect.mjs";
 import { substituteVars } from "../../../tests/agent-scenarios/lib/fence.mjs";
+
+async function turnCatalogForCase(c: {
+  purpose?: string;
+  setup?: Record<string, unknown>;
+}) {
+  const purpose = normalizePurpose(c.purpose ?? "general") as SessionPurpose;
+  const setup = (c.setup ?? {}) as Record<string, unknown>;
+  const schedulesSurface = purpose === "schedules";
+  const homeSurface = purpose === "home" || setup.homeSurface === true;
+  const toolLoop = setup.toolLoop === true;
+  const homeActuationNative =
+    setup.homeActuationNative === true
+      ? true
+      : setup.homeActuationNative === false
+        ? false
+        : computeHomeActuationNative({
+            sessionPurpose: purpose,
+            homeSurface,
+            toolLoop,
+            ...(setup.plannedActuation ? { plannedTools: [{ tool: "ha_call_service" }] } : {}),
+          });
+  const readyMcp = Array.isArray(setup.readyMcpNames)
+    ? (setup.readyMcpNames as string[])
+    : [];
+  for (const n of readyMcp) {
+    registerToolSpec({ name: n, risk: "network", grantable: true });
+  }
+  const mcpHub =
+    readyMcp.length > 0
+      ? {
+          listMcpTools: async () =>
+            readyMcp.map((name) => ({
+              name,
+              mcpName: name,
+              description: "scenario",
+            })),
+          getServerLabel: () => "srv",
+        }
+      : undefined;
+  const haChannelsDefault =
+    purpose === "home" && setup.haReady !== false;
+  const channels =
+    setup.haReady === true || haChannelsDefault
+      ? stubHaReadyChannels()
+      : stubChannelsHaOff();
+  const catalog = await buildTurnToolCatalog({
+    sessionPurpose: purpose,
+    homeSurface,
+    schedulesSurface,
+    homeActuationNative,
+    localSqlReady: setup.localSqlReady === true,
+    includeTaskForRunTurn: setup.includeTaskForRunTurn === true,
+    listWorkflowToolsInput: {
+      skills: stubSkills(),
+      channels,
+      ...(mcpHub ? { mcpHub } : {}),
+    },
+    readyMcpNames: new Set(readyMcp),
+  });
+  const ctx = {
+    policy_snapshot: {
+      origin: "attended",
+      tool_policy: "standard",
+      model_mode: "local",
+      homeSurface,
+      schedulesSurface,
+      homeActuationNative,
+    },
+  } as TurnContext;
+  assertCatalogFenceParity(
+    catalog,
+    fenceParseOptsForTurn({ ctx, allowExec: true, allowHttpFetch: true }),
+  );
+  return catalog;
+}
 
 const BING_SERP_FIXTURE = `<!DOCTYPE html><html><body>
 <li class="b_algo">
@@ -1365,12 +1455,33 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
   }
 
   for (const c of cases.filter((x) => x.mode === "turn")) {
-    test(`turn:${c.id}`, () => {
+    test(`turn:${c.id}`, async () => {
       const expect = c.expect as Record<string, unknown>;
       const purpose = String(c.purpose ?? "general");
       const homeSurface = purpose === "home";
       const schedulesSurface = purpose === "schedules";
-      const names = parentToolNamesForSurface({ homeSurface, schedulesSurface });
+      const catalog = await turnCatalogForCase(c);
+      const names = catalog.registryNames;
+
+      if (Array.isArray(expect.catalogDefsIncludes)) {
+        assert.ok(catalog, "catalogDefsIncludes requires catalog: true");
+        for (const t of expect.catalogDefsIncludes as string[]) {
+          assert.ok(
+            catalog!.defs.some((d) => d.name === t),
+            `missing def ${t}`,
+          );
+        }
+      }
+      if (Array.isArray(expect.catalogDefsForbidden)) {
+        assert.ok(catalog, "catalogDefsForbidden requires catalog: true");
+        for (const t of expect.catalogDefsForbidden as string[]) {
+          assert.equal(
+            catalog!.defs.some((d) => d.name === t),
+            false,
+            `forbidden def ${t}`,
+          );
+        }
+      }
 
       if (expect.surfaceToolsExact) {
         assert.deepEqual(names.slice().sort(), (expect.surfaceTools as string[]).slice().sort());

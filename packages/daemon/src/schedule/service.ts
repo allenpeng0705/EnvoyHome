@@ -83,6 +83,8 @@ export class ScheduleService {
   readonly store: ScheduleStore;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running = false;
+  private stopped = false;
+  private idleWaiters: Array<() => void> = [];
   private readonly now: () => Date;
   private onFire: FireHandler;
   private defaultTimeZone: string;
@@ -387,8 +389,28 @@ export class ScheduleService {
   }
 
   async stop(): Promise<void> {
+    this.stopped = true;
+    this.clearScheduledTimer();
+    await this.whenIdle();
+  }
+
+  /** Drop the armed timeout without marking stopped (tests avoid timer vs manual tick races). */
+  clearScheduledTimer(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
+  }
+
+  private signalIdle(): void {
+    if (this.running) return;
+    const waiters = this.idleWaiters.splice(0);
+    for (const w of waiters) w();
+  }
+
+  private whenIdle(): Promise<void> {
+    if (!this.running) return Promise.resolve();
+    return new Promise((resolve) => {
+      this.idleWaiters.push(resolve);
+    });
   }
 
   /**
@@ -860,20 +882,30 @@ export class ScheduleService {
 
   /** Test / tick helper: process all due jobs at `now`. */
   async tick(now: Date = this.now()): Promise<ScheduleRunReceipt[]> {
-    const receipts: ScheduleRunReceipt[] = [];
-    for (const accountId of this.watched) {
-      await this.store.loadAccount(accountId);
+    if (this.stopped) return [];
+    while (this.running) {
+      await this.whenIdle();
     }
-    const jobs = this.store
-      .allCachedJobs()
-      .filter((j) => j.enabled && j.nextRunAt && new Date(j.nextRunAt).getTime() <= now.getTime());
-    // Stagger order by id for determinism
-    jobs.sort((a, b) => a.id.localeCompare(b.id));
-    for (const job of jobs) {
-      receipts.push(await this.executeJob(job, now, { advance: true }));
+    this.running = true;
+    try {
+      const receipts: ScheduleRunReceipt[] = [];
+      for (const accountId of this.watched) {
+        await this.store.loadAccount(accountId);
+      }
+      const jobs = this.store
+        .allCachedJobs()
+        .filter((j) => j.enabled && j.nextRunAt && new Date(j.nextRunAt).getTime() <= now.getTime());
+      // Stagger order by id for determinism
+      jobs.sort((a, b) => a.id.localeCompare(b.id));
+      for (const job of jobs) {
+        receipts.push(await this.executeJob(job, now, { advance: true }));
+      }
+      return receipts;
+    } finally {
+      this.running = false;
+      this.signalIdle();
+      if (!this.stopped) this.armTimer();
     }
-    this.armTimer();
-    return receipts;
   }
 
   private async executeJob(
@@ -1000,6 +1032,7 @@ export class ScheduleService {
   }
 
   private armTimer(): void {
+    if (this.stopped) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
     let soonest: number | undefined;
@@ -1020,14 +1053,8 @@ export class ScheduleService {
   }
 
   private async onTimer(): Promise<void> {
-    if (this.running) return;
-    this.running = true;
-    try {
-      await this.tick(this.now());
-    } finally {
-      this.running = false;
-      this.armTimer();
-    }
+    if (this.stopped) return;
+    await this.tick(this.now());
   }
 }
 
