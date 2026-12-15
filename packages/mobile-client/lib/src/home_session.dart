@@ -991,6 +991,22 @@ class EnvoyHomeSession {
     return _call('home.putWorkflow', params);
   }
 
+  /// Explicit materialize from archived attended turn (Design §7.2.3).
+  Future<Map<String, dynamic>> putWorkflowFromTurn({
+    required String accountId,
+    required String turnId,
+    String? sessionId,
+    bool suggestKeyword = false,
+  }) async {
+    final params = <String, dynamic>{
+      'accountId': accountId,
+      'turnId': turnId,
+      if (sessionId != null && sessionId.isNotEmpty) 'sessionId': sessionId,
+      if (suggestKeyword) 'suggestKeyword': true,
+    };
+    return _call('home.putWorkflowFromTurn', params);
+  }
+
   Future<Map<String, dynamic>> validateWorkflow({required String yaml}) =>
       _call('home.validateWorkflow', {'yaml': yaml});
 

@@ -22,6 +22,10 @@
 
 | Date | Change |
 |------|--------|
+| 2026-12-15p | **UX (§7.2.3):** Session `lastWorkflowMaterialize` fallback when in-memory archive evicted; optional `sessionId` on `putWorkflowFromTurn`; desktop/mobile save confirm + `suggestKeyword` checkbox + **Open in Workflows** toast/snackbar; **V-DAG-11** unattended explicit save refused. No `protocolApiVersion` bump. |
+| 2026-12-15o | **Add-on (§7.2.3):** `home.putWorkflowFromTurn` (explicit materialize, min 1 tool, archived trace); dedupe **replace** on same `agent_trace_<hash>`; improved `args_from` + strip redundant args; optional `suggestKeyword`; chat menu + auto-save toast; event `source` auto\|explicit. §7.2.2 unchanged. No `protocolApiVersion` bump. |
+| 2026-12-15n | **Ship (§7.2.2):** Attended Agent **auto `putWorkflow`** when `workflowAutoSaveFromAgent` is on (policy / `home.setMemorySettings` + Settings Memory checkbox); parent-Agent tool deltas + `plannedTools` backfill; `workflowSavedId` / `home:workflow-auto-saved`; desktop **data pipeline** workflow how-to card; agent scenario `stubTurn`. V-DAG-10. No `protocolApiVersion` bump. |
+| 2026-12-15m | **Product (§7 reference + Provisional auto-save):** Ship repo samples `samples/workflows/reference_data_pipeline.yml` (+ SQL variant) — ingest/clean/export reference for §9.5k data handling; explicit Settings save unchanged. **Provisional §7.2.2** optional attended **auto `putWorkflow`** from successful Agent tool traces (Owner opt-in, `enabled: false` default, validate before write). V-DAG-9. No wire bump. |
 | 2026-12-15l | **Hygiene (protocol catalogue / §8.5.2):** §3.2 / §4.3.1 / §8.5.2 list `home.setStrataActiveModel` + `home.removeStrataModel` (owner-scope switch/remove pack). No `protocolApiVersion` bump. |
 | 2026-12-15f | **Ship (product 0.7.0):** P2-E3 **native tool wire** on parent `HomeModelAdapter` + harness `runTurn` (`tool_calls` / `tool_use`) with ```envoyhome-tools fence fallback; per-turn catalogue from `home.listWorkflowTools` (agent-first ordering, HA read/actuation gate, MCP cap); `toolInvokeStyle` on deltas + Doctor samples; `spawn_helper` native catalogue; smart routing emits `auto_switch` + `needClass` when auto-switch classifies even a single eligible provider; schedule service `stop()` drains in-flight ticks. V-P2-AGENT-9/10, V-HA-25. No `protocolApiVersion` bump. Desktop **0.7.0**; mobile store not required (thin client). |
 | 2026-12-14c | **Hygiene (§8.5.2 Strata catalog):** Curated families use Strata CLI ids (`qwen`, `coder`, `inkling-2-mini`, `hy4-flash`, `qwen36`) and setup.py quant tiers for `--model` (hardware pick + persisted `activeLaunchQuant` after download). Fixes Coder downloads (`coder` + `IQ1_M`, not display family + `Coder`). Peer: EnvoyMesh `envoy-local-strata-catalog`. No `protocolApiVersion` bump. |
@@ -579,7 +583,7 @@ Three transports carry `home.*`: the local/LAN WebSocket host (reuse-host), the 
 | **Smart-home objects** | `home.listSources`, `home.setSourceBinding`, `home.removeSourceBinding`, `home.listActuations` | §5.7.3/§5.7.7 — registry is **owner-scope** to write; objects are reached through **tools**, never a device/state API. `listSources` returns the **household** registry (Design `2026-10-16l`) |
 | **Harness** | `home.listHarnesses`, `home.setHarness` | Per agent/default |
 | **Models** | `home.listProviders`, `home.setProvider`, `home.removeProvider`, `home.setProviderSecret`, `home.testProvider`, `home.setModelMode`, `home.setDefaultProvider`, `home.setPlacementFilter`, `home.setAutoModelSwitch`, `home.setLocalCloudFallback`, `home.getLocalEngineStatus`, `home.downloadLocalModel`, `home.searchHuggingFaceModels`, `home.listHuggingFaceGgufFiles`, `home.downloadLocalModelUrl`, `home.cancelLocalModelDownload`, `home.resumeLocalModelDownload`, `home.enableLocalEngine`, `home.enableOllama`, `home.disableLocalEngine`, `home.getStrataStatus`, `home.getStrataCatalog`, `home.installStrata`, `home.uninstallStrata`, `home.repairStrataAccess`, `home.setStrataDownloadRegion`, `home.downloadStrataModel`, `home.setStrataActiveModel`, `home.removeStrataModel`, `home.cancelStrataJob`, `home.startStrata`, `home.stopStrata`, `home.useStrataNow`, `home.getUsage`, `home.getPrivacyMode`, `home.setPrivacyMode` | provider pool + EnvoyHome Local / Ollama / Strata (§8.5 / §8.5.2) + default + placement + opt-in switch (B6/§8) + Privacy Mode (§19.4) |
-| **Static workflows** | `home.listWorkflows`, `home.getWorkflow`, `home.reloadWorkflows`, `home.putWorkflow`, `home.removeWorkflow`, `home.setWorkflowEnabled`, `home.validateWorkflow`, `home.runWorkflow`, `home.listWorkflowTools`, `home.draftWorkflow`, `home.draftWorkflowPrompt`, `home.listWorkflowStepTemplates`, `home.putWorkflowStepTemplate`, `home.removeWorkflowStepTemplate` | DAG procedures (linear `steps[]` = single path); §7 |
+| **Static workflows** | `home.listWorkflows`, `home.getWorkflow`, `home.reloadWorkflows`, `home.putWorkflow`, `home.putWorkflowFromTurn`, `home.removeWorkflow`, `home.setWorkflowEnabled`, `home.validateWorkflow`, `home.runWorkflow`, `home.listWorkflowTools`, `home.draftWorkflow`, `home.draftWorkflowPrompt`, `home.listWorkflowStepTemplates`, `home.putWorkflowStepTemplate`, `home.removeWorkflowStepTemplate` | DAG procedures (linear `steps[]` = single path); §7 |
 | **Schedules** | `home.listSchedules`, `home.proposeSchedule`, `home.confirmSchedule`, `home.cancelScheduleProposal`, `home.putSchedule`, `home.updateSchedule`, `home.removeSchedule`, `home.runSchedule`, `home.listScheduleReceipts`, `home.getHeartbeatConfig`, `home.setHeartbeatConfig`, `home.listStandingOrders`, `home.putStandingOrder`, `home.removeStandingOrder`, `home.setStandingOrderEnabled` | Daemon clock jobs (§7.4); NL propose→confirm + structured put; run history; §19.10 heartbeat + standing orders |
 | **Skills** | `home.listSkills`, `home.searchClawHubSkills`, `home.installSkill`, `home.removeSkill`, `home.verifySkill` | AgentSkills / ClawHub path |
 | **Profile / memory** | `home.getProfile`, `home.updateProfile`, `home.getIdentity`, `home.setIdentity`, `home.recall`, `home.forget`, `home.listMemory`, `home.setMemorySettings`, `home.compactMemory`, `home.searchKnowledge`, `home.reindexKnowledge`, `home.promoteKnowledgeFile`, `home.getKnowledgeStatus`, `home.searchKnowYou`, `home.updateKnowYou`, `home.getKnowledgePolicy`, `home.setKnowledgePolicy` | Account-scoped |
@@ -605,6 +609,7 @@ Three transports carry `home.*`: the local/LAN WebSocket host (reuse-host), the 
 | `home:schedule-fired` | job id, account, exec/delivery status (§7.4) |
 | `home:schedule-proposed` / `home:schedule-proposal-closed` | unarmed proposal card + confirm/cancel/expire (§7.4 / V-UX-12) |
 | `home:workflow-step` / `home:workflow-finished` | attended workflow test-run progress (`runId`, `workflowId`, node phase) (§7) |
+| `home:workflow-auto-saved` | attended Agent trace materialized account workflow (`workflowId`, `enabled`) (§7.2.2) |
 | `home:local-model-download` | GGUF download progress (`fileName`, `status`, `bytesReceived`, `bytesTotal?`, …) (§8.5) |
 | `home:embed-model-download` | Home embed GGUF download progress (`fileName`, `status`, …) (§8.5.1) |
 | `home:strata-progress` | Strata install/download/serve progress (`phase`, `familyId?`, `bytesReceived?`, …) (§8.5.2) |
@@ -901,7 +906,7 @@ Verification: V-SEC-13, V-SEC-14, V-SEC-20; Settings on `account.detail` (§10.1
 |-------|---------|------|
 | **loopback-owner** | `home.getDaemonLog`, `home.shutdown`, `home.getServiceStatus`, `home.installService`, `home.uninstallService`, `home.restartService` | Only from the home machine Settings window — never over mesh, never from a paired device. Host OS / process lifecycle. |
 | **owner-scope** | `home.mintPairing`, `home.revokePairedDevice`, `home.forgetPairedDevice`, `home.setDeviceAccounts`, `home.listPairedDevices`, `home.sendTestPush`, `home.transferHouseholdOwner`, `home.setWorkspace`, `home.upsertWorkspaceMount`, `home.removeWorkspaceMount`, `home.clearWorkspace`, `home.getHomeFsInfo`, `home.listHomeFsEntries`, `home.getWebSearchConfig`, `home.setWebSearchConfig`, `home.getBrowserControlConfig`, `home.setBrowserControlConfig`, `home.getDocumentExportStatus`, `home.installLibreOffice`, `home.cancelLibreOfficeInstall`, `home.setLibreOfficeInstallPreference`, `home.getLocalSqlStatus`, `home.installLocalSql`, `home.cancelLocalSqlInstall`, `home.listMcpServers`, `home.upsertMcpServer`, `home.removeMcpServer`, `home.setMcpServerEnabled`, `home.testMcpServer`, `home.listMcpTools`, `home.setBinding`, `home.removeBinding`, `home.setSourceBinding`, `home.removeSourceBinding`, `home.listActuations`, `home.createAccount`, `home.deleteAccount`, `home.enableChannel`, `home.disableChannel`, `home.setChannelConfig`, `home.stopDemoHa`, `home.stopDemoMqtt`, `home.setProvider`, `home.removeProvider`, `home.setProviderSecret`, `home.testProvider`, `home.setLocalCloudFallback`, `home.getLocalEngineStatus`, `home.downloadLocalModel`, `home.searchHuggingFaceModels`, `home.listHuggingFaceGgufFiles`, `home.downloadLocalModelUrl`, `home.cancelLocalModelDownload`, `home.resumeLocalModelDownload`, `home.enableLocalEngine`, `home.enableOllama`, `home.disableLocalEngine`, `home.getStrataStatus`, `home.getStrataCatalog`, `home.installStrata`, `home.uninstallStrata`, `home.repairStrataAccess`, `home.setStrataDownloadRegion`, `home.downloadStrataModel`, `home.setStrataActiveModel`, `home.removeStrataModel`, `home.cancelStrataJob`, `home.startStrata`, `home.stopStrata`, `home.useStrataNow`, `home.getEmbedEngineStatus`, `home.enableEmbedEngine`, `home.disableEmbedEngine`, `home.downloadEmbedModel`, `home.cancelEmbedModelDownload`, `home.resumeEmbedModelDownload`, `home.searchClawHubSkills`, `home.installSkill`, `home.verifySkill`, `home.removeSkill`, `home.setHarness`, `home.doctorFix`, `home.reloadWorkflows`, `home.putWorkflow`, `home.removeWorkflow`, `home.setWorkflowEnabled`, `home.validateWorkflow`, `home.draftWorkflow`, `home.draftWorkflowPrompt`, `home.putWorkflowStepTemplate`, `home.removeWorkflowStepTemplate`, `home.getPrivacyMode`, `home.setPrivacyMode` | **`isHouseholdOwner(caller)`** (§4.1.1): loopback **or** device with `accountIds = [ownerAccountId]`. Mobile OK. `setWorkspace` filesystem root only for Owner seat (R3). |
-| **account-scoped** | bootstrap/negotiation: `home.hello`, `home.health`, `home.subscribe`, `home.meshStatus`, `home.registerPushToken`, `home.unregisterPushToken`. Reads of shared catalogs: `home.listAccounts`, `home.listChannels`, `home.getChannelStatus`, `home.listHarnesses`, `home.listProviders`, `home.listWorkflows`, `home.getWorkflow`, `home.listSkills`, `home.doctor`, `home.listWorkflowStepTemplates`, `home.getDemoHaStatus`, `home.getDemoMqttStatus`, `home.listSources` (household object registry — Design `2026-10-16l`), `home.getHouseholdOwner`. Seat-or-Owner (§4.1.1 `mayActForSeat`): `home.listGrants`, `home.revokeGrant`, `home.putUnattendedGrants`, `home.listBindings`, `home.updateAccount` (field rules: `toolPolicy` still Owner-only), `home.getWorkspace`. Own-account data: `home.getUsage`, `home.setModelMode`, `home.setDefaultProvider`, `home.setPlacementFilter`, `home.setAutoModelSwitch`, `home.listArtifacts`, `home.listSandboxEntries`, `home.getArtifactContent`, `home.getArtifactUrl`, `home.getMediaGenerateConfig`, `home.setMediaGenerateConfig`, `home.getProfile`, `home.updateProfile`, `home.getIdentity`, `home.setIdentity`, `home.listMemory`, `home.setMemorySettings`, `home.recall`, `home.forget`, `home.compactMemory`, `home.searchKnowledge`, `home.reindexKnowledge`, `home.promoteKnowledgeFile`, `home.getKnowledgeStatus`, `home.searchKnowYou`, `home.updateKnowYou`, `home.getKnowledgePolicy`, `home.setKnowledgePolicy`, `home.listPendingLearns`, `home.acceptLearn`, `home.rejectLearn`, `home.openSession`, `home.uploadChatMedia`, `home.sendMessage`, `home.cancelTurn`, `home.getTranscript`, `home.clearTranscript`, `home.deleteTranscriptMessages`, `home.archiveSession`, `home.unarchiveSession`, `home.removeSession`, `home.renameSession`, `home.listChoices`, `home.answerChoice`, `home.listSessions`, `home.listApprovals`, `home.answerApproval`, `home.listSchedules`, `home.proposeSchedule`, `home.confirmSchedule`, `home.cancelScheduleProposal`, `home.putSchedule`, `home.updateSchedule`, `home.removeSchedule`, `home.runSchedule`, `home.listScheduleReceipts`, `home.getHeartbeatConfig`, `home.setHeartbeatConfig`, `home.listStandingOrders`, `home.putStandingOrder`, `home.removeStandingOrder`, `home.setStandingOrderEnabled`, `home.runWorkflow`, `home.listWorkflowTools`, `home.startDemoHa`, `home.startDemoMqtt` | Default: device bound to that account (§4.1). **Seat-or-Owner** as §4.1.1. Zero-binding devices may still call bootstrap methods including push register/unregister. A method that appears in **none** of the three rows is a spec bug — `scripts/docs-lint.mjs` fails the build if a catalogued method is missing here. |
+| **account-scoped** | bootstrap/negotiation: `home.hello`, `home.health`, `home.subscribe`, `home.meshStatus`, `home.registerPushToken`, `home.unregisterPushToken`. Reads of shared catalogs: `home.listAccounts`, `home.listChannels`, `home.getChannelStatus`, `home.listHarnesses`, `home.listProviders`, `home.listWorkflows`, `home.getWorkflow`, `home.listSkills`, `home.doctor`, `home.listWorkflowStepTemplates`, `home.getDemoHaStatus`, `home.getDemoMqttStatus`, `home.listSources` (household object registry — Design `2026-10-16l`), `home.getHouseholdOwner`. Seat-or-Owner (§4.1.1 `mayActForSeat`): `home.listGrants`, `home.revokeGrant`, `home.putUnattendedGrants`, `home.listBindings`, `home.updateAccount` (field rules: `toolPolicy` still Owner-only), `home.getWorkspace`. Own-account data: `home.getUsage`, `home.setModelMode`, `home.setDefaultProvider`, `home.setPlacementFilter`, `home.setAutoModelSwitch`, `home.listArtifacts`, `home.listSandboxEntries`, `home.getArtifactContent`, `home.getArtifactUrl`, `home.getMediaGenerateConfig`, `home.setMediaGenerateConfig`, `home.getProfile`, `home.updateProfile`, `home.getIdentity`, `home.setIdentity`, `home.listMemory`, `home.setMemorySettings`, `home.recall`, `home.forget`, `home.compactMemory`, `home.searchKnowledge`, `home.reindexKnowledge`, `home.promoteKnowledgeFile`, `home.getKnowledgeStatus`, `home.searchKnowYou`, `home.updateKnowYou`, `home.getKnowledgePolicy`, `home.setKnowledgePolicy`, `home.listPendingLearns`, `home.acceptLearn`, `home.rejectLearn`, `home.openSession`, `home.uploadChatMedia`, `home.sendMessage`, `home.cancelTurn`, `home.getTranscript`, `home.clearTranscript`, `home.deleteTranscriptMessages`, `home.archiveSession`, `home.unarchiveSession`, `home.removeSession`, `home.renameSession`, `home.listChoices`, `home.answerChoice`, `home.listSessions`, `home.listApprovals`, `home.answerApproval`, `home.listSchedules`, `home.proposeSchedule`, `home.confirmSchedule`, `home.cancelScheduleProposal`, `home.putSchedule`, `home.updateSchedule`, `home.removeSchedule`, `home.runSchedule`, `home.listScheduleReceipts`, `home.getHeartbeatConfig`, `home.setHeartbeatConfig`, `home.listStandingOrders`, `home.putStandingOrder`, `home.removeStandingOrder`, `home.setStandingOrderEnabled`, `home.runWorkflow`, `home.putWorkflowFromTurn`, `home.listWorkflowTools`, `home.startDemoHa`, `home.startDemoMqtt` | Default: device bound to that account (§4.1). **Seat-or-Owner** as §4.1.1. Zero-binding devices may still call bootstrap methods including push register/unregister. A method that appears in **none** of the three rows is a spec bug — `scripts/docs-lint.mjs` fails the build if a catalogued method is missing here. |
 
 A method's scope is **transport-independent** (§3.3.1), except loopback-owner methods which are refused on both remote transports. Owner-scope over mesh requires an **exclusive** Owner-bound device.
 
@@ -1845,6 +1850,51 @@ Rules:
 - A `tool` node is a real tool call: `name` MUST appear in `home.listWorkflowTools` (builtins, verified `skill:<id>`, HA/MQTT decls, or Test-ok Owner **MCP** `mcp__…` — §9.5h). Unknown names are refused at put (`workflow.unknown_tool`). Runtime still goes through the account sandbox and §4.3/§4.4 — **a workflow is not an approval bypass.** Unavailable integrations fail closed (`envoyhome.tool_unavailable`). Verification: V-DAG-3. Builtin document tools `extract_document` / `export_document` / `promote_knowledge` (§9.5b/c/j), thin compute `table_transform` / `chart_table` / `render_diagram` / `render_table` (§9.5k), list/search `list_dir` / `search_files` (§9.5e), `web_search` / `web_extract` / `web_research` (§9.5f–§9.5f.3), and `browser` (§9.5g) are in that catalogue.
 - Authoring: Settings dual-mode (**Diagram** DAG canvas \| **YAML**; YAML is Normative on disk) / `home.putWorkflow` / `home.validateWorkflow` / `home.setWorkflowEnabled` / `home.removeWorkflow` / `home.listWorkflowTools`; attended drafts via `home.draftWorkflow` (NL → YAML, never writes; optional `currentYaml` to revise) and `home.draftWorkflowPrompt` (refine LLM node prompt) from **New** / Edit; step templates via `home.listWorkflowStepTemplates` / `home.putWorkflowStepTemplate` / `home.removeWorkflowStepTemplate`; reload via `home.reloadWorkflows`; attended test via `home.runWorkflow`. Optional node `x`/`y` are UI layout hints ignored by the executor.
 
+#### 7.2.1 Reference data workflows (Normative hygiene — `2026-12-15m`)
+
+The repo ships copy-paste samples under **`samples/workflows/`** (see `README.md` there):
+
+| File | Role |
+|------|------|
+| `reference_data_pipeline.yml` | Core path: sandbox CSV → `table_transform` (`pipeline`) → `chart_table` → `export_document` (xlsx/csv) — no DuckDB |
+| `reference_data_pipeline_sql.yml` | Same ingest + **`sql_load` / `sql_query`** aggregate → export (requires Owner-installed local DuckDB §9.5k) |
+
+Operators copy into `stateDir/workflows/` (global) or `accounts/<id>/workflows/` (overlay), seed `documents/sample-sales.csv`, reload, **Test run** in Settings. Samples ship **`enabled: false`** and non-actuating keywords so they do not steal chat routes until the Owner enables them. Remote DB / NoSQL steps are **not** in core — add Owner **MCP** `tool` nodes per §9.5k C1.
+
+#### 7.2.2 Agent → workflow auto-save (Normative — partial ship `2026-12-15n`)
+
+**Intent:** After a successful **attended** Agent pipeline (chat dynamic tools), optionally **materialize** the same procedure as a static workflow **without** replacing explicit Save in Settings.
+
+**Shipped (`2026-12-15n`):** Daemon records per-turn tool trace on `tool_call` / `tool_result` deltas; on successful attended finish, when `policy.workflowAutoSaveFromAgent` is true and the user text matches the save phrase **or** ≥2 eligible tools succeeded, validates YAML and **account-overlay** `putWorkflow` with **`enabled: false`**. Emits `home:workflow-auto-saved` and optional `workflowSavedId` on `home:turn-finished`. Toggle via Settings → Memory (`home.setMemorySettings` / `home.listMemory`).
+
+**Rules:**
+
+1. **Opt-in only** — household or account flag (e.g. `workflowAutoSaveFromAgent`); default **off**. Explicit `home.draftWorkflow` + user **Save** remains always available.
+2. **Owner-scope** materialization — account overlay path only unless the Owner chooses global.
+3. **Attended only** — never auto-`putWorkflow` from unattended / `agentTurn` / schedule fires.
+4. **Validate before write** — trace → YAML via existing draft/serialize path → `validateWorkflowYaml` + `assertWorkflowToolsKnown`; fail closed on `workflow.unknown_tool` / cycle / ambiguous trigger.
+5. **Safe defaults on create** — new id `agent_<slug>_<shortHash>`; **`enabled: false`**; **keywords** empty or a single Owner-confirmed phrase (never silent keyword hijack).
+6. **No approval bypass** — recorded tool sequence is what the Agent already ran under §4.3/§4.4; future runs still hit the same gates.
+7. **Notify** — thin client shows “Workflow saved (disabled)” with link to Settings → Workflows; no silent disk write.
+
+**Not in scope:** inventing new tools, remote credentials, or LLM-chosen DAG branches at save time.
+
+**Verification:** V-DAG-10 (happy path + default off); unattended refusal remains manual / follow-up.
+
+#### 7.2.3 Workflow materialize add-ons (Normative — `2026-12-15o`)
+
+**Additive to §7.2.2** — does not change auto-save defaults or gates.
+
+| Capability | Behavior |
+|------------|----------|
+| **`home.putWorkflowFromTurn`** | Account-scoped; materialize **archived** attended trace for `turnId` (daemon keeps last 64), else session **`lastWorkflowMaterialize`** when client passes matching `sessionId`. **No** `workflowAutoSaveFromAgent` required. **≥1** eligible tool (auto-save still requires phrase or ≥2). **Unattended** traces MUST refuse (`envoyhome.workflow_trace_unattended`). Writes account overlay; **`enabled: false`**. Returns `replaced: true` when `agent_trace_<hash>` already exists. |
+| **`suggestKeyword`** | Optional param on explicit RPC only — may add a single `match.keywords` entry derived from user text + hash (never on silent auto-save). Owner still must **enable** workflow deliberately. |
+| **Trace archive** | Every successful attended turn archives trace before auto-save `take`; enables chat **Save last turn as workflow** without re-running tools. |
+| **Advanced YAML** | Prefer `args_from` when prior tool JSON has `preview`/`uri`; drop duplicated arg fields covered by `args_from`. |
+| **Notify** | `home:workflow-auto-saved` includes `source: "auto"\|"explicit"`; `home:turn-finished.workflowSavedId` on auto path; thin clients SHOULD toast with one-tap open in Workflows (desktop + mobile shipped). |
+
+Explicit **`home.draftWorkflow` + Save** and owner-scope **`home.putWorkflow`** remain the path for branches, LLM nodes, and global overlays.
+
 ### 7.3 Verification
 
 | ID | Criterion |
@@ -1857,6 +1907,9 @@ Rules:
 | V-DAG-6 | A cyclic graph is rejected at load with `workflow.cycle` |
 | V-DAG-7 | A conditional edge (`when`) takes only the matching branch |
 | V-DAG-8 | `join: all` waits for every parent before running the join node |
+| V-DAG-9 | `samples/workflows/reference_data_pipeline.yml` validates and `home.runWorkflow` test-run produces chart + xlsx/csv under account sandbox |
+| V-DAG-10 | With `workflowAutoSaveFromAgent` on, attended phrase + ≥2 tool trace ⇒ account workflow `enabled: false` + `workflowSavedId`; default off ⇒ no write |
+| V-DAG-11 | `putWorkflowFromTurn` on an **unattended** archived trace ⇒ `envoyhome.workflow_trace_unattended` (no account write) |
 
 ### 7.4 Daemon scheduler (Normative — B9.1)
 
@@ -1990,6 +2043,7 @@ Optional typed triage (Jev/Laya-class) remains **not required core** (Q3). Event
 | `injectPrioritySections` | string[] (headings) | `["## Standing"]` | Memory Design §4.2 — L2 inject builder order |
 | `sessionRetentionDays` | integer ≥ 0 (`0` = forever) | `180` | Memory Design §4.6 |
 | `reviewEnabled` / `flushEnabled` | boolean | `true` / `true` | Memory Design §12 |
+| `workflowAutoSaveFromAgent` | boolean | **`false`** | §7.2.2 — attended Agent auto `putWorkflow`; Settings via `home.setMemorySettings` |
 | `reviewInCloud` | boolean | `false` | Memory Design §4.7 — whether the background review may use the cloud provider |
 | `injectBudgetMode` | `"auto"` \| `"baseline"` \| `"custom"` | **`auto`** | Memory Design §4.2.1 — Settings via `home.setMemorySettings` |
 | `caps` | `Record<asset, {injectBudget?, rawSoftCap?}>` (partial) | Memory Design §4.2 baseline / raw table | Memory Design §4.2 — under `auto`, `injectBudget` keys are ignored unless mode is `custom`; `rawSoftCap` always honored when set |
@@ -2222,7 +2276,7 @@ Turn ends
 | Method | Role |
 |--------|------|
 | `home.listMemory` | List/read standing notes + profile summary for account |
-| `home.setMemorySettings` | Set `flushEnabled` / `reviewEnabled` / `sessionRetentionDays` / `injectBudgetMode` / `caps` (persisted in `policy.json`) |
+| `home.setMemorySettings` | Set `flushEnabled` / `reviewEnabled` / `sessionRetentionDays` / `workflowAutoSaveFromAgent` / `injectBudgetMode` / `caps` (persisted in `policy.json`) |
 | `home.compactMemory` | Run consolidation now (`accountId`) |
 | `home.listPendingLearns` | Pending memory/skill diffs |
 | `home.acceptLearn` / `home.rejectLearn` | Apply or discard |
@@ -2353,7 +2407,7 @@ Extends §9.5j. Markdown remains the **only** interop pivot — no second Office
 
 **Caps:** ≤**10 000** rows; ≤**64** columns; diagram source ≤**8 KiB**; PNG ≤**2 MiB**; timeout ≤**30 s**; pure-JS / local WASM-or-native SVG raster in-daemon (no Python/R; Office path MUST NOT require Chromium). Fence-safe with document tools. In `home.listWorkflowTools`.
 
-**Prep recipe (skill/howto):** dirty extract → `table_transform` (`normalize` then `filter`/`aggregate` or one `pipeline`) → `chart_table` / `render_table` → `export_document` pptx.
+**Prep recipe (skill/howto):** dirty extract → `table_transform` (`normalize` then `filter`/`aggregate` or one `pipeline`) → `chart_table` / `render_table` → `export_document` pptx. Runnable reference: [`samples/workflows/reference_data_pipeline.yml`](../samples/workflows/reference_data_pipeline.yml) (§7.2.1).
 
 **Still not in always-on core:** pivots-as-product, Excel formula engine, pandas/Polars/notebook runtime, cloud ETL, general `exec` as the Office path, native OOXML SmartArt / complex merged tables, arbitrary PlantUML / ASCII art, closed multi-table `join` in `table_transform` (**C3 Deferred**).
 
@@ -4087,6 +4141,7 @@ Returns the household object registry for callers on this EnvoyHome (Design `202
 **`home.removeWorkflow`** params `{ "id", "accountId?" }` → `{ "ok": true }` — owner-scope  
 **`home.setWorkflowEnabled`** params `{ "id", "enabled", "accountId?" }` → `{ "ok": true, "id", "enabled" }` — owner-scope  
 **`home.runWorkflow`** params `{ "accountId", "id", "text?" }` → `{ "ok", "runId?", "results": [{ "nodeId", "type", "ok", "detail?", "output?" }] }` — account-scoped; attended test run (still §4.3/§4.4 on tool nodes). Emits `home:workflow-step` / `home:workflow-finished` for live UI. Ephemeral session (not listed after return). Ask-tier tools emit `home:approval-needed` but do **not** block the RPC — they fail closed as `envoyhome.approval_pending` unless a grant already allows; use Approvals + a normal turn to answer interactively.  
+**`home.putWorkflowFromTurn`** params `{ "accountId", "turnId", "sessionId?", "suggestKeyword?" }` → `{ "ok": true, "id", "replaced" }` or `{ "ok": false, "code", "message" }` — account-scoped; §7.2.3 explicit materialize from archived attended trace or session `lastWorkflowMaterialize` (≥1 eligible tool); unattended refused; `enabled: false` on write; independent of `workflowAutoSaveFromAgent`.
 **`home.listWorkflowTools`** params `{ "accountId?" }` → `{ "tools": [{ "name", "risk", "source": "builtin"|"skill"|"smarthome"|"mcp", "summary", "sampleArgs?", "argChoices?", "argChoiceGroups?", "argChoiceDependsOn?", "available", "unavailableReason?" }] }` — account-scoped; Settings Insert-sample / Schedules tool-arg dropdowns when choices are known. MCP rows are Test-ok + enabled Owner servers (`mcp__…`).
 **`home.draftWorkflow`** params `{ "accountId", "text", "hintTools?", "currentYaml?" }` → `{ "yaml", "notes?" }` — owner-scope; attended NL → validated YAML (create, or revise when `currentYaml` is set); **never writes**; unknown tools / invalid YAML fail closed (`envoyhome.draft_invalid` / `workflow.unknown_tool`).
 **`home.draftWorkflowPrompt`** params `{ "accountId", "nodeType": "llm_fill"|"llm_summarize", "goal?", "currentPrompt?" }` → `{ "prompt" }` — owner-scope; attended prompt draft / refine for an LLM node; never writes.
@@ -4118,6 +4173,8 @@ Returns the household object registry for callers on this EnvoyHome (Design `202
 **Event `home:schedule-proposal-closed`** data `{ "proposalId", "accountId", "sessionId?", "status": "confirmed"|"canceled"|"expired", "jobId?" }`
 **Event `home:workflow-step`** data `{ "runId", "workflowId", "accountId", "nodeId", "type", "phase": "started"|"finished", "ok?", "detail?", "output?" }` — attended `home.runWorkflow` progress.
 **Event `home:workflow-finished`** data `{ "runId", "workflowId", "accountId", "ok" }`
+**Event `home:workflow-auto-saved`** data `{ "accountId", "workflowId", "enabled", "at" }` — §7.2.2 attended auto-save (`enabled` is always false at create).
+**Turn `home:turn-finished`** MAY include optional `workflowSavedId` when §7.2.2 materialized a workflow that turn.
 
 **`home.listSkills`** → `{ "skills": [{ "id", "name", "enabled", "verified" }] }`  
 **`home.searchClawHubSkills`** params `{ "query", "limit?" }` → `{ "skills": [{ "slug", "ownerHandle?", "name", "description?", "ref", "url?" }] }`  
@@ -4288,6 +4345,7 @@ Profile document (`accounts/<id>/profile.json`) — **supersede-by-key**:
   "flushEnabled?": true,
   "reviewEnabled?": true,
   "sessionRetentionDays?": 180,
+  "workflowAutoSaveFromAgent?": false,
   "injectBudgetMode?": "auto"|"baseline"|"custom",
   "caps?": {
     "l1?": { "injectBudget?": 4000 },
@@ -4301,6 +4359,7 @@ Profile document (`accounts/<id>/profile.json`) — **supersede-by-key**:
   "flushEnabled": true,
   "reviewEnabled": true,
   "sessionRetentionDays": 180,
+  "workflowAutoSaveFromAgent": false,
   "injectBudgetMode": "auto",
   "caps": {}
 }

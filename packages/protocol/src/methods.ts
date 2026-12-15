@@ -2851,6 +2851,32 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
     params: obj({ yaml: str({ minLength: 1 }), accountId: str() }, ["yaml"]),
     result: obj({ ok: bool(), id: str({ minLength: 1 }) }, ["ok", "id"]),
   },
+  "home.putWorkflowFromTurn": {
+    group: "workflows",
+    scope: "account-scoped",
+    paramsOptional: false,
+    summary:
+      "Materialize archived attended tool trace into account workflow YAML (§7.2.3; does not require Memory auto-save)",
+    params: obj(
+      {
+        accountId: str({ minLength: 1 }),
+        turnId: str({ minLength: 1 }),
+        sessionId: str({ minLength: 1 }),
+        suggestKeyword: bool(),
+      },
+      ["accountId", "turnId"],
+    ),
+    result: obj(
+      {
+        ok: bool(),
+        id: str({ minLength: 1 }),
+        replaced: bool(),
+        code: str(),
+        message: str(),
+      },
+      ["ok"],
+    ),
+  },
   "home.removeWorkflow": {
     group: "workflows",
     scope: "owner-scope",
@@ -4057,6 +4083,8 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
         reviewEnabled: bool(),
         flushEnabled: bool(),
         sessionRetentionDays: int({ minimum: 0 }),
+        /** Design §7.2.2 — attended Agent auto putWorkflow (default false). */
+        workflowAutoSaveFromAgent: bool(),
         pendingLearnCount: int({ minimum: 0 }),
         pendingLearnCap: int({ minimum: 0 }),
         backendId: str({ minLength: 1 }),
@@ -4079,13 +4107,14 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
     scope: "account-scoped",
     paramsOptional: false,
     summary:
-      "Toggle flush/review, session retention, and inject budget mode/caps (Settings Memory)",
+      "Toggle flush/review, session retention, inject budget, workflow auto-save, and caps (Settings Memory)",
     params: obj(
       {
         accountId: str({ minLength: 1 }),
         flushEnabled: bool(),
         reviewEnabled: bool(),
         sessionRetentionDays: int({ minimum: 0 }),
+        workflowAutoSaveFromAgent: bool(),
         injectBudgetMode: enumOf("auto", "baseline", "custom"),
         caps: obj(
           {
@@ -4104,6 +4133,7 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
         flushEnabled: bool(),
         reviewEnabled: bool(),
         sessionRetentionDays: int({ minimum: 0 }),
+        workflowAutoSaveFromAgent: bool(),
         injectBudgetMode: enumOf("auto", "baseline", "custom"),
         caps: obj(
           {
@@ -4114,7 +4144,14 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
           [],
         ),
       },
-      ["ok", "flushEnabled", "reviewEnabled", "sessionRetentionDays", "injectBudgetMode"],
+      [
+        "ok",
+        "flushEnabled",
+        "reviewEnabled",
+        "sessionRetentionDays",
+        "injectBudgetMode",
+        "workflowAutoSaveFromAgent",
+      ],
     ),
   },
   "home.recall": {

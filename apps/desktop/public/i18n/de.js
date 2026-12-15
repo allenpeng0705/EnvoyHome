@@ -390,6 +390,10 @@ export default {
   "homeChat.banner": "Home-Chat — Smart-Home-Tools an. Aktuierung braucht Allow in Freigaben.",
   "smarthome.talkToHome": "Mit dem Zuhause sprechen",
   "smarthome.connectHaHint": "Home Assistant unter Verbindungen → Home Assistant einrichten, um Home-Chat freizuschalten.",
+  "chat.saveWorkflowTurn": "Save last turn as workflow",
+  "chat.saveWorkflowTurnNone": "No finished turn to save — run a chat turn with tools first.",
+  "chat.saveWorkflowTurnDone": "Workflow saved (disabled): {id}. Open Workflows to review.",
+  "chat.workflowAutoSaved": "Workflow auto-saved (disabled): {id}. Review under Workflows.",
   "chat.placeholder": "Nachricht an den Heim-Agenten…",
   "chat.liveEvents": "Live-Ereignisse",
   "chat.sessionLabel": "Desktop-Loopback · Sitzung",
@@ -817,6 +821,9 @@ export default {
   "memory.flushReview": "Flush / Prüfung",
   "memory.flushEnabled": "Flush aktiviert",
   "memory.reviewEnabled": "Prüfung aktiviert",
+  "memory.workflowAutoSaveFromAgent": "Auto-save chat pipelines as workflows",
+  "memory.workflowAutoSaveHint":
+    "After a successful attended chat with two or more workflow tools (or when you say “save as workflow”), EnvoyHome saves a disabled workflow to this account. Explicit Save in Workflows is unchanged.",
   "memory.sessionRetention": "Sitzungsaufbewahrung (Tage)",
   "memory.saveSettings": "Erinnerungseinstellungen speichern",
   "memory.caps": "Stehende Notizen",
@@ -1360,6 +1367,13 @@ export default {
     "Was Sie sehen: table_transform → chart_table (output/charts/demo-sales.png) → export_document pptx. Joins/SQL: DuckDB unter System → Dateien, dann sql_load/sql_query. Remote: Owner-MCP. Nur Übung.",
   "workflows.howtoLoadedDeck":
     "Deck-/Datenbeispiel geöffnet. ID vor dem Speichern umbenennen. Chart-Pfad: output/charts/demo-sales.png.",
+  "workflows.howtoDataPipeline": "Data pipeline sample",
+  "workflows.howtoDataPipelineWhat":
+    "What it does: Normalize a small sales table, chart it, then export CSV + XLSX — the same core path as samples/workflows/reference_data_pipeline.yml (Design §7.2.1).",
+  "workflows.howtoDataPipelineHint":
+    "What you’ll see: table_transform → chart_table (args_from preview) → export_document (csv + xlsx). For CSV ingest + sql_* see the repo sample reference_data_pipeline_sql.yml. Practice only.",
+  "workflows.howtoLoadedDataPipeline":
+    "Data pipeline sample opened in the editor. Rename the id before Save. Match the repo reference under samples/workflows/ when you want documents/sample-sales.csv.",
   "workflows.howtoWeb": "Web-Clip-Beispiel",
   "workflows.howtoWebWhat": "Funktion: Bei „clip page“ / „summarize url“ holt der Agent https://example.com/ als Markdown (web_extract), fasst zusammen, speichert documents/web-clip.md und befördert die Datei nach knowledge/.",
   "workflows.howtoWebHint": "Ablauf: web_extract → llm_summarize ({{step.extract.markdown}}) → write_file → promote_knowledge. Zuerst Websuche unter Verbindungen aktivieren. URL im YAML bei Bedarf ändern. Nur zum Üben.",

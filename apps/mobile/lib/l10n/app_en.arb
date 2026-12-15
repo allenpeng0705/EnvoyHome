@@ -685,6 +685,24 @@
   "chatRenameEmpty": "Name can't be empty.",
   "chatRenameNeedSession": "Send a message first, then rename.",
   "chatBusyTurn": "Wait for the current reply to finish (or cancel it).",
+  "chatSaveWorkflowTurn": "Save last turn as workflow",
+  "chatSaveWorkflowTurnNone": "No finished turn to save — run a chat turn with tools first.",
+  "chatSaveWorkflowTurnConfirmTitle": "Save as workflow?",
+  "chatSaveWorkflowTurnConfirmBody": "Creates a disabled workflow from the last turn's tool steps. Review and enable it under Workflows.",
+  "chatSaveWorkflowSuggestKeyword": "Add a spoken keyword phrase (workflow stays disabled until you turn it on)",
+  "chatSaveWorkflowTurnDone": "Workflow saved (disabled): {id}",
+  "@chatSaveWorkflowTurnDone": {
+    "placeholders": {
+      "id": { "type": "String" }
+    }
+  },
+  "chatWorkflowAutoSaved": "Workflow auto-saved (disabled): {id}",
+  "@chatWorkflowAutoSaved": {
+    "placeholders": {
+      "id": { "type": "String" }
+    }
+  },
+  "chatOpenWorkflow": "Open",
   "chatEmptyAction": "Empty chat",
   "chatEmptyConfirmTitle": "Empty this chat?",
   "chatEmptyConfirmBody": "All messages in this thread will be removed. The chat itself stays.",

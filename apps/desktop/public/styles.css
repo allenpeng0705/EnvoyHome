@@ -709,6 +709,45 @@ body[data-view="homeChat"] #view.view-panel {
   color: var(--danger-soft);
 }
 
+.toast-with-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.toast-with-action .toast-text {
+  flex: 1 1 12rem;
+}
+
+.toast-action {
+  flex-shrink: 0;
+  font: inherit;
+  font-weight: 600;
+  padding: 0.35rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid var(--accent-dim);
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.toast-action:hover {
+  background: var(--bg-elevated);
+}
+
+.save-wf-keyword-row {
+  margin-top: 0.75rem;
+  gap: 0.5rem;
+  align-items: flex-start;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.save-wf-keyword-row input {
+  margin-top: 0.15rem;
+}
+
 @keyframes slideIn {
   from {
     opacity: 0;

@@ -13,6 +13,7 @@ import { join, dirname } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { flushLoop, __resetActiveXForTests } from "@envoyhome/test-utils";
+import type { CompletionRequest, ModelProvider } from "@envoyhome/providers";
 import {
   applyEditFile,
   applyUnifiedPatch,
@@ -489,10 +490,16 @@ async function boot() {
     daemon,
     stateDir,
     cleanup: async () => {
+      await daemon.turns.drainForTests().catch(() => undefined);
       await daemon.stop().catch(() => undefined);
       const idx = daemons.indexOf(daemon);
       if (idx >= 0) daemons.splice(idx, 1);
-      await rm(stateDir, { recursive: true, force: true });
+      await rm(stateDir, {
+        recursive: true,
+        force: true,
+        maxRetries: 20,
+        retryDelay: 50,
+      });
     },
   };
 }
@@ -1084,26 +1091,53 @@ function assertStepExpect(out: string, stepExpect: Record<string, unknown> | und
   }
 }
 
+function refForCase(c: Record<string, unknown>): Date {
+  const iso = c.referenceNow;
+  if (typeof iso === "string" && iso.trim()) {
+    const d = new Date(iso);
+    assert.ok(!Number.isNaN(d.getTime()), `bad referenceNow on ${c.id}`);
+    return d;
+  }
+  return REF;
+}
+
 function assertScheduleNl(
   text: string,
   expect: Record<string, unknown>,
-  locale?: string,
+  opts?: { locale?: string; referenceNow?: Date },
 ): { whenInstant?: string } {
+  const referenceNow = opts?.referenceNow ?? REF;
   const r = resolveScheduleFromText({
     text,
-    referenceNow: REF,
+    referenceNow,
     timeZone: TZ,
-    ...(locale ? { locale } : {}),
+    ...(opts?.locale ? { locale: opts.locale } : {}),
   });
   const want = expect.scheduleNl as Record<string, unknown> | undefined;
   if (!want) return {};
   if (want.ok === false) {
     assert.equal(r.ok, false, text);
+    if (want.reason != null) {
+      assert.equal(!r.ok && "reason" in r ? r.reason : undefined, want.reason, text);
+    }
     return {};
   }
   assert.equal(r.ok, true, `${text} → ${JSON.stringify(r)}`);
   if (!r.ok) return {};
   if (want.kind) assert.equal(r.spec.kind, want.kind, text);
+  const resolvedLocal = "resolvedLocal" in r ? String(r.resolvedLocal ?? "") : "";
+  if (typeof want.resolvedLocalMatching === "string" && want.resolvedLocalMatching) {
+    assert.match(resolvedLocal, new RegExp(want.resolvedLocalMatching, "i"), text);
+  }
+  if (typeof want.resolvedLocalNotMatching === "string" && want.resolvedLocalNotMatching) {
+    assert.doesNotMatch(resolvedLocal, new RegExp(want.resolvedLocalNotMatching, "i"), text);
+  }
+  if (typeof want.messageMatching === "string" && want.messageMatching) {
+    const msg = "payload" in r && r.payload && typeof r.payload === "object"
+      ? String((r.payload as { message?: string }).message ?? "")
+      : "";
+    assert.match(msg, new RegExp(want.messageMatching, "i"), text);
+  }
   if (typeof want.relativeMs === "number") {
     assert.equal(r.spec.kind, "at");
     assert.equal(
@@ -1160,14 +1194,18 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
   for (const c of cases.filter((x) => x.mode === "nl")) {
     test(`nl:${c.id}`, () => {
       const expect = c.expect as Record<string, unknown>;
-      const primary = assertScheduleNl(String(c.prompt), expect, c.locale as string | undefined);
+      const ref = refForCase(c);
+      const primary = assertScheduleNl(String(c.prompt), expect, {
+        locale: c.locale as string | undefined,
+        referenceNow: ref,
+      });
       instantById.set(String(c.id), primary.whenInstant);
       const cluster = expect.cluster as string[] | undefined;
       if (cluster?.length && primary.whenInstant) {
         for (const variant of cluster) {
           const r = resolveScheduleFromText({
             text: variant,
-            referenceNow: REF,
+            referenceNow: ref,
             timeZone: TZ,
             ...(c.locale ? { locale: String(c.locale) } : {}),
           });
@@ -1186,11 +1224,10 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
         } else {
           const peer = cases.find((x) => x.id === matchId);
           assert.ok(peer, matchId);
-          const peerHit = assertScheduleNl(
-            String(peer!.prompt),
-            peer!.expect as Record<string, unknown>,
-            peer!.locale as string | undefined,
-          );
+          const peerHit = assertScheduleNl(String(peer!.prompt), peer!.expect as Record<string, unknown>, {
+            locale: peer!.locale as string | undefined,
+            referenceNow: refForCase(peer!),
+          });
           assert.equal(primary.whenInstant, peerHit.whenInstant, `match ${matchId}`);
         }
       }
@@ -1686,6 +1723,119 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
         }
         await cleanupExtra?.().catch(() => undefined);
         await cleanup();
+      }
+    });
+  }
+
+  for (const c of cases.filter((x) => x.mode === "stubTurn")) {
+    test(`stubTurn:${c.id}`, async () => {
+      const expect = c.expect as Record<string, unknown>;
+      const setup = (c.setup ?? {}) as Record<string, unknown>;
+      const rounds = c.stubModel as Array<{
+        toolCalls?: Array<{ id: string; name: string; args: Record<string, unknown> }>;
+        text?: string;
+      }>;
+      const prevParent = process.env.ENVOYHOME_PARENT_AGENT;
+      try {
+        delete process.env.ENVOYHOME_PARENT_AGENT;
+        const { daemon, cleanup } = await boot();
+        try {
+          await ensureAlice(daemon);
+          if (setup.workflowAutoSaveFromAgent === true) {
+            await daemon.turns.policy.write("alice", { workflowAutoSaveFromAgent: true });
+          }
+          let roundIdx = 0;
+          const stub: ModelProvider = {
+            id: "stub-wf-auto",
+            kind: "llama-cpp",
+            label: "stub",
+            async complete(req: CompletionRequest) {
+              while (roundIdx < rounds.length) {
+                const step = rounds[roundIdx]!;
+                if (step.toolCalls?.length) {
+                  if (req.tools?.length) {
+                    roundIdx += 1;
+                    return {
+                      text: "",
+                      model: "stub",
+                      toolCalls: step.toolCalls.map((tc) => ({
+                        id: tc.id,
+                        name: tc.name,
+                        args: tc.args,
+                      })),
+                      usage: { promptTokens: 1, completionTokens: 1 },
+                    };
+                  }
+                  break;
+                }
+                if (typeof step.text === "string") {
+                  roundIdx += 1;
+                  return {
+                    text: step.text,
+                    model: "stub",
+                    usage: { promptTokens: 1, completionTokens: 1 },
+                  };
+                }
+                roundIdx += 1;
+              }
+              return {
+                text: "done",
+                model: "stub",
+                usage: { promptTokens: 1, completionTokens: 1 },
+              };
+            },
+            describe() {
+              return {
+                id: "stub-wf-auto",
+                kind: "llama-cpp",
+                label: "stub",
+                hasSecret: false,
+                supportsTools: true,
+              };
+            },
+          };
+          daemon.providers.getRouter().setLocal(stub);
+          const opened = await daemon.turns.openSession({ accountId: "alice" });
+          const sessionId = String(opened.sessionId);
+          let finished: Record<string, unknown> | undefined;
+          daemon.events.asNodeService().on("home:turn-finished", (p) => {
+            if ((p as { sessionId?: string }).sessionId === sessionId) {
+              finished = p as Record<string, unknown>;
+            }
+          });
+          await daemon.turns.sendMessage({
+            accountId: "alice",
+            sessionId,
+            text: String(c.prompt),
+            callerKind: "loopback-owner",
+            origin: "attended",
+          });
+          for (let i = 0; i < 120 && daemon.turns.activeTurnCount() > 0; i++) {
+            await flushLoop(5);
+          }
+          assert.ok(finished, "turn finished");
+          if (expect.workflowSavedId === true) {
+            assert.ok(
+              typeof finished!.workflowSavedId === "string" &&
+                String(finished!.workflowSavedId).length > 0,
+              "expected workflowSavedId",
+            );
+            const def = daemon.workflows.getDef(String(finished!.workflowSavedId), "alice");
+            assert.ok(def);
+            if (expect.workflowEnabled === false) assert.equal(def!.enabled, false);
+            if (Array.isArray(expect.workflowStepTools)) {
+              const names = def!.steps.map((s) => s.name);
+              for (const name of expect.workflowStepTools as string[]) {
+                assert.ok(names.includes(name), `missing step ${name}: ${names.join(",")}`);
+              }
+            }
+          }
+        } finally {
+          await cleanup();
+        }
+      } finally {
+        if (prevParent === undefined) delete process.env.ENVOYHOME_PARENT_AGENT;
+        else process.env.ENVOYHOME_PARENT_AGENT = prevParent;
       }
     });
   }

@@ -1094,6 +1094,7 @@ export function createDispatcher(deps: RouterDeps) {
             reviewEnabled: listed.reviewEnabled,
             flushEnabled: listed.flushEnabled,
             sessionRetentionDays: listed.sessionRetentionDays,
+            workflowAutoSaveFromAgent: policy.workflowAutoSaveFromAgent === true,
             pendingLearnCount: listed.pendingLearnCount,
             pendingLearnCap: listed.pendingLearnCap,
             backendId: listed.backendId,
@@ -1109,11 +1110,15 @@ export function createDispatcher(deps: RouterDeps) {
             flushEnabled?: boolean;
             reviewEnabled?: boolean;
             sessionRetentionDays?: number;
+            workflowAutoSaveFromAgent?: boolean;
             injectBudgetMode?: "auto" | "baseline" | "custom";
             caps?: Record<string, unknown>;
           } = {};
           if (typeof params.flushEnabled === "boolean") patch.flushEnabled = params.flushEnabled;
           if (typeof params.reviewEnabled === "boolean") patch.reviewEnabled = params.reviewEnabled;
+          if (typeof params.workflowAutoSaveFromAgent === "boolean") {
+            patch.workflowAutoSaveFromAgent = params.workflowAutoSaveFromAgent;
+          }
           if (typeof params.sessionRetentionDays === "number") {
             patch.sessionRetentionDays = params.sessionRetentionDays;
           }
@@ -1142,6 +1147,7 @@ export function createDispatcher(deps: RouterDeps) {
             flushEnabled: next.flushEnabled,
             reviewEnabled: next.reviewEnabled,
             sessionRetentionDays: next.sessionRetentionDays,
+            workflowAutoSaveFromAgent: next.workflowAutoSaveFromAgent === true,
             injectBudgetMode: next.injectBudgetMode,
             caps: wireInjectCaps(
               next.caps && typeof next.caps === "object" && !Array.isArray(next.caps)
@@ -3026,6 +3032,37 @@ export function createDispatcher(deps: RouterDeps) {
               ),
             },
           );
+        }
+      }
+      case "home.putWorkflowFromTurn": {
+        try {
+          const accountId = requireBoundAccount(method, caller, params);
+          const turnId =
+            typeof params.turnId === "string" && params.turnId.trim()
+              ? params.turnId.trim()
+              : "";
+          if (!turnId) {
+            throw Object.assign(new Error("envoyhome.bad_params: turnId required"), {
+              code: "bad_params",
+            });
+          }
+          const sessionId =
+            typeof params.sessionId === "string" && params.sessionId.trim()
+              ? params.sessionId.trim()
+              : undefined;
+          const result = await deps.turns.putWorkflowFromTurn({
+            accountId,
+            turnId,
+            ...(sessionId ? { sessionId } : {}),
+            ...(params.suggestKeyword === true ? { suggestKeyword: true } : {}),
+          });
+          if (!result.ok) {
+            throw Object.assign(new Error(result.message), { code: result.code });
+          }
+          await syncWorkflowSchedules(deps);
+          return { ok: true, id: result.id, replaced: result.replaced };
+        } catch (err) {
+          mapStoreError(err);
         }
       }
       case "home.removeWorkflow": {

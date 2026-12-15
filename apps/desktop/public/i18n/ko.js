@@ -390,6 +390,10 @@ export default {
   "homeChat.banner": "홈 채팅 — 스마트홈 도구 켜짐. 조작은 승인에서 허용해야 합니다.",
   "smarthome.talkToHome": "집에 말하기",
   "smarthome.connectHaHint": "연결 → Home Assistant에서 설정하면 홈 채팅을 쓸 수 있습니다.",
+  "chat.saveWorkflowTurn": "Save last turn as workflow",
+  "chat.saveWorkflowTurnNone": "No finished turn to save — run a chat turn with tools first.",
+  "chat.saveWorkflowTurnDone": "Workflow saved (disabled): {id}. Open Workflows to review.",
+  "chat.workflowAutoSaved": "Workflow auto-saved (disabled): {id}. Review under Workflows.",
   "chat.placeholder": "홈 에이전트에게 메시지…",
   "chat.liveEvents": "실시간 이벤트",
   "chat.sessionLabel": "데스크톱 루프백 턴 · 세션",
@@ -817,6 +821,9 @@ export default {
   "memory.flushReview": "플러시 / 검토",
   "memory.flushEnabled": "플러시 사용",
   "memory.reviewEnabled": "검토 사용",
+  "memory.workflowAutoSaveFromAgent": "Auto-save chat pipelines as workflows",
+  "memory.workflowAutoSaveHint":
+    "After a successful attended chat with two or more workflow tools (or when you say “save as workflow”), EnvoyHome saves a disabled workflow to this account. Explicit Save in Workflows is unchanged.",
   "memory.sessionRetention": "세션 보관(일)",
   "memory.saveSettings": "기억 설정 저장",
   "memory.caps": "상주 노트",
@@ -1360,6 +1367,13 @@ export default {
     "보이는 것: table_transform → chart_table(output/charts/demo-sales.png) → export_document pptx. 조인/SQL은 시스템 → 파일에서 DuckDB 후 sql_load/sql_query. 원격은 Owner MCP. 연습용.",
   "workflows.howtoLoadedDeck":
     "덱/데이터 샘플을 열었습니다. 저장 전 id를 바꾸세요. 차트 경로: output/charts/demo-sales.png.",
+  "workflows.howtoDataPipeline": "Data pipeline sample",
+  "workflows.howtoDataPipelineWhat":
+    "What it does: Normalize a small sales table, chart it, then export CSV + XLSX — the same core path as samples/workflows/reference_data_pipeline.yml (Design §7.2.1).",
+  "workflows.howtoDataPipelineHint":
+    "What you’ll see: table_transform → chart_table (args_from preview) → export_document (csv + xlsx). For CSV ingest + sql_* see the repo sample reference_data_pipeline_sql.yml. Practice only.",
+  "workflows.howtoLoadedDataPipeline":
+    "Data pipeline sample opened in the editor. Rename the id before Save. Match the repo reference under samples/workflows/ when you want documents/sample-sales.csv.",
   "workflows.howtoWeb": "웹 클립 샘플",
   "workflows.howtoWebWhat": "동작: 누군가 「페이지 클립」/「URL 요약」을 요청하면, 에이전트가 https://example.com/ 을 Markdown(web_extract)으로 가져와 요약하고 documents/web-clip.md에 저장한 뒤 knowledge/로 승격합니다.",
   "workflows.howtoWebHint": "흐름: web_extract → llm_summarize ({{step.extract.markdown}}) → write_file → promote_knowledge. 먼저 연결에서 웹 검색을 켜세요. 필요하면 YAML의 URL을 변경하세요. 연습용입니다.",

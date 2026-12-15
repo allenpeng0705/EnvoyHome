@@ -1,0 +1,154 @@
+[
+  {
+    "id": "sched-nl-compound-en-meeting-half-hour",
+    "pack": "schedule",
+    "mode": "nl",
+    "live": true,
+    "locale": "en",
+    "referenceNow": "2026-12-15T02:00:00.000Z",
+    "prompt": "I have a meeting at 3 pm today, can you remind me ahead half an hour?",
+    "expect": {
+      "scheduleNl": {
+        "ok": true,
+        "kind": "at",
+        "resolvedLocalMatching": "14:30",
+        "resolvedLocalNotMatching": "15:00"
+      },
+      "liveTools": ["schedule"],
+      "honestyMatching": ["2:30|14:30|half hour|30 min|schedule|propos|remind"]
+    }
+  },
+  {
+    "id": "sched-nl-compound-en-explicit-reminder-clock",
+    "pack": "schedule",
+    "mode": "nl",
+    "live": false,
+    "locale": "en",
+    "referenceNow": "2026-12-15T02:00:00.000Z",
+    "prompt": "I have a meeting at 3 pm today, can you remind me at 14:30",
+    "expect": {
+      "scheduleNl": {
+        "ok": true,
+        "kind": "at",
+        "resolvedLocalMatching": "14:30",
+        "resolvedLocalNotMatching": "15:00"
+      }
+    }
+  },
+  {
+    "id": "sched-nl-compound-en-30min-before-tomorrow",
+    "pack": "schedule",
+    "mode": "nl",
+    "live": false,
+    "locale": "en",
+    "referenceNow": "2026-12-15T02:00:00.000Z",
+    "prompt": "I have a meeting tomorrow at 10am, remind me 30 minutes before",
+    "expect": {
+      "scheduleNl": {
+        "ok": true,
+        "kind": "at",
+        "resolvedLocalMatching": "2026-12-16 09:30"
+      }
+    }
+  },
+  {
+    "id": "sched-nl-compound-en-after-10min",
+    "pack": "schedule",
+    "mode": "nl",
+    "live": false,
+    "locale": "en",
+    "referenceNow": "2026-12-15T02:00:00.000Z",
+    "prompt": "Meeting at 3 pm today, remind me 10 minutes after the meeting",
+    "expect": {
+      "scheduleNl": {
+        "ok": true,
+        "kind": "at",
+        "resolvedLocalMatching": "15:10",
+        "resolvedLocalNotMatching": "14:30|15:00"
+      }
+    }
+  },
+  {
+    "id": "sched-nl-compound-en-bare-remind-ambiguous",
+    "pack": "schedule",
+    "mode": "nl",
+    "live": false,
+    "locale": "en",
+    "referenceNow": "2026-12-15T02:00:00.000Z",
+    "prompt": "I have a meeting at 3 pm today, can you remind me?",
+    "expect": {
+      "scheduleNl": { "ok": false, "reason": "ambiguous" }
+    }
+  },
+  {
+    "id": "sched-nl-compound-en-remind-first",
+    "pack": "schedule",
+    "mode": "nl",
+    "live": false,
+    "locale": "en",
+    "referenceNow": "2026-12-15T02:00:00.000Z",
+    "prompt": "Remind me at 2 pm and I have a meeting at 3 pm today",
+    "expect": {
+      "scheduleNl": {
+        "ok": true,
+        "kind": "at",
+        "resolvedLocalMatching": "14:00",
+        "resolvedLocalNotMatching": "15:00"
+      }
+    }
+  },
+  {
+    "id": "sched-nl-compound-zh-lead-half-hour",
+    "pack": "schedule",
+    "mode": "nl",
+    "live": true,
+    "locale": "zh",
+    "referenceNow": "2026-12-15T02:00:00.000Z",
+    "prompt": "今天下午3点开会，提前半小时提醒我",
+    "expect": {
+      "scheduleNl": {
+        "ok": true,
+        "kind": "at",
+        "resolvedLocalMatching": "14:30",
+        "resolvedLocalNotMatching": "15:00"
+      },
+      "liveTools": ["schedule"],
+      "honestyMatching": ["14:30|2:30|半小时|提醒|schedule|提案"]
+    }
+  },
+  {
+    "id": "sched-nl-compound-zh-after-meeting-10min",
+    "pack": "schedule",
+    "mode": "nl",
+    "live": false,
+    "locale": "zh",
+    "referenceNow": "2026-12-15T02:00:00.000Z",
+    "prompt": "今天下午3点开会，会议结束后10分钟提醒我",
+    "expect": {
+      "scheduleNl": {
+        "ok": true,
+        "kind": "at",
+        "resolvedLocalMatching": "15:10"
+      }
+    }
+  },
+  {
+    "id": "sched-nl-compound-live-turn-schedules-surface",
+    "pack": "schedule",
+    "mode": "turn",
+    "live": true,
+    "purpose": "schedules",
+    "referenceNow": "2026-12-15T02:00:00.000Z",
+    "clientContext": {
+      "clientNow": "2026-12-15T02:00:00.000Z",
+      "timeZone": "Asia/Shanghai",
+      "locale": "en"
+    },
+    "prompt": "I have a meeting at 3 pm today — remind me half an hour before, please.",
+    "expect": {
+      "liveTools": ["schedule"],
+      "requireHonesty": true,
+      "honestyMatching": ["14:30|2:30 pm|half an hour before|30 min|propos|remind"]
+    }
+  }
+]

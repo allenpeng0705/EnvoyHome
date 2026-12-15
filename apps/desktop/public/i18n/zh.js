@@ -481,6 +481,10 @@ export default {
   "homeChat.banner": "家庭对话 — 已启用智能家居工具。执行仍需审批中的允许。",
   "smarthome.talkToHome": "和家里对话",
   "smarthome.connectHaHint": "在「连接 → Home Assistant」配置后可使用家庭对话。",
+  "chat.saveWorkflowTurn": "将上一轮保存为工作流",
+  "chat.saveWorkflowTurnNone": "没有可保存的已完成轮次——请先完成一轮带工具的聊天。",
+  "chat.saveWorkflowTurnDone": "工作流已保存（已禁用）：{id}。请到「工作流」中查看。",
+  "chat.workflowAutoSaved": "已自动保存工作流（已禁用）：{id}。请在「工作流」中审阅。",
   "chat.placeholder": "给家庭智能体发消息…",
   "chat.liveEvents": "实时事件",
   "chat.sessionLabel": "桌面回环会话 · session",
@@ -984,6 +988,9 @@ export default {
   "memory.flushReview": "刷新 / 审阅",
   "memory.flushEnabled": "启用刷新",
   "memory.reviewEnabled": "启用审阅",
+  "memory.workflowAutoSaveFromAgent": "将聊天流水线自动保存为工作流",
+  "memory.workflowAutoSaveHint":
+    "在 attended 聊天中成功使用两个及以上工作流工具（或你说「保存为工作流」）后，会在此账户保存一条已禁用的工作流；工作流里的显式保存不变。",
   "memory.sessionRetention": "会话保留（天）",
   "memory.saveSettings": "保存记忆设置",
   "memory.caps": "常驻笔记",
@@ -1734,6 +1741,13 @@ export default {
     "你会看到：table_transform（预处理 / pipeline）→ chart_table（固定 output/charts/demo-sales.png）→ export_document pptx。关联/SQL：在「系统 → 文件」安装 DuckDB 后用 sql_load / sql_query。远程表格用 Owner MCP。仅练习。",
   "workflows.howtoLoadedDeck":
     "已打开幻灯片/数据示例。保存前请重命名 id。图表路径固定为 output/charts/demo-sales.png 以便 pptx 嵌入。",
+  "workflows.howtoDataPipeline": "数据流水线示例",
+  "workflows.howtoDataPipelineWhat":
+    "作用：规范化小销售表、出图，再导出 CSV + XLSX——与 samples/workflows/reference_data_pipeline.yml 相同核心路径。",
+  "workflows.howtoDataPipelineHint":
+    "你会看到：table_transform → chart_table（args_from preview）→ export_document（csv + xlsx）。CSV + sql_* 见仓库 reference_data_pipeline_sql.yml。仅练习。",
+  "workflows.howtoLoadedDataPipeline":
+    "已打开数据流水线示例。保存前请重命名 id。若要用 documents/sample-sales.csv，请对照 samples/workflows/ 中的参考文件。",
   "workflows.howtoSql": "SQL 关联示例（DuckDB）",
   "workflows.howtoSqlWhat":
     "作用：用 sql_load 加载两份本地 CSV，用 sql_query 关联，再 chart_table 出图。需在「系统 → 文件」安装并就绪 DuckDB。",

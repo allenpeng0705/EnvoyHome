@@ -1599,6 +1599,37 @@ class AppLocalizationsJa extends AppLocalizations {
   String get chatBusyTurn => '現在の返信が終わるまで待つか、キャンセルしてください。';
 
   @override
+  String get chatSaveWorkflowTurn => 'Save last turn as workflow';
+
+  @override
+  String get chatSaveWorkflowTurnNone =>
+      'No finished turn to save — run a chat turn with tools first.';
+
+  @override
+  String get chatSaveWorkflowTurnConfirmTitle => 'Save as workflow?';
+
+  @override
+  String get chatSaveWorkflowTurnConfirmBody =>
+      'Creates a disabled workflow from the last turn\'s tool steps. Review and enable it under Workflows.';
+
+  @override
+  String get chatSaveWorkflowSuggestKeyword =>
+      'Add a spoken keyword phrase (workflow stays disabled until you turn it on)';
+
+  @override
+  String chatSaveWorkflowTurnDone(String id) {
+    return 'Workflow saved (disabled): $id';
+  }
+
+  @override
+  String chatWorkflowAutoSaved(String id) {
+    return 'Workflow auto-saved (disabled): $id';
+  }
+
+  @override
+  String get chatOpenWorkflow => 'Open';
+
+  @override
   String get chatEmptyAction => 'チャットを空に';
 
   @override
@@ -1782,7 +1813,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get modelsSectionLocalHint =>
-      'One local engine at a time for chat. Default: llama.cpp — Strata or Ollama when you need them.';
+      'One local engine at a time for chat. Strata first on desktop; llama.cpp or Ollama for lighter local chat.';
 
   @override
   String get modelsAddProvider => 'Add cloud provider';

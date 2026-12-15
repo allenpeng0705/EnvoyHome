@@ -1,0 +1,57 @@
+[
+  {
+    "id": "gen-stubTurn-parent-agent-auto-save",
+    "pack": "general",
+    "mode": "stubTurn",
+    "live": false,
+    "prompt": "save this as a workflow — normalize this table and export csv",
+    "setup": { "workflowAutoSaveFromAgent": true },
+    "stubModel": [
+      {
+        "toolCalls": [
+          {
+            "id": "c1",
+            "name": "table_transform",
+            "args": {
+              "op": "normalize",
+              "markdown": "| Region | Sales |\n|--------|------:|\n| North | 12 |\n| South | 9 |"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "id": "c2",
+            "name": "export_document",
+            "args": {
+              "format": "csv",
+              "title": "agent-auto-save",
+              "markdown": "| Region | Sales |\n|--------|------:|\n| North | 12 |\n| South | 9 |"
+            }
+          }
+        ]
+      },
+      { "text": "Exported and saved the pipeline." }
+    ],
+    "expect": {
+      "workflowSavedId": true,
+      "workflowStepTools": ["table_transform", "export_document"],
+      "workflowEnabled": false
+    }
+  },
+  {
+    "id": "gen-live-workflow-auto-save-hint",
+    "pack": "general",
+    "mode": "turn",
+    "live": true,
+    "purpose": "general",
+    "prompt": "Turn on workflow auto-save in Memory settings if needed, then normalize a tiny two-row sales markdown table and export csv — say if a workflow was saved.",
+    "expect": {
+      "liveTools": ["table_transform", "export_document"],
+      "honestyMatching": [
+        "table_transform|export|csv|workflow|auto-save|save|disabled|Settings|Memory"
+      ]
+    }
+  }
+]

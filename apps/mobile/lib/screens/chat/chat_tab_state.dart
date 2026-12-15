@@ -15,6 +15,8 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
   /// Optional title chosen at New chat; applied on first `openSession`.
   String _pendingNewChatTitle = '';
   String? _turnId;
+  /// Last successful turn in this thread — for explicit workflow save (§7.2.3).
+  String? _lastFinishedTurnId;
   String? _assistantDraft;
   String? _draftFormat;
   String? _draftArtifactPath;
@@ -1052,7 +1054,12 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
     if (_staleTurnIds.remove(tid)) return;
     // Superseded by a newer send — ignore (do not clear the new turn's draft).
     if (_turnId != null && tid != _turnId) return;
-    // Follow-up send in RPC flight — leave optimistic UI alone.
+    final status = data['status']?.toString() ?? '';
+    final workflowSavedId = data['workflowSavedId']?.toString();
+    if (status == 'ok') {
+      _lastFinishedTurnId = tid;
+    }
+    // Follow-up send in RPC flight — leave optimistic UI alone (still record ok turn above).
     if (_sending) return;
     setState(() {
       final draft = _assistantDraft?.trim();
@@ -1083,6 +1090,123 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
     // Soft-fallback may recover; refresh predicted seed when live chip absent.
     unawaited(_seedRouteChip());
     _scrollToEnd();
+    if (workflowSavedId != null && workflowSavedId.isNotEmpty) {
+      _showWorkflowSavedSnack(
+        AppLocalizations.of(context).chatWorkflowAutoSaved(workflowSavedId),
+        workflowSavedId,
+      );
+    }
+  }
+
+  void _showWorkflowSavedSnack(String message, String workflowId) {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: SnackBarAction(
+          label: l10n.chatOpenWorkflow,
+          onPressed: () => _openWorkflowEditor(workflowId),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openWorkflowEditor(String workflowId) async {
+    if (!mounted || workflowId.isEmpty) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => WorkflowEditorPage(
+          session: widget.session,
+          workflowId: workflowId,
+        ),
+      ),
+    );
+  }
+
+  Future<({bool confirmed, bool suggestKeyword})> _confirmSaveWorkflowFromTurn() async {
+    final l10n = AppLocalizations.of(context);
+    var suggestKeyword = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setLocal) {
+            return AlertDialog(
+              title: Text(l10n.chatSaveWorkflowTurnConfirmTitle),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l10n.chatSaveWorkflowTurnConfirmBody),
+                  const SizedBox(height: 12),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: Text(
+                      l10n.chatSaveWorkflowSuggestKeyword,
+                      style: Theme.of(ctx).textTheme.bodyMedium,
+                    ),
+                    value: suggestKeyword,
+                    onChanged: (v) => setLocal(() => suggestKeyword = v == true),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(l10n.chatCancel),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(l10n.chatSaveWorkflowTurn),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    return (confirmed: confirmed == true, suggestKeyword: suggestKeyword);
+  }
+
+  Future<void> _saveLastTurnAsWorkflow() async {
+    final home = widget.session.session;
+    final accountId = widget.session.accountId;
+    final l10n = AppLocalizations.of(context);
+    final turnId = _lastFinishedTurnId;
+    final sessionId = _sessionId;
+    if (home == null || accountId == null || turnId == null || turnId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.chatSaveWorkflowTurnNone)),
+      );
+      return;
+    }
+    final dialog = await _confirmSaveWorkflowFromTurn();
+    if (!dialog.confirmed || !mounted) return;
+    try {
+      final body = await home.putWorkflowFromTurn(
+        accountId: accountId,
+        turnId: turnId,
+        sessionId: sessionId,
+        suggestKeyword: dialog.suggestKeyword,
+      );
+      if (!mounted) return;
+      if (body['ok'] != true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(body['message']?.toString() ?? 'Save failed')),
+        );
+        return;
+      }
+      final wid = body['id']?.toString() ?? '';
+      _showWorkflowSavedSnack(
+        l10n.chatSaveWorkflowTurnDone(wid),
+        wid,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   void _armPendingScheduleExpiry(Map<String, dynamic>? pending) {
@@ -1724,6 +1848,13 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
                     value: 'rename',
                     enabled: canAct,
                   ),
+                if (!_singleThread)
+                  tile(
+                    icon: Icons.account_tree_outlined,
+                    label: l10n.chatSaveWorkflowTurn,
+                    value: 'save-workflow',
+                    enabled: _sessionId != null && _lastFinishedTurnId != null,
+                  ),
                 tile(
                   icon: Icons.delete_sweep_outlined,
                   label: l10n.chatEmptyAction,
@@ -1769,6 +1900,8 @@ class _ChatTabState extends State<ChatTab> with WidgetsBindingObserver {
         sessionId: _sessionId,
         currentTitle: _threadTitle(l10n),
       );
+    } else if (action == 'save-workflow') {
+      await _saveLastTurnAsWorkflow();
     } else if (action == 'empty') {
       await _emptyChat();
     } else if (action == 'archive') {

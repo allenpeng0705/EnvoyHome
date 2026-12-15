@@ -409,6 +409,16 @@ export default {
   "chat.needProfile": "Add a profile first, then come back to chat.",
   "chat.needProfileHint": "Loopback Settings chat — or enable Telegram under Channels.",
   "chat.empty": "No messages yet — say hello to your home agent.",
+  "chat.saveWorkflowTurn": "Save last turn as workflow",
+  "chat.saveWorkflowTurnNone": "No finished turn to save — run a chat turn with tools first.",
+  "chat.saveWorkflowTurnConfirmTitle": "Save as workflow?",
+  "chat.saveWorkflowTurnConfirmBody":
+    "Creates a disabled workflow from the last turn’s tool steps. Review and enable it under Workflows.",
+  "chat.saveWorkflowSuggestKeyword":
+    "Add a spoken keyword phrase (workflow stays disabled until you turn it on)",
+  "chat.saveWorkflowTurnDone": "Workflow saved (disabled): {id}",
+  "chat.workflowAutoSaved": "Workflow auto-saved (disabled): {id}",
+  "chat.openWorkflow": "Open in Workflows",
   "chat.placeholder": "Message the home agent…",
   "chat.thinking": "Thinking…",
   "chat.thought": "Thinking",
@@ -1079,6 +1089,9 @@ export default {
   "memory.flushReview": "Flush / review",
   "memory.flushEnabled": "Flush enabled",
   "memory.reviewEnabled": "Review enabled",
+  "memory.workflowAutoSaveFromAgent": "Auto-save chat pipelines as workflows",
+  "memory.workflowAutoSaveHint":
+    "After a successful attended chat with two or more workflow tools (or when you say “save as workflow”), EnvoyHome saves a disabled workflow to this account. Explicit Save in Workflows is unchanged.",
   "memory.sessionRetention": "Session retention (days)",
   "memory.saveSettings": "Save memory settings",
   "memory.caps": "Standing notes",
@@ -1389,6 +1402,13 @@ export default {
     "What it does: Prep a small sales table (normalize / filter / top_n or a pipeline), render a bar chart PNG (and optionally Mermaid/table PNGs), then export a pptx with visual-fidelity layouts plus speaker notes. Prefer core → local SQL (DuckDB when ready) → Owner MCP for remote/SaaS BI.",
   "workflows.howtoDeckHint":
     "What you’ll see: table_transform (prep ops / pipeline) → chart_table (fixed output/charts/demo-sales.png) → export_document pptx. Joins/SQL: Install DuckDB under System → Files, then sql_load / sql_query. Remote sheets: Owner MCP. Practice only.",
+  "workflows.howtoDataPipeline": "Data pipeline sample",
+  "workflows.howtoDataPipelineWhat":
+    "What it does: Normalize a small sales table, chart it, then export CSV + XLSX — the same core path as samples/workflows/reference_data_pipeline.yml (Design §7.2.1).",
+  "workflows.howtoDataPipelineHint":
+    "What you’ll see: table_transform → chart_table (args_from preview) → export_document (csv + xlsx). For CSV ingest + sql_* see the repo sample reference_data_pipeline_sql.yml. Practice only.",
+  "workflows.howtoLoadedDataPipeline":
+    "Data pipeline sample opened in the editor. Rename the id before Save. Match the repo reference under samples/workflows/ when you want documents/sample-sales.csv.",
   "workflows.howtoLoadedDeck":
     "Deck/data sample opened in the editor. Rename the id before Save. Chart path is fixed at output/charts/demo-sales.png so the pptx step can embed it.",
   "workflows.howtoSql": "SQL join sample (DuckDB)",

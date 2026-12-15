@@ -390,6 +390,10 @@ export default {
   "homeChat.banner": "ホームチャット — スマートホームツール有効。操作には承認の許可が必要です。",
   "smarthome.talkToHome": "家と話す",
   "smarthome.connectHaHint": "接続 → Home Assistant で設定するとホームチャットが使えます。",
+  "chat.saveWorkflowTurn": "Save last turn as workflow",
+  "chat.saveWorkflowTurnNone": "No finished turn to save — run a chat turn with tools first.",
+  "chat.saveWorkflowTurnDone": "Workflow saved (disabled): {id}. Open Workflows to review.",
+  "chat.workflowAutoSaved": "Workflow auto-saved (disabled): {id}. Review under Workflows.",
   "chat.placeholder": "ホームエージェントにメッセージ…",
   "chat.liveEvents": "ライブイベント",
   "chat.sessionLabel": "デスクトップ・ループバック · セッション",
@@ -817,6 +821,9 @@ export default {
   "memory.flushReview": "フラッシュ / レビュー",
   "memory.flushEnabled": "フラッシュ有効",
   "memory.reviewEnabled": "レビュー有効",
+  "memory.workflowAutoSaveFromAgent": "Auto-save chat pipelines as workflows",
+  "memory.workflowAutoSaveHint":
+    "After a successful attended chat with two or more workflow tools (or when you say “save as workflow”), EnvoyHome saves a disabled workflow to this account. Explicit Save in Workflows is unchanged.",
   "memory.sessionRetention": "セッション保持（日）",
   "memory.saveSettings": "記憶設定を保存",
   "memory.caps": "常駐ノート",
@@ -1360,6 +1367,13 @@ export default {
     "表示：table_transform → chart_table（output/charts/demo-sales.png）→ export_document pptx。結合/SQL はシステム → ファイルで DuckDB 後に sql_load/sql_query。リモートは Owner MCP。練習用。",
   "workflows.howtoLoadedDeck":
     "デッキ/データサンプルを開きました。保存前に id を変更。チャートパスは output/charts/demo-sales.png。",
+  "workflows.howtoDataPipeline": "Data pipeline sample",
+  "workflows.howtoDataPipelineWhat":
+    "What it does: Normalize a small sales table, chart it, then export CSV + XLSX — the same core path as samples/workflows/reference_data_pipeline.yml (Design §7.2.1).",
+  "workflows.howtoDataPipelineHint":
+    "What you’ll see: table_transform → chart_table (args_from preview) → export_document (csv + xlsx). For CSV ingest + sql_* see the repo sample reference_data_pipeline_sql.yml. Practice only.",
+  "workflows.howtoLoadedDataPipeline":
+    "Data pipeline sample opened in the editor. Rename the id before Save. Match the repo reference under samples/workflows/ when you want documents/sample-sales.csv.",
   "workflows.howtoWeb": "Web クリップのサンプル",
   "workflows.howtoWebWhat": "動作：「ページをクリップ」「URL を要約」と言われたら、エージェントが https://example.com/ を Markdown（web_extract）で取得し、要約して documents/web-clip.md に保存し、knowledge/ に昇格します。",
   "workflows.howtoWebHint": "流れ：web_extract → llm_summarize ({{step.extract.markdown}}) → write_file → promote_knowledge。先に接続で Web 検索を有効化。必要なら YAML の URL を変更。練習用です。",

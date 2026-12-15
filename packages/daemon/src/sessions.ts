@@ -5,8 +5,23 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { HomePaths } from "./home-paths.js";
 import type { SessionPlan } from "./plan-execute.js";
+import type { TurnOrigin } from "@envoyhome/harness-host";
 
 export type SessionPurpose = "general" | "home" | "schedules";
+
+/** Last attended turn tool trace for explicit `putWorkflowFromTurn` when archive evicted (§7.2.3). */
+export interface LastWorkflowMaterializeHint {
+  turnId: string;
+  at: string;
+  userText: string;
+  origin: TurnOrigin;
+  steps: Array<{
+    name: string;
+    args: Record<string, unknown>;
+    ok: boolean;
+    resultText?: string;
+  }>;
+}
 
 /** Multi-round home offer awaiting “是的” / denial (Design §5.7.8). */
 export interface PendingHomeProposal {
@@ -68,6 +83,8 @@ export interface SessionMeta {
   memoryFlushCompactionCount?: number;
   /** Soft-hide from Recents; transcript kept on disk until remove. */
   archivedAt?: string;
+  /** Fallback for `home.putWorkflowFromTurn` when in-memory archive expired (one turn per session). */
+  lastWorkflowMaterialize?: LastWorkflowMaterializeHint;
 }
 
 export class SessionStore {
@@ -160,6 +177,8 @@ export class SessionStore {
       } | null;
       /** Pass `null` to clear an attended session plan. */
       sessionPlan?: SessionPlan | null;
+      /** Pass `null` to clear last workflow materialize hint. */
+      lastWorkflowMaterialize?: LastWorkflowMaterializeHint | null;
     },
   ): Promise<SessionMeta | undefined> {
     const meta = await this.get(accountId, sessionId);
@@ -209,6 +228,14 @@ export class SessionStore {
         delete meta.sessionPlan;
       } else {
         meta.sessionPlan = next;
+      }
+    }
+    if ("lastWorkflowMaterialize" in patch) {
+      const next = patch.lastWorkflowMaterialize;
+      if (next === undefined || next === null) {
+        delete meta.lastWorkflowMaterialize;
+      } else {
+        meta.lastWorkflowMaterialize = next;
       }
     }
     meta.updatedAt = new Date().toISOString();

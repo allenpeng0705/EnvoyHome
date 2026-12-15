@@ -16,6 +16,7 @@ export interface MemoryScreenData {
   pendingLearnCap: number;
   flushEnabled: boolean;
   reviewEnabled: boolean;
+  workflowAutoSaveFromAgent?: boolean;
   backendId: string;
   /** Knowledge-RAG — Doc KB / KnowYou / embed (Settings Memory surface). */
   knowledgeSectionCount?: number;

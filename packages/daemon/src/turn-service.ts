@@ -40,6 +40,12 @@ import {
 import { isFilesystemRoot, PathJailError, resolveSandboxPath, safeJoin } from "./fs-jail.js";
 import { isHarnessAgentSystemPromptLeak } from "./home-agent-session.js";
 import type { HomePaths } from "./home-paths.js";
+import { WorkflowTurnTraceStore } from "./workflow-turn-trace.js";
+import {
+  WORKFLOW_AUTO_SAVE_PHRASE,
+  workflowYamlFromToolTrace,
+} from "./workflow-trace-materialize.js";
+import { workflowToolNameSet } from "./workflow-tools.js";
 import { turnLiveness } from "./turn-liveness.js";
 import { listSandboxDir, searchSandboxFiles } from "./sandbox-fs-browse.js";
 import type { WebSearchService } from "./web-search.js";
@@ -61,7 +67,8 @@ import {
   shouldSpillThinClientLink,
   summarizeForLinkBubble,
 } from "./output-format.js";
-import type { SessionStore } from "./sessions.js";
+import type { LastWorkflowMaterializeHint, SessionStore } from "./sessions.js";
+import type { TracedToolStep } from "./workflow-trace-materialize.js";
 import type { ProviderStore } from "./providers-store.js";
 import type { HarnessStore } from "./harness-store.js";
 import type { AccountStore } from "./accounts.js";
@@ -135,6 +142,8 @@ export interface TurnCompleteInfo {
   accountId: string;
   status: "ok" | "cancelled" | "error";
   replyText: string;
+  /** Set when §7.2.2 auto materialize wrote an account workflow (disabled). */
+  workflowSavedId?: string;
   channel?: string;
   rawRef?: string;
   origin: TurnOrigin;
@@ -322,6 +331,7 @@ export class TurnService {
   private localEngine: import("./local-engine/service.js").LocalEngineService | null =
     null;
   private strata: import("./local-engine/strata-service.js").StrataService | null = null;
+  private readonly workflowTraces = new WorkflowTurnTraceStore();
 
   constructor(
     private readonly paths: HomePaths,
@@ -2134,6 +2144,229 @@ ${lines.join("\n")}
     });
   }
 
+  /** When harness runs plannedTools only, tool_call deltas may be absent — backfill for §7.2.2. */
+  private backfillPlannedToolTrace(
+    turnId: string,
+    planned: Array<{ tool: string; args: unknown }>,
+  ): void {
+    const row = this.workflowTraces.get(turnId);
+    if (!row || row.steps.length > 0) return;
+    for (const p of planned) {
+      const args =
+        p.args && typeof p.args === "object" && !Array.isArray(p.args)
+          ? (p.args as Record<string, unknown>)
+          : {};
+      this.workflowTraces.recordToolCall(turnId, p.tool, JSON.stringify(args));
+      this.workflowTraces.recordToolResult(turnId, p.tool, '{"ok":true}');
+    }
+  }
+
+  private static readonly WORKFLOW_META_MAX_STEPS = 12;
+  private static readonly WORKFLOW_META_RESULT_CHARS = 4_000;
+  private static readonly WORKFLOW_META_ARG_VALUE_CHARS = 500;
+
+  private traceStepsForSessionMeta(steps: TracedToolStep[]): LastWorkflowMaterializeHint["steps"] {
+    const trimVal = (v: unknown): unknown => {
+      if (typeof v === "string") {
+        return v.length > TurnService.WORKFLOW_META_ARG_VALUE_CHARS
+          ? `${v.slice(0, TurnService.WORKFLOW_META_ARG_VALUE_CHARS)}…`
+          : v;
+      }
+      if (Array.isArray(v)) {
+        return v.slice(0, 24).map(trimVal);
+      }
+      if (v && typeof v === "object") {
+        const out: Record<string, unknown> = {};
+        for (const [k, val] of Object.entries(v as Record<string, unknown>).slice(0, 32)) {
+          out[k] = trimVal(val);
+        }
+        return out;
+      }
+      return v;
+    };
+    return steps.slice(0, TurnService.WORKFLOW_META_MAX_STEPS).map((s) => ({
+      name: s.name,
+      args: trimVal(s.args) as Record<string, unknown>,
+      ok: s.ok,
+      ...(s.resultText !== undefined
+        ? {
+            resultText: s.resultText.slice(0, TurnService.WORKFLOW_META_RESULT_CHARS),
+          }
+        : {}),
+    }));
+  }
+
+  private async persistLastWorkflowMaterialize(input: {
+    accountId: string;
+    sessionId: string;
+    turnId: string;
+  }): Promise<void> {
+    const trace = this.workflowTraces.getArchived(input.turnId);
+    if (!trace || trace.origin !== "attended" || trace.steps.length === 0) return;
+    const hint: LastWorkflowMaterializeHint = {
+      turnId: input.turnId,
+      at: new Date().toISOString(),
+      userText: trace.userText.slice(0, 2_000),
+      origin: trace.origin,
+      steps: this.traceStepsForSessionMeta(trace.steps),
+    };
+    await this.sessions.patchMeta(input.accountId, input.sessionId, {
+      lastWorkflowMaterialize: hint,
+    });
+  }
+
+  private async materializeWorkflowPut(input: {
+    accountId: string;
+    trace: import("./workflow-turn-trace.js").TurnTraceState;
+    minEligible: number;
+    suggestKeyword: boolean;
+    source: "auto" | "explicit";
+  }): Promise<{ id: string; replaced: boolean } | undefined> {
+    const known = await workflowToolNameSet({
+      skills: this.skills,
+      channels: this.channels,
+      webSearch: this.webSearch,
+      browserControl: this.browserControl,
+      mcpHub: this.mcpHub,
+    });
+    const built = workflowYamlFromToolTrace({
+      steps: input.trace.steps,
+      userText: input.trace.userText,
+      knownTools: known,
+      minEligible: input.minEligible,
+      suggestKeyword: input.suggestKeyword,
+      ...(input.source === "explicit"
+        ? {
+            yamlComment:
+              `# Explicit save from chat turn (Design §7.2.3). Review before enabling.`,
+          }
+        : {}),
+    });
+    if (!built) return undefined;
+
+    const replaced =
+      this.workflows.getDef(built.id, input.accountId) !== null;
+    try {
+      await this.workflows.put(built.yaml, input.accountId, known);
+      this.emit("home:workflow-auto-saved", {
+        accountId: input.accountId,
+        workflowId: built.id,
+        enabled: false,
+        source: input.source,
+        at: new Date().toISOString(),
+      });
+      return { id: built.id, replaced };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** §7.2.3 — explicit materialize from archived turn trace (no Memory toggle). */
+  async putWorkflowFromTurn(input: {
+    accountId: string;
+    turnId: string;
+    sessionId?: string;
+    suggestKeyword?: boolean;
+  }): Promise<
+    | { ok: true; id: string; replaced: boolean }
+    | { ok: false; code: string; message: string }
+  > {
+    let trace = this.workflowTraces.getArchived(input.turnId);
+    if (!trace && input.sessionId?.trim()) {
+      const meta = await this.sessions.get(input.accountId, input.sessionId.trim());
+      const hint = meta?.lastWorkflowMaterialize;
+      if (hint?.turnId === input.turnId && hint.origin === "attended") {
+        trace = {
+          accountId: input.accountId,
+          userText: hint.userText,
+          origin: hint.origin,
+          steps: hint.steps.map((s) => ({
+            name: s.name,
+            args: { ...s.args },
+            ok: s.ok,
+            ...(s.resultText !== undefined ? { resultText: s.resultText } : {}),
+          })),
+        };
+      }
+    }
+    if (!trace) {
+      return {
+        ok: false,
+        code: "bad_params",
+        message: "envoyhome.workflow_trace_not_found",
+      };
+    }
+    if (trace.accountId !== input.accountId) {
+      return {
+        ok: false,
+        code: "bad_params",
+        message: "envoyhome.account_not_bound",
+      };
+    }
+    if (trace.origin !== "attended") {
+      return {
+        ok: false,
+        code: "bad_params",
+        message: "envoyhome.workflow_trace_unattended",
+      };
+    }
+    const put = await this.materializeWorkflowPut({
+      accountId: input.accountId,
+      trace,
+      minEligible: 1,
+      suggestKeyword: input.suggestKeyword === true,
+      source: "explicit",
+    });
+    if (!put) {
+      return {
+        ok: false,
+        code: "bad_params",
+        message: "envoyhome.workflow_trace_not_materializable",
+      };
+    }
+    return { ok: true, id: put.id, replaced: put.replaced };
+  }
+
+  /** Design §7.2.2 — opt-in auto putWorkflow after successful attended multi-tool turns. */
+  private async maybeAutoSaveWorkflowFromAgent(input: {
+    turnId: string;
+    accountId: string;
+    sessionId: string;
+    status: "ok" | "cancelled" | "error";
+    callerKind: string;
+  }): Promise<string | undefined> {
+    if (input.status !== "ok") {
+      this.workflowTraces.clear(input.turnId);
+      return undefined;
+    }
+    this.workflowTraces.archive(input.turnId);
+    await this.persistLastWorkflowMaterialize({
+      accountId: input.accountId,
+      sessionId: input.sessionId,
+      turnId: input.turnId,
+    });
+    const trace = this.workflowTraces.take(input.turnId);
+    if (!trace) return undefined;
+    if (trace.origin !== "attended") return undefined;
+    if (input.callerKind === "schedule") return undefined;
+
+    const policy = await this.policy.get(input.accountId);
+    if (policy.workflowAutoSaveFromAgent !== true) return undefined;
+
+    const phrase = WORKFLOW_AUTO_SAVE_PHRASE.test(trace.userText);
+    const multiTool = trace.steps.filter((s) => s.ok).length >= 2;
+    if (!phrase && !multiTool) return undefined;
+
+    const put = await this.materializeWorkflowPut({
+      accountId: input.accountId,
+      trace,
+      minEligible: 2,
+      suggestKeyword: false,
+      source: "auto",
+    });
+    return put?.id;
+  }
+
   private async finishTurn(info: TurnCompleteInfo): Promise<void> {
     if (finished.has(info.turnId)) {
       active.delete(info.turnId);
@@ -2190,6 +2423,7 @@ ${lines.join("\n")}
       ...(preview ? { preview } : {}),
       ...(info.deviceId ? { deviceId: info.deviceId } : {}),
       ...(locale ? { locale } : {}),
+      ...(info.workflowSavedId ? { workflowSavedId: info.workflowSavedId } : {}),
     });
     if (info.status === "ok") {
       void this.maybeAfterTurnEnrich(info);
@@ -2689,6 +2923,11 @@ ${lines.join("\n")}
     const toolPolicy =
       input.toolPolicyOverride ?? account?.toolPolicy ?? "standard";
     const origin = deriveOrigin(input.callerKind, input.origin);
+    this.workflowTraces.start(input.turnId, {
+      accountId: input.accountId,
+      userText: input.text,
+      origin,
+    });
     const forceLocal = await this.resolveForceLocal(
       input.accountId,
       input.text,
@@ -3233,6 +3472,11 @@ ${lines.join("\n")}
           }
           if (ev.kind === "tool_call") {
             toolsDispatched = true;
+            this.workflowTraces.recordToolCall(
+              input.turnId,
+              ev.tool ?? "unknown",
+              ev.text,
+            );
             if (ev.toolInvokeStyle) {
               recordToolInvokeStyle(
                 provider.lastPick()?.provider.id ?? "unknown",
@@ -3251,6 +3495,11 @@ ${lines.join("\n")}
             });
           }
           if (ev.kind === "tool_result") {
+            this.workflowTraces.recordToolResult(
+              input.turnId,
+              ev.tool ?? "unknown",
+              ev.text,
+            );
             this.emit("home:turn-delta", {
               turnId: input.turnId,
               sessionId: input.sessionId,
@@ -3593,6 +3842,21 @@ ${lines.join("\n")}
         err instanceof Error ? err.stack ?? err.message : err,
       );
     } finally {
+      if (
+        status === "ok" &&
+        !input.abort.signal.aborted &&
+        input.plannedTools &&
+        input.plannedTools.length > 0
+      ) {
+        this.backfillPlannedToolTrace(input.turnId, input.plannedTools);
+      }
+      const workflowSavedId = await this.maybeAutoSaveWorkflowFromAgent({
+        turnId: input.turnId,
+        accountId: input.accountId,
+        sessionId: input.sessionId,
+        status: input.abort.signal.aborted ? "cancelled" : status,
+        callerKind: input.callerKind,
+      });
       await this.finishTurn({
         turnId: input.turnId,
         sessionId: input.sessionId,
@@ -3600,6 +3864,7 @@ ${lines.join("\n")}
         status: input.abort.signal.aborted ? "cancelled" : status,
         replyText,
         origin,
+        ...(workflowSavedId ? { workflowSavedId } : {}),
         ...(turnErrorSummary && status === "error" ? { errorSummary: turnErrorSummary } : {}),
         ...(input.channel !== undefined ? { channel: input.channel } : {}),
         ...(input.rawRef !== undefined ? { rawRef: input.rawRef } : {}),
@@ -3669,6 +3934,10 @@ ${lines.join("\n")}
   }
 
   /** Tests: let background turns finish (or abort) before deleting stateDir. */
+  __dropWorkflowArchivedForTests(turnId: string): void {
+    this.workflowTraces.dropArchivedForTests(turnId);
+  }
+
   async drainForTests(ms = 4_000): Promise<void> {
     const belongs = (id: string) => active.get(id)?.turnService === this;
     const deadline = Date.now() + ms;

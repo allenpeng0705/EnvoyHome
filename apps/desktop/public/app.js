@@ -242,6 +242,61 @@ steps:
     y: 80
 `;
 
+/** Reference §7.2.1 path: clean table → chart → export (mirrors samples/workflows/reference_data_pipeline.yml). */
+const WORKFLOW_HOWTO_DATA_PIPELINE = `id: demo_data_pipeline
+enabled: false
+match:
+  keywords: ["data pipeline sample", "reference data pipeline"]
+steps:
+  - id: prep
+    type: tool
+    name: table_transform
+    args:
+      op: normalize
+      markdown: |
+        | Region | Sales |
+        |--------|------:|
+        | North | 12 |
+        | South | 9 |
+        | East | 15 |
+        | North | 12 |
+    x: 40
+    y: 80
+  - id: chart
+    type: tool
+    name: chart_table
+    args_from:
+      markdown: step.prep.preview
+    args:
+      chartType: bar
+      title: Sales by region (cleaned)
+      path: output/charts/demo-data-pipeline.png
+    x: 300
+    y: 80
+  - id: export_csv
+    type: tool
+    name: export_document
+    args_from:
+      markdown: step.prep.preview
+    args:
+      format: csv
+      title: Cleaned sales
+      path: output/exports/demo-data-pipeline.csv
+    x: 560
+    y: 80
+  - id: export_xlsx
+    type: tool
+    name: export_document
+    args_from:
+      markdown: step.prep.preview
+    args:
+      format: xlsx
+      title: Cleaned sales
+      path: output/exports/demo-data-pipeline.xlsx
+    x: 560
+    y: 200
+`;
+
 /**
  * Offline SQL join demo — greyed in UI until DuckDB ready (catalogue available).
  * Prefer after core table_transform when a true join is needed (Design §9.5k / P2-S).
@@ -2558,6 +2613,8 @@ const chatTurnsInFlight = new Set();
 const chatStaleTurnIds = new Set();
 /** sessionId → turnId we currently expect (follow-up send / finish races). */
 const chatExpectedTurnBySession = new Map();
+/** @type {Map<string, { turnId: string, workflowSavedId?: string }>} */
+const chatLastFinishedTurnBySession = new Map();
 /** Bumped on optimistic send so in-flight hydrates cannot wipe newer bubbles. */
 let chatTranscriptEpoch = 0;
 /**
@@ -3803,6 +3860,12 @@ function chatChromeHtml(isHome, currentTitle, sessionsCollapsed) {
             label: t("chat.renameAction"),
             iconHtml: chatRenameIconSvg(15),
           })}
+          ${chatMenuItemHtml({
+            actionAttr: "data-trash-action",
+            actionValue: "save-workflow",
+            label: t("chat.saveWorkflowTurn"),
+            iconHtml: chatArchiveIconSvg(15),
+          })}
           ${chatMenuSepHtml()}
           ${chatMenuItemHtml({
             actionAttr: "data-trash-action",
@@ -4389,6 +4452,9 @@ function setStatus(text) {
 }
 
 let toastTimer = 0;
+/** @type {string | null} */
+let pendingWorkflowOpenId = null;
+
 function showToast(message, kind = "ok") {
   const el = document.getElementById("toast");
   if (!el) return;
@@ -4399,6 +4465,101 @@ function showToast(message, kind = "ok") {
   toastTimer = setTimeout(() => {
     el.hidden = true;
   }, 4200);
+}
+
+/** Workflow save toast with one-tap open in Workflows editor. */
+function showWorkflowSavedToast(message, workflowId) {
+  const el = document.getElementById("toast");
+  if (!el || !workflowId) {
+    showToast(message, "ok");
+    return;
+  }
+  el.hidden = false;
+  el.className = "toast ok toast-with-action";
+  el.replaceChildren();
+  const text = document.createElement("span");
+  text.className = "toast-text";
+  text.textContent = message;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "toast-action";
+  btn.textContent = t("chat.openWorkflow");
+  btn.addEventListener("click", () => {
+    el.hidden = true;
+    void openWorkflowInEditor(workflowId);
+  });
+  el.append(text, btn);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.hidden = true;
+  }, 6500);
+}
+
+async function openWorkflowInEditor(workflowId) {
+  const wid = String(workflowId || "").trim();
+  if (!wid) return;
+  pendingWorkflowOpenId = wid;
+  await showView("workflows");
+}
+
+/**
+ * Confirm explicit save from chat; optional keyword phrase in YAML.
+ * @returns {Promise<{ ok: boolean, suggestKeyword?: boolean }>}
+ */
+function saveWorkflowFromTurnDialog() {
+  return new Promise((resolve) => {
+    const backdrop = document.createElement("div");
+    backdrop.className = "modal-backdrop wf-prompt-backdrop";
+    backdrop.setAttribute("role", "presentation");
+    let closed = false;
+    let suggestKeyword = false;
+    backdrop.innerHTML = `
+      <div class="modal-card wf-prompt-card confirm-dialog-card" role="dialog" aria-modal="true" aria-labelledby="save-wf-turn-title">
+        <h2 id="save-wf-turn-title">${escapeHtml(t("chat.saveWorkflowTurnConfirmTitle"))}</h2>
+        <div class="confirm-dialog-copy">
+          <p class="confirm-dialog-body">${escapeHtml(t("chat.saveWorkflowTurnConfirmBody"))}</p>
+          <label class="row save-wf-keyword-row">
+            <input type="checkbox" id="save-wf-suggest-keyword" />
+            <span>${escapeHtml(t("chat.saveWorkflowSuggestKeyword"))}</span>
+          </label>
+        </div>
+        <div class="row wf-prompt-actions">
+          <button type="button" class="secondary" data-confirm-cancel>${escapeHtml(t("workflows.cancel"))}</button>
+          <button type="button" data-confirm-ok>${escapeHtml(t("chat.saveWorkflowTurn"))}</button>
+        </div>
+      </div>`;
+    const finish = (value) => {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener("keydown", onKeydown, true);
+      backdrop.remove();
+      resolve(value);
+    };
+    const onKeydown = (ev) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        finish({ ok: false });
+      }
+    };
+    backdrop.querySelector("#save-wf-suggest-keyword")?.addEventListener("change", (ev) => {
+      const t0 = /** @type {HTMLInputElement} */ (ev.target);
+      suggestKeyword = t0.checked;
+    });
+    backdrop.querySelector("[data-confirm-cancel]")?.addEventListener("click", () =>
+      finish({ ok: false }),
+    );
+    backdrop.querySelector("[data-confirm-ok]")?.addEventListener("click", () => {
+      const cb = backdrop.querySelector("#save-wf-suggest-keyword");
+      const checked = cb instanceof HTMLInputElement ? cb.checked : suggestKeyword;
+      finish({ ok: true, suggestKeyword: checked });
+    });
+    backdrop.addEventListener("click", (ev) => {
+      if (ev.target === backdrop) finish({ ok: false });
+    });
+    document.addEventListener("keydown", onKeydown, true);
+    document.body.appendChild(backdrop);
+    backdrop.querySelector("#save-wf-suggest-keyword")?.focus();
+  });
 }
 
 /** User-chosen host:port tokens — same band as daemon `normalizeUserPairingToken`. */
@@ -4787,6 +4948,20 @@ function connect() {
                 if (data?.status === "error") {
                   log.push({ role: "system", text: t("chat.turnFailed") });
                   showToast(t("chat.turnFailed"), "err");
+                }
+                if (sid && finishedTurn && data?.status === "ok") {
+                  chatLastFinishedTurnBySession.set(sid, {
+                    turnId: finishedTurn,
+                    ...(typeof data.workflowSavedId === "string"
+                      ? { workflowSavedId: data.workflowSavedId }
+                      : {}),
+                  });
+                }
+                if (typeof data?.workflowSavedId === "string" && data.workflowSavedId) {
+                  showWorkflowSavedToast(
+                    t("chat.workflowAutoSaved", { id: data.workflowSavedId }),
+                    data.workflowSavedId,
+                  );
                 }
                 if (
                   isChatSurface(activeView) &&
@@ -8637,6 +8812,38 @@ async function showView(id) {
           if (action === "rename") {
             setTrashMenuOpen(false);
             await runRenameCurrent();
+            return;
+          }
+          if (action === "save-workflow") {
+            setTrashMenuOpen(false);
+            if (isHome) return;
+            const sid = readChatSessionId(purpose);
+            const last = sid ? chatLastFinishedTurnBySession.get(sid) : undefined;
+            if (!last?.turnId) {
+              showToast(t("chat.saveWorkflowTurnNone"), "err");
+              return;
+            }
+            const confirmed = await saveWorkflowFromTurnDialog();
+            if (!confirmed.ok) return;
+            const ans = await rpc("home.putWorkflowFromTurn", {
+              accountId: aid,
+              turnId: last.turnId,
+              ...(sid ? { sessionId: sid } : {}),
+              ...(confirmed.suggestKeyword ? { suggestKeyword: true } : {}),
+            });
+            if (ans.error) {
+              showToast(errMsg(ans), "err");
+              return;
+            }
+            const wid = ans.result?.id;
+            if (wid) {
+              showWorkflowSavedToast(
+                t("chat.saveWorkflowTurnDone", { id: String(wid) }),
+                String(wid),
+              );
+            } else {
+              showToast(t("chat.saveWorkflowTurnDone", { id: "workflow" }), "ok");
+            }
             return;
           }
           setTrashMenuOpen(false);
@@ -13499,6 +13706,7 @@ async function showView(id) {
           .join("");
         const flushOn = mem.flushEnabled !== false;
         const reviewOn = mem.reviewEnabled !== false;
+        const workflowAutoSaveOn = mem.workflowAutoSaveFromAgent === true;
         const retention = mem.sessionRetentionDays ?? 180;
         const noteLabel = (path) => {
           const p = String(path || "");
@@ -13780,6 +13988,11 @@ async function showView(id) {
               <input type="checkbox" name="reviewEnabled" ${reviewOn ? "checked" : ""} />
               <span>${escapeHtml(t("memory.reviewEnabled"))}</span>
             </label>
+            <label class="mem-check">
+              <input type="checkbox" name="workflowAutoSaveFromAgent" ${workflowAutoSaveOn ? "checked" : ""} />
+              <span>${escapeHtml(t("memory.workflowAutoSaveFromAgent"))}</span>
+            </label>
+            <p class="muted mem-caps-hint">${escapeHtml(t("memory.workflowAutoSaveHint"))}</p>
             <label>${escapeHtml(t("memory.sessionRetention"))} <input name="sessionRetentionDays" type="number" min="0" value="${retention}" /></label>
             <button type="submit">${escapeHtml(t("memory.saveSettings"))}</button>
           </form>
@@ -13947,6 +14160,7 @@ async function showView(id) {
             accountId: aid,
             flushEnabled: fd.get("flushEnabled") === "on",
             reviewEnabled: fd.get("reviewEnabled") === "on",
+            workflowAutoSaveFromAgent: fd.get("workflowAutoSaveFromAgent") === "on",
             sessionRetentionDays: Number(fd.get("sessionRetentionDays")),
           });
           if (ans.error) {
@@ -14297,6 +14511,24 @@ async function showView(id) {
               <details class="wf-demo-yaml">
                 <summary>${escapeHtml(t("workflows.howtoViewYaml"))}</summary>
                 <pre class="skill-howto-md"><code>${escapeHtml(WORKFLOW_HOWTO_DECK)}</code></pre>
+              </details>
+            </div>
+            <div class="wf-howto-block" data-wf-demo="data-pipeline">
+              <div class="wf-howto-head">
+                <h4 class="muted">${escapeHtml(t("workflows.howtoDataPipeline"))}</h4>
+                <span class="wf-howto-actions">
+                  <button type="button" class="secondary" id="wf-test-data-pipeline">${escapeHtml(t("workflows.howtoTest"))}</button>
+                  <button type="button" id="wf-try-data-pipeline">${escapeHtml(t("workflows.howtoTry"))}</button>
+                </span>
+              </div>
+              <p class="wf-howto-what">${escapeHtml(t("workflows.howtoDataPipelineWhat"))}</p>
+              <p class="muted wf-howto-blurb">${escapeHtml(t("workflows.howtoDataPipelineHint"))}</p>
+              <div class="wf-demo-saved" id="wf-saved-data-pipeline" hidden></div>
+              <div class="wf-demo-canvas" id="wf-demo-data-pipeline"></div>
+              <div class="wf-demo-run" id="wf-run-data-pipeline" hidden></div>
+              <details class="wf-demo-yaml">
+                <summary>${escapeHtml(t("workflows.howtoViewYaml"))}</summary>
+                <pre class="skill-howto-md"><code>${escapeHtml(WORKFLOW_HOWTO_DATA_PIPELINE)}</code></pre>
               </details>
             </div>
             <div class="wf-howto-block${sqlToolsReady ? "" : " is-disabled"}" data-wf-demo="sql">
@@ -14938,6 +15170,7 @@ async function showView(id) {
         mountHowtoDemo("linear", "wf-demo-linear", WORKFLOW_HOWTO_LINEAR);
         mountHowtoDemo("docs", "wf-demo-docs", WORKFLOW_HOWTO_DOCS);
         mountHowtoDemo("deck", "wf-demo-deck", WORKFLOW_HOWTO_DECK);
+        mountHowtoDemo("data-pipeline", "wf-demo-data-pipeline", WORKFLOW_HOWTO_DATA_PIPELINE);
         mountHowtoDemo("sql", "wf-demo-sql", WORKFLOW_HOWTO_SQL);
         mountHowtoDemo("web", "wf-demo-web", WORKFLOW_HOWTO_WEB);
 
@@ -14947,6 +15180,7 @@ async function showView(id) {
           ["linear", WORKFLOW_HOWTO_LINEAR],
           ["docs", WORKFLOW_HOWTO_DOCS],
           ["deck", WORKFLOW_HOWTO_DECK],
+          ["data-pipeline", WORKFLOW_HOWTO_DATA_PIPELINE],
           ["sql", WORKFLOW_HOWTO_SQL],
           ["web", WORKFLOW_HOWTO_WEB],
         ];
@@ -14980,7 +15214,7 @@ async function showView(id) {
         }
 
         const showDemoRunPanel = (sampleKey, html) => {
-          for (const key of ["complex", "branch", "linear", "docs", "deck", "sql", "web"]) {
+          for (const key of ["complex", "branch", "linear", "docs", "deck", "data-pipeline", "sql", "web"]) {
             const other = document.getElementById(`wf-run-${key}`);
             if (other && key !== sampleKey) {
               other.hidden = true;
@@ -15121,6 +15355,12 @@ async function showView(id) {
           openEditor("create", WORKFLOW_HOWTO_DECK.trim() + "\n", "account", { practiceDemo: true });
           setWfMsg(`<p class="muted">${escapeHtml(t("workflows.howtoLoadedDeck"))}</p>`);
         });
+        document.getElementById("wf-try-data-pipeline")?.addEventListener("click", () => {
+          openEditor("create", WORKFLOW_HOWTO_DATA_PIPELINE.trim() + "\n", "account", {
+            practiceDemo: true,
+          });
+          setWfMsg(`<p class="muted">${escapeHtml(t("workflows.howtoLoadedDataPipeline"))}</p>`);
+        });
         document.getElementById("wf-try-sql")?.addEventListener("click", () => {
           if (!sqlToolsReady) {
             setWfMsg(`<p class="le-error">${escapeHtml(t("workflows.howtoSqlNeedDuckdb"))}</p>`);
@@ -15151,6 +15391,9 @@ async function showView(id) {
         });
         document.getElementById("wf-test-deck")?.addEventListener("click", () => {
           testDemoWorkflow(WORKFLOW_HOWTO_DECK, "deck");
+        });
+        document.getElementById("wf-test-data-pipeline")?.addEventListener("click", () => {
+          testDemoWorkflow(WORKFLOW_HOWTO_DATA_PIPELINE, "data-pipeline");
         });
         document.getElementById("wf-test-sql")?.addEventListener("click", () => {
           if (!sqlToolsReady) {
@@ -15327,6 +15570,22 @@ async function showView(id) {
             await showView("workflows");
           });
         });
+        if (pendingWorkflowOpenId) {
+          const openId = pendingWorkflowOpenId;
+          pendingWorkflowOpenId = null;
+          const editBtn = el.querySelector(`[data-wf-edit="${CSS.escape(openId)}"]`);
+          if (editBtn instanceof HTMLElement) {
+            editBtn.click();
+          } else {
+            const ans = await rpc("home.getWorkflow", {
+              id: openId,
+              ...(aid ? { accountId: aid } : {}),
+            });
+            if (!ans.error) {
+              openEditor("edit", ans.result?.yaml || "", aid ? "account" : "global");
+            }
+          }
+        }
         return;
       }
       return;

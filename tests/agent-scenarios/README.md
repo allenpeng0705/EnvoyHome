@@ -18,7 +18,33 @@ lib/expect.mjs              # soft live asserts
 lib/fence.mjs               # $skillId / $proposalId substitution
 ```
 
-Roughly **100+** catalogue cases; **50+** are `live: true` and hit a **real LLM** via `pnpm agent:eval` (not CI). Includes web_search + `web_extract` / `web_research` journeys (`pnpm agent:eval:web`).
+Roughly **200+** catalogue cases; **95+** are `live: true` and hit a **real LLM** via `pnpm agent:eval` (not CI). Includes web_search + `web_extract` / `web_research` journeys (`pnpm agent:eval:web`).
+
+### Chat-with-EnvoyHome eval (what you asked for)
+
+EnvoyHome already models “user chats → assistant replies (+ tools)” as **JSON scenario packs**, not one-off ad-hoc scripts.
+
+| Layer | What it checks | Command |
+|--------|----------------|---------|
+| **Deterministic (CI)** | Scripted model or direct NL resolver / tool / catalogue surface — exact structured `expect` | `pnpm agent:scenarios` (subset of daemon tests) |
+| **Live LLM (operator)** | Real provider from `~/.envoyhome`: which tools fired + soft regex on assistant text (`honestyMatching`, `requireHonesty`) | `pnpm agent:eval` |
+
+**Coverage matrix** (pick a filter or run the whole catalogue live):
+
+| Area | Deterministic pack examples | Live eval shortcut |
+|------|----------------------------|-------------------|
+| **Scheduler** | `catalogue/schedule/*.json` (NL, `schedule` tool, schedules-purpose turn) | `pnpm agent:eval:schedule` |
+| **Normal chat + tools** | `tool-sequence.json`, `multi-round-compose.json`, `live-llm-direct.json` | `pnpm agent:eval:live-direct` |
+| **Workflow-style jobs** | `cross-tool-workflows.json`, `user-job-journeys.json`, `agent-tool-stress-journeys.json`, `workflow-auto-save-journeys.json` (`stubTurn` + live hint) | `pnpm agent:eval:workflows` / `agent:eval:jobs` |
+| **HA / home surface** | `home-journeys.json` | `pnpm agent:eval:home` |
+| **Browser / forms / outbound** | `browser-*.json`, `outbound-daily-journeys.json` | `pnpm agent:eval:browser` / `agent:eval:outbound` |
+| **Memory / KB / KnowYou** | `memory-`, `knowledge-`, `knowyou-journeys.json` | `pnpm agent:eval:kb` |
+| **MCP / exec / plan** | `mcp-`, `exec-`, `plan-execute-journeys.json` | `pnpm agent:eval:plan` |
+| **Broad slice (long)** | all `sched-*` + `gen-live-*` | `pnpm agent:eval:chat` |
+
+Compound event+reminder NL (meeting + “half hour before”) lives in `catalogue/schedule/nl-compound-reminders.json` (resolver asserts in CI; 3 cases also grade the live model).
+
+**Add a new chat eval:** drop JSON under `catalogue/{schedule|general}/`, set `mode` (`turn` = full `sendMessage` path with tool catalogue), set `"live": true` when you want `honestyMatching` / `liveTools` on a real model, then `pnpm agent:scenarios` and optionally `pnpm agent:eval`.
 
 ## Case fields
 
@@ -26,7 +52,7 @@ Roughly **100+** catalogue cases; **50+** are `live: true` and hit a **real LLM*
 |-------|--------|
 | `id` | Unique across packs |
 | `pack` | `schedule` \| `general` |
-| `mode` | `nl` \| `tool` \| `turn` \| **`compose`** (multi-round scripted model) |
+| `mode` | `nl` \| `tool` \| `turn` \| **`compose`** (multi-round scripted model) \| **`stubTurn`** (daemon `sendMessage` + stub native tools) |
 | `prompt` | User text (also used by live eval) |
 | `live` | `true` → included in live runner |
 | `purpose` | `general` \| `schedules` \| `home` (turn surface tools) |

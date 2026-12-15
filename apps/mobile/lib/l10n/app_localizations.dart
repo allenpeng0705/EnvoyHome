@@ -3081,6 +3081,54 @@ abstract class AppLocalizations {
   /// **'Wait for the current reply to finish (or cancel it).'**
   String get chatBusyTurn;
 
+  /// No description provided for @chatSaveWorkflowTurn.
+  ///
+  /// In en, this message translates to:
+  /// **'Save last turn as workflow'**
+  String get chatSaveWorkflowTurn;
+
+  /// No description provided for @chatSaveWorkflowTurnNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No finished turn to save — run a chat turn with tools first.'**
+  String get chatSaveWorkflowTurnNone;
+
+  /// No description provided for @chatSaveWorkflowTurnConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as workflow?'**
+  String get chatSaveWorkflowTurnConfirmTitle;
+
+  /// No description provided for @chatSaveWorkflowTurnConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Creates a disabled workflow from the last turn\'s tool steps. Review and enable it under Workflows.'**
+  String get chatSaveWorkflowTurnConfirmBody;
+
+  /// No description provided for @chatSaveWorkflowSuggestKeyword.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a spoken keyword phrase (workflow stays disabled until you turn it on)'**
+  String get chatSaveWorkflowSuggestKeyword;
+
+  /// No description provided for @chatSaveWorkflowTurnDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Workflow saved (disabled): {id}'**
+  String chatSaveWorkflowTurnDone(String id);
+
+  /// No description provided for @chatWorkflowAutoSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Workflow auto-saved (disabled): {id}'**
+  String chatWorkflowAutoSaved(String id);
+
+  /// No description provided for @chatOpenWorkflow.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get chatOpenWorkflow;
+
   /// No description provided for @chatEmptyAction.
   ///
   /// In en, this message translates to:
@@ -3420,7 +3468,7 @@ abstract class AppLocalizations {
   /// No description provided for @modelsSectionLocalHint.
   ///
   /// In en, this message translates to:
-  /// **'One local engine at a time for chat. Default: llama.cpp — Strata or Ollama when you need them.'**
+  /// **'One local engine at a time for chat. Strata first on desktop; llama.cpp or Ollama for lighter local chat.'**
   String get modelsSectionLocalHint;
 
   /// No description provided for @modelsAddProvider.

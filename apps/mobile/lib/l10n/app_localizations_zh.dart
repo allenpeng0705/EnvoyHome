@@ -1580,6 +1580,35 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatBusyTurn => '请等待当前回复完成（或取消）。';
 
   @override
+  String get chatSaveWorkflowTurn => '将上一轮保存为工作流';
+
+  @override
+  String get chatSaveWorkflowTurnNone => '没有可保存的已完成轮次——请先运行带工具的一轮对话。';
+
+  @override
+  String get chatSaveWorkflowTurnConfirmTitle => '保存为工作流？';
+
+  @override
+  String get chatSaveWorkflowTurnConfirmBody =>
+      '将根据上一轮的工具步骤创建一条已禁用的工作流，请在「工作流」中审阅并启用。';
+
+  @override
+  String get chatSaveWorkflowSuggestKeyword => '添加语音关键词短语（工作流保持禁用，直至你手动启用）';
+
+  @override
+  String chatSaveWorkflowTurnDone(String id) {
+    return '工作流已保存（禁用）：$id';
+  }
+
+  @override
+  String chatWorkflowAutoSaved(String id) {
+    return '工作流已自动保存（禁用）：$id';
+  }
+
+  @override
+  String get chatOpenWorkflow => '打开';
+
+  @override
   String get chatEmptyAction => '清空对话';
 
   @override

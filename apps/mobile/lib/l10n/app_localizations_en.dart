@@ -1649,6 +1649,37 @@ class AppLocalizationsEn extends AppLocalizations {
       'Wait for the current reply to finish (or cancel it).';
 
   @override
+  String get chatSaveWorkflowTurn => 'Save last turn as workflow';
+
+  @override
+  String get chatSaveWorkflowTurnNone =>
+      'No finished turn to save — run a chat turn with tools first.';
+
+  @override
+  String get chatSaveWorkflowTurnConfirmTitle => 'Save as workflow?';
+
+  @override
+  String get chatSaveWorkflowTurnConfirmBody =>
+      'Creates a disabled workflow from the last turn\'s tool steps. Review and enable it under Workflows.';
+
+  @override
+  String get chatSaveWorkflowSuggestKeyword =>
+      'Add a spoken keyword phrase (workflow stays disabled until you turn it on)';
+
+  @override
+  String chatSaveWorkflowTurnDone(String id) {
+    return 'Workflow saved (disabled): $id';
+  }
+
+  @override
+  String chatWorkflowAutoSaved(String id) {
+    return 'Workflow auto-saved (disabled): $id';
+  }
+
+  @override
+  String get chatOpenWorkflow => 'Open';
+
+  @override
   String get chatEmptyAction => 'Empty chat';
 
   @override

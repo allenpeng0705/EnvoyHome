@@ -69,8 +69,23 @@ export const EVENTS: Readonly<Record<string, EventSpec>> = {
         error: obj({ code: str(), message: str() }, ["code", "message"]),
         usage: obj({ localTokens: int({ minimum: 0 }), cloudTokens: int({ minimum: 0 }) }, []),
         at: iso(),
+        /** Design §7.2.2 — id when attended auto-save materialized a workflow this turn. */
+        workflowSavedId: str({ minLength: 1 }),
       },
       ["turnId", "sessionId", "accountId", "status", "at"],
+    ),
+  },
+  "home:workflow-auto-saved": {
+    summary: "Attended Agent trace materialized an account workflow (Design §7.2.2; enabled:false)",
+    data: obj(
+      {
+        accountId: str({ minLength: 1 }),
+        workflowId: str({ minLength: 1 }),
+        enabled: bool(),
+        source: enumOf("auto", "explicit"),
+        at: iso(),
+      },
+      ["accountId", "workflowId", "enabled", "at"],
     ),
   },
   "home:approval-needed": {

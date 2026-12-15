@@ -29,6 +29,8 @@ export interface AccountPolicy {
   reviewEnabled: boolean;
   flushEnabled: boolean;
   reviewInCloud: boolean;
+  /** Design §7.2.2 — attended Agent may auto putWorkflow to account overlay (default off). */
+  workflowAutoSaveFromAgent: boolean;
   /** Design §19.10 — Owner opt-in heartbeat system job (default off). */
   heartbeatEnabled: boolean;
   /** Interval ms for heartbeat every-job (clamped; Doctor warns below floor). */
@@ -56,6 +58,7 @@ const DEFAULTS: AccountPolicy = {
   reviewEnabled: true,
   flushEnabled: true,
   reviewInCloud: false,
+  workflowAutoSaveFromAgent: false,
   heartbeatEnabled: false,
   heartbeatEveryMs: 60 * 60_000,
   heartbeatPrompt:

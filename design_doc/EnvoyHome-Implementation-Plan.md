@@ -479,7 +479,7 @@ Stages are roughly sequential. Where two stages can run in parallel, it's marked
 |------|--------|
 | Deliverable | `packages/workflows/src/{loader,executor,matcher}.ts` (+ step helpers); `home.listWorkflows`, `home.getWorkflow`, `home.reloadWorkflows`, `home.putWorkflow`, `home.removeWorkflow`, `home.setWorkflowEnabled`, `home.validateWorkflow`, `home.runWorkflow`. Load order: global `workflows/*.yml` first, then `accounts/<id>/workflows/*.yml` overlays (same `id` replaces global). Graph: `nodes`+`edges`+optional `when`/`join`; cycles fail `workflow.cycle`. `llm_fill` / `llm_summarize` are narrow calls — not open tool loops — and go through the **same `provider_handle` + `approval_sink`** as a harness turn (Design §6.1), so a workflow's `tool` node is subject to Design §4.3 risk tiers exactly like a harness tool call. |
 | Acceptance | Keyword match → workflow (no free tool loop); unmatched → harness; tool nodes sandboxed+§4.4; cycle reject; conditional branch; `join: all`; linear YAML still loads; put/validate/test-run from Settings. |
-| Verification IDs | V-DAG-1, V-DAG-2, V-DAG-3, V-DAG-4, V-DAG-5, V-DAG-6, V-DAG-7, V-DAG-8. |
+| Verification IDs | V-DAG-1, V-DAG-2, V-DAG-3, V-DAG-4, V-DAG-5, V-DAG-6, V-DAG-7, V-DAG-8, V-DAG-9, V-DAG-10. |
 | Risk | **The scheduler is new here.** `match.schedule` runs unattended with no turn text, so it must not depend on keywords; `match.event` fires on a **registered** object (Design §5.7.3) and its rendered text is untrusted. **There is still no intent classifier in v1** (Design §8.3, Q3 closed), so `match.keywords` remains the only text trigger — do not write a matcher that requires `match.intents` to be produced by a model, or V-DAG-1/2/4 are unreachable. Keep the matcher conservative: a positive match wins, otherwise the harness. Conditions are static expressions only — never a model-picked next node. |
 | Depends on | B3 (sandbox), B5 (memory reads), B6 (turn pipeline routes here; `provider_handle` + `approval_sink`) |
 
@@ -620,6 +620,9 @@ Every verification ID from Design §3.6, §3.7, §4.5, §5.6, **§5.7.6**, §6.4
 | V-DAG-6 | **B9** | cyclic graph rejected at load (`workflow.cycle`) |
 | V-DAG-7 | **B9** | conditional `when` edge takes only the matching branch |
 | V-DAG-8 | **B9** | `join: all` waits for every parent before the join node runs |
+| V-DAG-9 | **B9** | `samples/workflows/reference_data_pipeline.yml` validates + test-run exports (chart/xlsx/csv) |
+| V-DAG-10 | **B9** | `workflowAutoSaveFromAgent` on + attended phrase + ≥2 tools ⇒ account workflow + `workflowSavedId`; default off |
+| V-DAG-11 | **B9** | `putWorkflowFromTurn` on unattended archived trace ⇒ `envoyhome.workflow_trace_unattended` |
 | V-MEM-1 | **B5** | no cross-account recall / forget |
 | V-MEM-3 | **B5** | prompt authority ordering; supersede-by-key profile |
 | V-MEM-4 | **B5** | bootstrap caps (L1 4000 / L2 20 000 / L3 20 000 — OpenClaw-aligned) enforced; Settings shows truncation |
@@ -1048,6 +1051,9 @@ If you need to change the answer to "in what order we build," edit this doc and 
 | 2026-11-04b | **P2-H Normative board:** §9.5g.3 browser form assist (dynamic fields card; login ⊂ forms); epic `[ ]` pending Owner Accept; V-OUT-16…19. Aligns Design `2026-11-04b`. |
 | 2026-11-04 | **P2-G shipped:** §9.5g.2 observe→act→verify (`snapshotId`, `verify`, `wait`/`press`, `blocked`); V-OUT-11…15. Aligns Design `2026-11-04`. |
 | 2026-11-03b | **P2-F shipped:** §9.5h MCP Owner-add + Test; `McpHub`/RPCs/turn/`mcp__*`; mobile Connections → MCP; V-MCP-1…6. Aligns Design `2026-11-03b`. |
+| 2026-12-15p | **B9 §7.2.3 UX:** session meta fallback, open-in-workflows toast/snackbar, V-DAG-11. Aligns Design `2026-12-15p`. |
+| 2026-12-15o | **B9 §7.2.3:** `home.putWorkflowFromTurn`, trace archive, materialize add-ons (UI toast/chat menu). Aligns Design `2026-12-15o`. |
+| 2026-12-15n | **B9 §7.2.2:** attended workflow auto-save from tool trace (`workflowAutoSaveFromAgent` via `home.setMemorySettings`); V-DAG-10. Aligns Design `2026-12-15n`. |
 | 2026-12-15f | **Product 0.7.0:** ship P2-E3 native tools + per-turn catalogue + hygiene (mix-router `auto_switch`, schedule `stop` drain, MCP wire registration). Aligns Design `2026-12-15f`. |
 | 2026-12-15e | **Product priority:** agent + workflows over HA on default turns; §1.3 execution stack. Aligns Design `2026-12-15e`. |
 | 2026-12-15d | **P2-E3 refine:** per-turn native catalogue from workflow metadata; HA read/actuation native gate; `runTurn` limits (`task` optional, no `suggest_follow_ups`, no multi-hop fallback). V-P2-AGENT-10, V-HA-25. Aligns Design `2026-12-15d`. |

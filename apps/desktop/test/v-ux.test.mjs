@@ -12,6 +12,20 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const uiDist = join(root, "ui-dist");
 
+test("chat workflow save hooks (§7.2.3)", async () => {
+  const appJs = await readFile(join(root, "public", "app.js"), "utf8");
+  const en = await readFile(join(root, "public", "i18n", "en.js"), "utf8");
+  assert.match(appJs, /function showWorkflowSavedToast/);
+  assert.match(appJs, /function saveWorkflowFromTurnDialog/);
+  assert.match(appJs, /function openWorkflowInEditor/);
+  assert.match(appJs, /actionValue:\s*"save-workflow"/);
+  assert.match(appJs, /home\.putWorkflowFromTurn/);
+  assert.match(appJs, /sessionId:\s*sid/);
+  assert.match(appJs, /pendingWorkflowOpenId/);
+  assert.match(en, /"chat\.openWorkflow"/);
+  assert.match(en, /"chat\.saveWorkflowSuggestKeyword"/);
+});
+
 test("V-UX-6 bundle: bind panel on HA/MQTT; Skills packs only; Schedules hub", async () => {
   const appJs = await readFile(join(root, "public", "app.js"), "utf8");
   assert.match(appJs, /sourceBindingPanel/);
@@ -442,6 +456,9 @@ test("V-UX-1..5 smoke: nav + account + memory + advanced + pairing QR", async (t
     await page.waitForSelector("#mem-settings");
     assert.ok(await page.locator("#mem-settings").isVisible());
     assert.ok(await page.locator("#compact-now").isVisible());
+    assert.ok(
+      await page.locator('#mem-settings input[name="workflowAutoSaveFromAgent"]').isVisible(),
+    );
     const flushBox = page.locator('#mem-settings input[name="flushEnabled"]');
     const flushLabel = page.locator("#mem-settings label.mem-check").first();
     assert.ok(await flushBox.isVisible());

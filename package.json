@@ -58,6 +58,8 @@
     "agent:eval:exec": "ENVOYHOME_AGENT_EVAL_FILTER=gen-live-exec ./scripts/agent-eval.sh",
     "agent:eval:user-agent": "ENVOYHOME_AGENT_EVAL_FILTER=gen-live-job,gen-live-proactive,gen-live-exec ./scripts/agent-eval.sh",
     "agent:eval:plan": "ENVOYHOME_AGENT_EVAL_FILTER=gen-live-plan ./scripts/agent-eval.sh",
+    "agent:eval:schedule": "ENVOYHOME_AGENT_EVAL_FILTER=sched- ./scripts/agent-eval.sh",
+    "agent:eval:chat": "ENVOYHOME_AGENT_EVAL_FILTER=sched-,gen-live- ./scripts/agent-eval.sh",
     "test:web-search-browser": "pnpm --filter @envoyhome/daemon run test:web-search-browser",
     "test:obscura-real": "pnpm --filter @envoyhome/daemon run test:obscura-real",
     "agent:scenarios": "pnpm --filter @envoyhome/daemon run test:agent-scenarios",

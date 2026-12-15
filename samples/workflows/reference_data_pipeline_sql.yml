@@ -1,0 +1,48 @@
+# Reference: CSV → table_transform prep → DuckDB sql_load/sql_query → export.
+# Requires Owner-installed local DuckDB (Settings → System → Files). enabled: false by default.
+# Remote Postgres/Mongo: use Owner MCP tools in extra tool steps (not shown here).
+
+id: reference_data_pipeline_sql
+enabled: false
+match:
+  keywords: ["reference sql data pipeline"]
+steps:
+  - id: prep
+    type: tool
+    name: table_transform
+    args:
+      op: normalize
+      sourcePath: documents/sample-sales.csv
+      path: output/tables/sample-sales-normalized.csv
+    x: 40
+    y: 80
+  - id: load
+    type: tool
+    name: sql_load
+    args:
+      name: sales
+      sourcePath: output/tables/sample-sales-normalized.csv
+    x: 240
+    y: 80
+  - id: query
+    type: tool
+    name: sql_query
+    args:
+      sql: |
+        SELECT Region, SUM(CAST(Sales AS DOUBLE)) AS total_sales
+        FROM sales
+        GROUP BY Region
+        ORDER BY total_sales DESC
+      path: output/tables/reference-sales-by-region.csv
+    x: 440
+    y: 80
+  - id: export
+    type: tool
+    name: export_document
+    args:
+      format: xlsx
+      title: Sales by region (SQL)
+      sourcePath: output/tables/reference-sales-by-region.csv
+      path: output/exports/reference-data-pipeline-sql.xlsx
+    x: 640
+    y: 80

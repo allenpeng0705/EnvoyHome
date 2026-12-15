@@ -1,0 +1,70 @@
+# Reference: ingest → clean (closed ops) → export (Design §7 / §9.5k).
+# Copy to ~/.envoyhome/workflows/ (global) or accounts/<id>/workflows/ (overlay).
+# Seed: documents/sample-sales.csv (see samples/workflows/README.md).
+# Test-run: Settings → Workflows → Try sample, or home.runWorkflow.
+# SQL join variant: reference_data_pipeline_sql.yml (requires Owner-installed DuckDB).
+
+id: reference_data_pipeline
+enabled: false
+match:
+  keywords: ["reference data pipeline", "sample data pipeline"]
+steps:
+  - id: prep
+    type: tool
+    name: table_transform
+    args:
+      op: pipeline
+      sourcePath: documents/sample-sales.csv
+      steps:
+        - op: normalize
+        - op: dedupe
+        - op: filter
+          column: Region
+          notEquals: ""
+    x: 40
+    y: 80
+  - id: chart
+    type: tool
+    name: chart_table
+    args_from:
+      markdown: step.prep.preview
+    args:
+      chartType: bar
+      title: Sales by region (cleaned)
+      path: output/charts/reference-data-pipeline.png
+    x: 280
+    y: 80
+  - id: export_xlsx
+    type: tool
+    name: export_document
+    args_from:
+      markdown: step.prep.preview
+    args:
+      format: xlsx
+      title: Cleaned sales
+      path: output/exports/reference-data-pipeline-cleaned.xlsx
+    x: 520
+    y: 80
+  - id: export_csv
+    type: tool
+    name: export_document
+    args_from:
+      markdown: step.prep.preview
+    args:
+      format: csv
+      title: Cleaned sales
+      path: output/exports/reference-data-pipeline-cleaned.csv
+    x: 520
+    y: 200
+  - id: manifest
+    type: tool
+    name: write_file
+    args:
+      path: output/reference-data-pipeline-manifest.txt
+      content: |
+        reference_data_pipeline outputs:
+        - chart: output/charts/reference-data-pipeline.png
+        - xlsx: output/exports/reference-data-pipeline-cleaned.xlsx
+        - csv: output/exports/reference-data-pipeline-cleaned.csv
+    x: 760
+    y: 80

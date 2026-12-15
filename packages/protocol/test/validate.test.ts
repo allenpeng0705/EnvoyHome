@@ -691,6 +691,26 @@ test("home.searchKnowYou: multiarm engine + optional arm scores are additive", (
   );
 });
 
+test("putWorkflowFromTurn accepts optional sessionId (§7.2.3)", () => {
+  assert.deepEqual(
+    validateMethodParams("home.putWorkflowFromTurn", {
+      accountId: "alice",
+      turnId: "tid",
+      sessionId: "sid",
+      suggestKeyword: true,
+    }).issues,
+    [],
+  );
+  assert.deepEqual(
+    validateMethodResult("home.putWorkflowFromTurn", {
+      ok: true,
+      id: "agent_trace_abcd1234",
+      replaced: false,
+    }),
+    [],
+  );
+});
+
 test("subscribe: unknown event names are reported before the daemon accepts them", () => {
   assert.deepEqual(validateSubscriptions(["home:turn-delta", "home:approval-needed"]), []);
   assert.deepEqual(validateSubscriptions(["home:turn-delta", "home:nope"]), ["home:nope"]);

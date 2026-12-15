@@ -1,7 +1,7 @@
 /**
  * Validate agent-scenario catalogue cases (Schedule + General packs).
  * @typedef {"schedule"|"general"} Pack
- * @typedef {"nl"|"tool"|"turn"|"compose"} Mode
+ * @typedef {"nl"|"tool"|"turn"|"compose"|"stubTurn"} Mode
  * @typedef {object} ScenarioCase
  * @property {string} id
  * @property {Pack} pack
@@ -9,11 +9,13 @@
  * @property {Mode} mode
  * @property {boolean} [live] — eligible for scripts/agent-eval-live.mjs
  * @property {string} [locale]
+ * @property {string} [referenceNow] — ISO instant for schedule NL / clientContext freeze
  * @property {"general"|"schedules"|"home"} [purpose]
  * @property {Record<string, unknown>} [clientContext]
  * @property {Record<string, unknown>} [tool] — for mode=tool
  * @property {Array<Record<string, unknown>>} [toolSequence] — sequential tools (composition)
  * @property {Array<{reply: string}>} [rounds] — multi-round model replies (mode=compose)
+ * @property {Array<{ toolCalls?: Array<{ id: string, name: string, args: Record<string, unknown> }>, text?: string }>} [stubModel] — scripted native tool rounds (mode=stubTurn)
  * @property {string[]} [allowTools] — compose allow-list
  * @property {Record<string, unknown>} [setup]
  * @property {Record<string, unknown>} [liveAnswer] — auto-answer ask_user / form cards in live eval
@@ -23,7 +25,7 @@
  */
 
 const PACKS = new Set(["schedule", "general"]);
-const MODES = new Set(["nl", "tool", "turn", "compose"]);
+const MODES = new Set(["nl", "tool", "turn", "compose", "stubTurn"]);
 const PURPOSES = new Set(["general", "schedules", "home"]);
 
 /**
@@ -43,7 +45,9 @@ export function validateScenarioCase(raw, from = "(case)") {
   }
   if (typeof c.prompt !== "string") throw new Error(`${from}: missing prompt string`);
   if (!MODES.has(/** @type {string} */ (c.mode))) {
-    throw new Error(`${from}: mode must be nl|tool|turn|compose (got ${JSON.stringify(c.mode)})`);
+    throw new Error(
+      `${from}: mode must be nl|tool|turn|compose|stubTurn (got ${JSON.stringify(c.mode)})`,
+    );
   }
   if (c.purpose != null && !PURPOSES.has(/** @type {string} */ (c.purpose))) {
     throw new Error(`${from}: purpose must be general|schedules|home`);
@@ -68,6 +72,11 @@ export function validateScenarioCase(raw, from = "(case)") {
   if (c.toolSequence != null) {
     if (!Array.isArray(c.toolSequence) || c.toolSequence.length < 2) {
       throw new Error(`${from}: toolSequence must be an array of ≥2 steps`);
+    }
+  }
+  if (c.mode === "stubTurn") {
+    if (!Array.isArray(c.stubModel) || c.stubModel.length < 2) {
+      throw new Error(`${from}: stubTurn requires stubModel[] with ≥2 rounds`);
     }
   }
   return /** @type {ScenarioCase} */ (c);

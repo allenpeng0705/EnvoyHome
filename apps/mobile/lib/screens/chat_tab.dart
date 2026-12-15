@@ -36,6 +36,7 @@ import 'chat/chat_models.dart';
 import 'chat/chat_needs_you_panel.dart';
 import 'llm_screen.dart';
 import 'system_screen.dart';
+import 'workflow_editor_page.dart';
 
 
 part 'chat/chat_tab_state.dart';
