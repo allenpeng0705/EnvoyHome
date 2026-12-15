@@ -28,7 +28,22 @@ export type BrowserSerpEngine = "bing" | "google" | "baidu";
 /** Stage B — which headless engine fetches fixed SERP HTML. */
 export type SerpBrowserEngine = "chromium" | "obscura";
 
-export const BROWSER_SERP_TIMEOUT_MS = 20_000;
+/** Chromium / plain-HTTP SERP leg wall clock (Design §9.5f.1). */
+export const BROWSER_SERP_TIMEOUT_MS = 90_000;
+/** Obscura cold start + Baidu render — budget generously (especially Windows). */
+export const OBSCURA_SERP_TIMEOUT_MS = 120_000;
+export const OBSCURA_SERP_TIMEOUT_WINDOWS_MS = 180_000;
+
+/** Whole browser-leg budget for the resolved headless engine. */
+export function browserSerpLegBudgetMs(serpEngine: SerpBrowserEngine): number {
+  if (serpEngine === "obscura") {
+    return process.platform === "win32"
+      ? OBSCURA_SERP_TIMEOUT_WINDOWS_MS
+      : OBSCURA_SERP_TIMEOUT_MS;
+  }
+  return BROWSER_SERP_TIMEOUT_MS;
+}
+
 export const BROWSER_SERP_MAX_HITS = 8;
 export const BROWSER_SERP_RATE_MS = 10_000;
 
@@ -267,10 +282,28 @@ export type BrowserSerpResult = {
     | "browser_busy"
     | "browser_rate_limited"
     | "parse_empty";
+  /** Wall ms for the SERP leg (diagnostics / webGrounding). */
+  elapsedMs?: number;
+  budgetMs?: number;
+  serpEngine?: SerpBrowserEngine;
 };
 
+function withSerpTiming(
+  serpEngine: SerpBrowserEngine,
+  started: number,
+  clock: () => number,
+  r: BrowserSerpResult,
+): BrowserSerpResult {
+  return {
+    ...r,
+    elapsedMs: Math.max(0, clock() - started),
+    budgetMs: browserSerpLegBudgetMs(serpEngine),
+    serpEngine,
+  };
+}
+
 /** Wait for an in-flight SERP leg (same household lock); not for rate spacing. */
-export const BROWSER_GATE_WAIT_MS = 22_000;
+export const BROWSER_GATE_WAIT_MS = 60_000;
 
 /** Injectable for tests — returns HTML for a SERP URL. */
 export type BrowserFetchHtml = (url: string, timeoutMs: number) => Promise<string>;
@@ -422,13 +455,16 @@ export async function runBrowserSerpFallback(input: {
   now?: () => number;
 }): Promise<BrowserSerpResult> {
   const clock = input.now ?? Date.now;
+  const outerStarted = clock();
+  const serpEngine: SerpBrowserEngine =
+    input.serpBrowserEngine === "obscura" ? "obscura" : "chromium";
   const gate = await acquireBrowserGateForSerp(clock);
   if (!gate.ok) {
-    return {
+    return withSerpTiming(serpEngine, outerStarted, clock, {
       results: [],
       error: gate.error ?? "browser_busy",
       code: gate.code ?? "browser_busy",
-    };
+    });
   }
 
   const count = Math.min(BROWSER_SERP_MAX_HITS, Math.max(1, input.count));
@@ -437,9 +473,6 @@ export async function runBrowserSerpFallback(input: {
     input.engines.length > 0
       ? input.engines
       : (["bing", "google"] as BrowserSerpEngine[]);
-
-  const serpEngine: SerpBrowserEngine =
-    input.serpBrowserEngine === "obscura" ? "obscura" : "chromium";
   const plainImpl = input.plainFetch ?? fetch;
   const plainFetch: BrowserFetchHtml = (url, timeoutMs) =>
     fetchSerpHtmlPlain(url, timeoutMs, plainImpl);
@@ -458,22 +491,33 @@ export async function runBrowserSerpFallback(input: {
     }
   }
 
+  const legBudgetMs = browserSerpLegBudgetMs(serpEngine);
   const started = clock();
   try {
     let lastError = "parse_empty";
     let lastCode: BrowserSerpResult["code"] = "parse_empty";
     for (const engine of engines) {
-      const remaining = BROWSER_SERP_TIMEOUT_MS - (clock() - started);
+      const remaining = legBudgetMs - (clock() - started);
       if (remaining < 2000) {
-        return { results: [], error: "timeout", code: "timeout", engine };
+        return withSerpTiming(serpEngine, started, clock, {
+          results: [],
+          error: "timeout",
+          code: "timeout",
+          engine,
+        });
       }
       const url = serpUrl(engine, input.query);
       let engineHit = false;
-      for (const doFetch of strategies) {
-        const slice = Math.max(
-          2000,
-          Math.floor(remaining / Math.max(1, strategies.length)),
-        );
+      const plainReserveMs =
+        strategies.length > 1
+          ? Math.min(8_000, Math.floor(remaining * 0.3))
+          : 0;
+      for (let si = 0; si < strategies.length; si++) {
+        const doFetch = strategies[si]!;
+        const slice =
+          strategies.length > 1 && si === 0
+            ? Math.max(2000, remaining - plainReserveMs)
+            : Math.max(2000, remaining);
         let html: string;
         try {
           html = await doFetch(url, slice);
@@ -501,7 +545,7 @@ export async function runBrowserSerpFallback(input: {
               : parseGoogleSerpHtml(html, count);
         if (results.length > 0) {
           armRateAfterSuccess = true;
-          return { engine, results };
+          return withSerpTiming(serpEngine, started, clock, { engine, results });
         }
         lastError = "parse_empty";
         lastCode = "parse_empty";
@@ -512,7 +556,11 @@ export async function runBrowserSerpFallback(input: {
         lastCode = "runtime_missing";
       }
     }
-    return { results: [], error: lastError, code: lastCode };
+    return withSerpTiming(serpEngine, started, clock, {
+      results: [],
+      error: lastError,
+      code: lastCode,
+    });
   } finally {
     releaseBrowserGate({
       rateLimit: true,

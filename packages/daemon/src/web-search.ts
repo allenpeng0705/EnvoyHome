@@ -33,6 +33,10 @@ import {
   orderSerpEnginesForQuery,
   shouldSkipDuckDuckGoPrimary,
 } from "./web-search-serp-order.js";
+import {
+  enrichWebSearchTimingFields,
+  webSearchPayloadForModel,
+} from "./web-search-failure.js";
 
 export type WebSearchProviderId = "duckduckgo" | "brave" | "tavily" | "browser";
 export type WebSearchFallback = "none" | "browser";
@@ -49,7 +53,7 @@ export const WEB_SEARCH_PROVIDERS: readonly WebSearchProviderId[] = [
 export const WEB_SEARCH_MAX_COUNT = 10;
 export const WEB_SEARCH_DEFAULT_COUNT = 5;
 /** API primary (DDG / Brave / Tavily) — keep short so browser fallback runs sooner on slow networks. */
-export const WEB_SEARCH_PRIMARY_TIMEOUT_MS = 8_000;
+export const WEB_SEARCH_PRIMARY_TIMEOUT_MS = 20_000;
 /** @deprecated Use WEB_SEARCH_PRIMARY_TIMEOUT_MS; kept for existing imports. */
 export const WEB_SEARCH_TIMEOUT_MS = WEB_SEARCH_PRIMARY_TIMEOUT_MS;
 export const WEB_SEARCH_RESULT_JSON_MAX = 20_000;
@@ -116,6 +120,13 @@ export type WebSearchResult = {
   code?: string;
   /** Model-facing guidance (not for end-user paste verbatim). */
   hint?: string;
+  /** Diagnostics — ms for whole runSearch() or SERP leg. */
+  elapsedMs?: number;
+  budgetMs?: number;
+  serpEngine?: "chromium" | "obscura";
+  leg?: string;
+  /** Plain-language wait time for the model (not budgetMs). */
+  timingSummary?: string;
 };
 
 /** Actionable copy when web_search returns zero hits. */
@@ -138,7 +149,7 @@ export function webSearchEmptyHint(code?: string, error?: string): string | unde
     return "Quality web search needs Obscura (Connections → Web search → Install) or Chromium on the daemon host. Install once, then retry web_search — plain HTTP SERP was not used.";
   }
   if (c === "timeout" || /timeout|aborted/i.test(err)) {
-    return "Search timed out on the network — retry web_search once; if it persists, check Connections → Web search and daemon network.";
+    return "SERP leg hit its wall clock — retry web_search once (Obscura cold start can use up to a few minutes on Windows). If the assistant replied 工具超时 in under ~30s, check grounding for runtime_missing / captcha / browser_busy instead.";
   }
   if (c === "parse_empty" || /parse_empty/i.test(err)) {
     return "SERP returned HTML but no parseable hits — retry with a simpler query or enable Obscura/Chromium for a full render.";
@@ -188,6 +199,32 @@ function clampCount(raw: unknown): number {
   const n = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : NaN;
   if (!Number.isFinite(n)) return WEB_SEARCH_DEFAULT_COUNT;
   return Math.min(WEB_SEARCH_MAX_COUNT, Math.max(1, Math.floor(n)));
+}
+
+function stampSearchTiming(payload: WebSearchResult, runStarted: number): string {
+  const withWait: WebSearchResult = {
+    ...payload,
+    elapsedMs: payload.elapsedMs ?? Math.max(0, Date.now() - runStarted),
+  };
+  const enriched = enrichWebSearchTimingFields(
+    withWait as unknown as Record<string, unknown>,
+  ) as WebSearchResult;
+  const forModel = webSearchPayloadForModel(
+    enriched as unknown as Record<string, unknown>,
+  ) as WebSearchResult;
+  return truncateResultJson(forModel);
+}
+
+function serpLegDiagnostics(
+  browser: import("./web-search-browser.js").BrowserSerpResult,
+  leg: string,
+): Pick<WebSearchResult, "elapsedMs" | "budgetMs" | "serpEngine" | "leg"> {
+  return {
+    ...(browser.elapsedMs !== undefined ? { elapsedMs: browser.elapsedMs } : {}),
+    ...(browser.budgetMs !== undefined ? { budgetMs: browser.budgetMs } : {}),
+    ...(browser.serpEngine ? { serpEngine: browser.serpEngine } : {}),
+    leg,
+  };
 }
 
 function truncateResultJson(payload: WebSearchResult): string {
@@ -624,6 +661,7 @@ export class WebSearchService {
     args: Record<string, unknown>,
     opts: RunSearchOptions = {},
   ): Promise<string> {
+    const runStarted = Date.now();
     const ready = await this.catalogReadyInfo();
     if (!ready.ok) {
       throw Object.assign(
@@ -654,7 +692,7 @@ export class WebSearchService {
         mode: "fallback",
         primaryProvider: "duckduckgo",
         priorError: "duckduckgo skipped (browser SERP fallback)",
-      });
+      }, runStarted);
     }
 
     // §9.5f.1 — Owner elects browser SERP as primary (Bing/Google/Baidu directly).
@@ -662,7 +700,7 @@ export class WebSearchService {
       return this.runBrowserSerpPath(query, count, opts, {
         mode: "primary",
         primaryProvider: "browser",
-      });
+      }, runStarted);
     }
 
     const primaryReady = this.primaryReadyInfo();
@@ -678,7 +716,7 @@ export class WebSearchService {
         mode: "fallback",
         primaryProvider: provider,
         ...(primaryReady.reason ? { priorError: primaryReady.reason } : {}),
-      });
+      }, runStarted);
     }
 
     let result: WebSearchResult;
@@ -702,10 +740,16 @@ export class WebSearchService {
 
     const primaryUsable = result.results.length > 0;
     if (primaryUsable || this.cfg.fallback !== "browser") {
-      return truncateResultJson({
-        ...result,
-        fallback: "none",
-      });
+      return stampSearchTiming(
+        {
+          ...result,
+          fallback: "none",
+          ...(result.error && /primary_timeout/i.test(result.error)
+            ? { leg: "primary_api" }
+            : {}),
+        },
+        runStarted,
+      );
     }
 
     // §9.5f.1 — browser SERP fallback after empty/error primary (show engines to the user).
@@ -713,7 +757,17 @@ export class WebSearchService {
       mode: "fallback",
       primaryProvider: provider,
       ...(result.error ? { priorError: result.error } : {}),
-    });
+    }, runStarted);
+  }
+
+  /** Owner diagnostic — classifies timeout vs fast failure (§9.5f). */
+  async probeWebSearch(input?: {
+    query?: string;
+    locale?: string;
+    force?: boolean;
+  }): Promise<import("./web-search-probe.js").WebSearchProbeResult> {
+    const { runWebSearchProbe } = await import("./web-search-probe.js");
+    return runWebSearchProbe(this, input ?? {});
   }
 
   /**
@@ -854,18 +908,25 @@ export class WebSearchService {
       primaryProvider: WebSearchProviderId;
       priorError?: string;
     },
+    runStarted: number,
   ): Promise<string> {
+    const leg =
+      meta.mode === "primary" ? "browser_primary" : "browser_fallback";
     const origin = opts.origin ?? "attended";
     const label = meta.mode === "primary" ? "browser search" : "browser fallback";
     if (origin === "unattended" && !this.cfg.unattendedBrowser) {
-      return truncateResultJson({
-        provider: meta.primaryProvider,
-        results: [],
-        fallback: meta.mode === "fallback" ? "none" : "none",
-        error: [meta.priorError, `${label} skipped (unattendedBrowser off)`]
-          .filter(Boolean)
-          .join("; "),
-      });
+      return stampSearchTiming(
+        {
+          provider: meta.primaryProvider,
+          results: [],
+          fallback: meta.mode === "fallback" ? "none" : "none",
+          error: [meta.priorError, `${label} skipped (unattendedBrowser off)`]
+            .filter(Boolean)
+            .join("; "),
+          leg,
+        },
+        runStarted,
+      );
     }
 
     const engines = orderSerpEnginesForQuery(query, this.cfg.browserEngines);
@@ -888,14 +949,18 @@ export class WebSearchService {
           ? "obscura_install_in_progress: retry web_search after install finishes (Connections → Web search)"
           : reason;
         const hint = webSearchEmptyHint("runtime_missing", fbErr);
-        return truncateResultJson({
-          provider: meta.primaryProvider,
-          results: [],
-          fallback: meta.mode === "primary" ? "none" : "browser",
-          error: fbErr,
-          code: "runtime_missing",
-          ...(hint ? { hint } : {}),
-        });
+        return stampSearchTiming(
+          {
+            provider: meta.primaryProvider,
+            results: [],
+            fallback: meta.mode === "primary" ? "none" : "browser",
+            error: fbErr,
+            code: "runtime_missing",
+            leg,
+            ...(hint ? { hint } : {}),
+          },
+          runStarted,
+        );
       }
     }
     // Optional hook (deny under restricted / tests); attended allows via web_search attendedAllow.
@@ -905,12 +970,16 @@ export class WebSearchService {
         mode: meta.mode,
       });
       if (!allowed) {
-        return truncateResultJson({
-          provider: meta.primaryProvider,
-          results: [],
-          fallback: "none",
-          error: [meta.priorError, `${label} denied`].filter(Boolean).join("; "),
-        });
+        return stampSearchTiming(
+          {
+            provider: meta.primaryProvider,
+            results: [],
+            fallback: "none",
+            error: [meta.priorError, `${label} denied`].filter(Boolean).join("; "),
+            leg,
+          },
+          runStarted,
+        );
       }
     }
 
@@ -929,12 +998,16 @@ export class WebSearchService {
     });
 
     if (browser.results.length > 0) {
-      return truncateResultJson({
-        provider: meta.primaryProvider,
-        results: browser.results,
-        fallback: meta.mode === "primary" ? "none" : "browser",
-        ...(browser.engine ? { engine: browser.engine } : {}),
-      });
+      return stampSearchTiming(
+        {
+          provider: meta.primaryProvider,
+          results: browser.results,
+          fallback: meta.mode === "primary" ? "none" : "browser",
+          ...(browser.engine ? { engine: browser.engine } : {}),
+          ...serpLegDiagnostics(browser, leg),
+        },
+        runStarted,
+      );
     }
 
     const fbErr = browser.error ?? browser.code ?? `${label} failed`;
@@ -942,15 +1015,19 @@ export class WebSearchService {
     const hint = webSearchEmptyHint(code, fbErr);
     // After the browser leg actually ran, surface only its outcome — not stacked
     // primary_timeout noise that reads like "you allowed but nothing happened".
-    return truncateResultJson({
-      provider: meta.primaryProvider,
-      results: [],
-      fallback: meta.mode === "primary" ? "none" : "browser",
-      ...(browser.engine ? { engine: browser.engine } : {}),
-      error: fbErr,
-      ...(code ? { code } : {}),
-      ...(hint ? { hint } : {}),
-    });
+    return stampSearchTiming(
+      {
+        provider: meta.primaryProvider,
+        results: [],
+        fallback: meta.mode === "primary" ? "none" : "browser",
+        ...(browser.engine ? { engine: browser.engine } : {}),
+        error: fbErr,
+        ...(code ? { code } : {}),
+        ...(hint ? { hint } : {}),
+        ...serpLegDiagnostics(browser, leg),
+      },
+      runStarted,
+    );
   }
 
   private async fetchWithTimeout(

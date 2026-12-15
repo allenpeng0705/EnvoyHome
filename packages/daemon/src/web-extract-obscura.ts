@@ -3,6 +3,7 @@
 
 import { access, constants } from "node:fs";
 import { createServer } from "node:net";
+import { dirname } from "node:path";
 import { promisify } from "node:util";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 
@@ -22,11 +23,40 @@ export type ObscuraExtractResult = {
 
 export type ObscuraRuntimeStatus = "ready" | "missing";
 
+export type ObscuraExecOpts = {
+  timeout: number;
+  maxBuffer: number;
+  encoding: "utf8";
+  cwd: string;
+};
+
 export type ObscuraExecFile = (
   file: string,
   args: string[],
-  opts: { timeout: number; maxBuffer: number; encoding: "utf8" },
+  opts: ObscuraExecOpts,
 ) => Promise<{ stdout: string; stderr: string }>;
+
+function obscuraExecOpts(
+  binary: string,
+  timeoutMs: number,
+  maxBuffer: number,
+): ObscuraExecOpts {
+  return {
+    timeout: timeoutMs,
+    maxBuffer,
+    encoding: "utf8",
+    cwd: dirname(binary),
+  };
+}
+
+/** Fire-and-forget — pays Windows worker/DLL cold start before the first web_search. */
+export function scheduleObscuraWarmup(binary: string | null): void {
+  if (!binary) return;
+  const exec = execFileAsync as ObscuraExecFile;
+  void exec(binary, ["--help"], obscuraExecOpts(binary, 12_000, 64_000)).catch(
+    () => undefined,
+  );
+}
 
 /** Owner-facing one-liner (daemon host — not the phone). */
 export function obscuraInstallHint(): string {
@@ -77,6 +107,7 @@ export async function resolveObscuraBinary(
       timeout: 5_000,
       maxBuffer: 64_000,
       encoding: "utf8",
+      cwd: process.cwd(),
     });
     const first = stdout
       .split(/\r?\n/)
@@ -149,11 +180,11 @@ export async function runObscuraExtract(
         String(timeoutSec),
         "--quiet",
       ],
-      {
-        timeout: opts.timeoutMs + 2_000,
-        maxBuffer: Math.max(opts.maxChars * 4, 512_000),
-        encoding: "utf8",
-      },
+      obscuraExecOpts(
+        opts.binary,
+        opts.timeoutMs + 2_000,
+        Math.max(opts.maxChars * 4, 512_000),
+      ),
     );
     const raw = (stdout || "").trim();
     if (!raw) {
@@ -221,11 +252,7 @@ export async function runObscuraFetchHtml(
   const { stdout, stderr } = await exec(
     binary,
     ["fetch", url, "--dump", "html", "--timeout", String(timeoutSec), "--quiet"],
-    {
-      timeout: timeoutMs + 2_000,
-      maxBuffer: 4_000_000,
-      encoding: "utf8",
-    },
+    obscuraExecOpts(binary, timeoutMs + 2_000, 4_000_000),
   );
   const html = stdout || "";
   if (!html.trim()) {
@@ -312,6 +339,7 @@ export async function startObscuraServe(opts: {
     opts.spawnImpl?.(binary, args) ??
     spawn(binary, args, {
       stdio: ["ignore", "pipe", "pipe"],
+      cwd: dirname(binary),
       env: { ...process.env },
     });
   let stderrBuf = "";

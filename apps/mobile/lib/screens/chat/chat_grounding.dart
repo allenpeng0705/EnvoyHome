@@ -26,7 +26,15 @@ String? chatWebGroundingLabel(AppLocalizations l10n, Map<String, dynamic>? g) {
         return l10n.chatGroundingSearchHits(metaSuffix, hitCount);
       }
       final code = g['code']?.toString().trim() ?? '';
-      final codeSuffix = code.isNotEmpty ? ' ($code)' : '';
+      final failureKind = g['failureKind']?.toString().trim() ?? '';
+      final elapsedMs = g['elapsedMs'];
+      final timing = elapsedMs is num && elapsedMs.isFinite
+          ? ' · ${(elapsedMs / 1000).toStringAsFixed(1)}s'
+          : '';
+      final kindSuffix = failureKind.isNotEmpty ? ' · $failureKind' : '';
+      final label = code.isNotEmpty ? code : (failureKind.isNotEmpty ? 'fail' : '');
+      final codeSuffix =
+          label.isNotEmpty || timing.isNotEmpty ? ' ($label$kindSuffix$timing)' : '';
       return l10n.chatGroundingSearchEmpty(metaSuffix, codeSuffix);
     default:
       return null;

@@ -9,7 +9,7 @@ import {
 
 export const WEB_EXTRACT_DEFAULT_MAX_CHARS = 20_000;
 export const WEB_EXTRACT_MAX_CHARS = 40_000;
-export const WEB_EXTRACT_TIMEOUT_MS = 15_000;
+export const WEB_EXTRACT_TIMEOUT_MS = 90_000;
 export const WEB_EXTRACT_RESULT_JSON_MAX = 20_000;
 
 export type WebExtractBackend = "fetch" | "obscura";

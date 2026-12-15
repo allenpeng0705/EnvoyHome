@@ -56,6 +56,43 @@ test("summarizeWebGrounding: runtime_missing surfaces code and ok false", () => 
   assert.equal(g.code, "runtime_missing");
 });
 
+test("summarizeWebGrounding: harness timeout → failureKind not serp timeout", () => {
+  const steps: TracedToolStep[] = [
+    {
+      name: "web_search",
+      args: { query: "电影" },
+      ok: true,
+      resultText: "tool timed out after 120000ms",
+    },
+  ];
+  const g = summarizeWebGrounding(steps);
+  assert.equal(g.failureKind, "harness_tool_timeout");
+  assert.equal(g.ok, false);
+});
+
+test("summarizeWebGrounding: fast serp_inner_timeout", () => {
+  const steps: TracedToolStep[] = [
+    {
+      name: "web_search",
+      args: { query: "电影" },
+      ok: true,
+      resultText: JSON.stringify({
+        provider: "duckduckgo",
+        results: [],
+        code: "timeout",
+        error: "timeout",
+        elapsedMs: 6500,
+        budgetMs: 180000,
+        serpEngine: "obscura",
+      }),
+    },
+  ];
+  const g = summarizeWebGrounding(steps);
+  assert.equal(g.failureKind, "serp_inner_timeout");
+  assert.equal(g.elapsedMs, 6500);
+  assert.equal(g.budgetMs, 180_000);
+});
+
 test("summarizeWebGrounding: empty search still web_search", () => {
   const steps: TracedToolStep[] = [
     {

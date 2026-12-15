@@ -14,6 +14,10 @@ import {
   looksLikeCaptchaOrBlock,
   runBrowserSerpFallback,
   serpUrl,
+  browserSerpLegBudgetMs,
+  OBSCURA_SERP_TIMEOUT_MS,
+  OBSCURA_SERP_TIMEOUT_WINDOWS_MS,
+  BROWSER_SERP_TIMEOUT_MS,
 } from "../dist/web-search-browser.js";
 import { homePaths } from "../dist/home-paths.js";
 import { collectDoctorIssues } from "../dist/doctor/index.js";
@@ -104,6 +108,14 @@ test("V-OUT-7: no API key + browser fallback → SERP without calling primary AP
   assert.equal(out.fallback, "browser");
   assert.equal(out.engine, "bing");
   assert.equal(out.results[0]?.url, "https://hit.example/eh");
+});
+
+test("V-OUT-7: browserSerpLegBudgetMs — Obscura longer than Chromium (Windows longest)", () => {
+  assert.equal(browserSerpLegBudgetMs("chromium"), BROWSER_SERP_TIMEOUT_MS);
+  assert.equal(browserSerpLegBudgetMs("obscura"), OBSCURA_SERP_TIMEOUT_MS);
+  if (process.platform === "win32") {
+    assert.equal(browserSerpLegBudgetMs("obscura"), OBSCURA_SERP_TIMEOUT_WINDOWS_MS);
+  }
 });
 
 test("V-OUT-7: serpUrl is fixed Bing/Google/Baidu templates only", () => {

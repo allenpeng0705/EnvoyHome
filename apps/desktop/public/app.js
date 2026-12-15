@@ -3157,9 +3157,22 @@ function chatWebGroundingLabel(g) {
       typeof /** @type {{ code?: string }} */ (g).code === "string"
         ? /** @type {{ code?: string }} */ (g).code.trim()
         : "";
+    const failureKind =
+      typeof /** @type {{ failureKind?: string }} */ (g).failureKind === "string"
+        ? /** @type {{ failureKind?: string }} */ (g).failureKind.trim()
+        : "";
+    const elapsedMs =
+      typeof /** @type {{ elapsedMs?: number }} */ (g).elapsedMs === "number"
+        ? /** @type {{ elapsedMs?: number }} */ (g).elapsedMs
+        : undefined;
+    const timing =
+      elapsedMs !== undefined && Number.isFinite(elapsedMs)
+        ? ` · ${(elapsedMs / 1000).toFixed(1)}s`
+        : "";
+    const kindSuffix = failureKind ? ` · ${failureKind}` : "";
     return t("chat.groundingSearchEmpty", {
       meta,
-      code: code ? ` (${code})` : "",
+      code: code || failureKind ? ` (${code || "fail"}${kindSuffix}${timing})` : timing ? ` (${timing.trim()})` : "",
     });
   }
   return "";

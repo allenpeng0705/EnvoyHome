@@ -1,8 +1,15 @@
 // Per-turn web provenance from tool trace (Design §9.5f — `home:turn-finished.webGrounding`).
 
 import type { TracedToolStep } from "./workflow-trace-materialize.js";
+import {
+  classifyWebSearchFailure,
+  parseWebSearchResultText,
+  type WebGroundingFailureKind,
+} from "./web-search-failure.js";
 
 export type WebGroundingSource = "none" | "web_search" | "web_research" | "web_extract";
+
+export type { WebGroundingFailureKind };
 
 export interface WebGrounding {
   source: WebGroundingSource;
@@ -14,6 +21,11 @@ export interface WebGrounding {
   engine?: string;
   urls?: string[];
   code?: string;
+  /** Daemon-classified failure (timeout vs captcha vs harness). */
+  failureKind?: WebGroundingFailureKind;
+  /** ms — proves fast fail vs wall-clock timeout. */
+  elapsedMs?: number;
+  budgetMs?: number;
 }
 
 const WEB_GROUNDING_URL_CAP = 8;
@@ -69,14 +81,25 @@ function collectUrlsFromResearch(payload: Record<string, unknown>): string[] {
 }
 
 function groundingFromSearchStep(step: TracedToolStep): WebGrounding {
-  const payload = parseJsonObject(step.resultText);
+  const payload =
+    parseJsonObject(step.resultText) ?? parseWebSearchResultText(step.resultText);
   const urls = payload ? collectUrlsFromSearch(payload) : [];
   const hitCount = urls.length;
   const err = typeof payload?.error === "string" ? payload.error.trim() : "";
   const code = typeof payload?.code === "string" ? payload.code.trim() : undefined;
-  const ok = hitCount > 0 && !err;
+  const ok = hitCount > 0 && !err && !step.resultText?.match(/^tool timed out/i);
   const provider = typeof payload?.provider === "string" ? payload.provider : undefined;
   const engine = typeof payload?.engine === "string" ? payload.engine : undefined;
+  const payloadFailure =
+    typeof payload?.failureKind === "string" ? payload.failureKind.trim() : "";
+  const diag = classifyWebSearchFailure({
+    ...(step.resultText ? { resultText: step.resultText } : {}),
+    ...(payload ? { payload } : {}),
+  });
+  const elapsedMs =
+    typeof payload?.elapsedMs === "number" ? payload.elapsedMs : diag.elapsedMs;
+  const budgetMs =
+    typeof payload?.budgetMs === "number" ? payload.budgetMs : diag.budgetMs;
   return {
     source: "web_search",
     hitCount,
@@ -85,6 +108,13 @@ function groundingFromSearchStep(step: TracedToolStep): WebGrounding {
     ...(engine ? { engine } : {}),
     ...(urls.length ? { urls } : {}),
     ...(code ? { code } : {}),
+    ...(payloadFailure
+      ? { failureKind: payloadFailure as WebGroundingFailureKind }
+      : diag.failureKind
+        ? { failureKind: diag.failureKind }
+        : {}),
+    ...(elapsedMs !== undefined ? { elapsedMs } : {}),
+    ...(budgetMs !== undefined ? { budgetMs } : {}),
   };
 }
 

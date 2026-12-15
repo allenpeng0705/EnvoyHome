@@ -1597,6 +1597,42 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
       ["channel"],
     ),
   },
+  "home.probeWebSearch": {
+    group: "channels",
+    scope: "owner-scope",
+    paramsOptional: true,
+    summary:
+      "Live SERP diagnostic on the daemon host (timing, failureKind, likelyWallClockTimeout) — Design §9.5f; ≤1 / 30s",
+    params: obj(
+      {
+        query: str(),
+        locale: str(),
+      },
+      [],
+    ),
+    result: obj(
+      {
+        at: str(),
+        platform: str(),
+        query: str(),
+        obscuraBinary: str(),
+        obscuraHelpMs: num(),
+        obscuraHelpError: str(),
+        effectiveSerpBrowserEngine: enumOf("chromium", "obscura"),
+        serpEngines: arr(enumOf("bing", "google", "baidu")),
+        budgetMs: num(),
+        elapsedMs: num(),
+        hitCount: num(),
+        engine: str(),
+        code: str(),
+        error: str(),
+        failureKind: str(),
+        verdict: str(),
+        likelyWallClockTimeout: bool(),
+      },
+      ["at", "platform", "query", "budgetMs", "elapsedMs", "hitCount", "verdict", "likelyWallClockTimeout"],
+    ),
+  },
   "home.getWebSearchConfig": {
     group: "channels",
     scope: "owner-scope",

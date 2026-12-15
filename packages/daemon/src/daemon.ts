@@ -697,7 +697,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
 
   // Stage D — managed Obscura silent first-boot when not bundled/PATH (non-blocking).
   const { ObscuraInstallService } = await import("./obscura-install.js");
-  const { resolveObscuraBinary } = await import("./web-extract-obscura.js");
+  const { resolveObscuraBinary, scheduleObscuraWarmup } = await import(
+    "./web-extract-obscura.js"
+  );
   const { preferIpv4FirstForOutbound } = await import("./obscura-download.js");
   preferIpv4FirstForOutbound();
   const obscuraInstall = new ObscuraInstallService(paths);
@@ -705,6 +707,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   webSearch.wireObscuraInstallStatus(() => obscuraInstall.getStatus());
   const obscuraAlready = await resolveObscuraBinary().catch(() => null);
   obscuraInstall.setResolvedBinary(obscuraAlready);
+  scheduleObscuraWarmup(obscuraAlready);
   void obscuraInstall
     .maybeAutoInstall({ alreadyReady: Boolean(obscuraAlready) })
     .catch((err) => {

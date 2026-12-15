@@ -1358,6 +1358,14 @@ export function createDispatcher(deps: RouterDeps) {
       case "home.getWebSearchConfig": {
         return await deps.webSearch.getPublicConfig();
       }
+      case "home.probeWebSearch": {
+        const query = typeof params.query === "string" ? params.query : undefined;
+        const locale = typeof params.locale === "string" ? params.locale : undefined;
+        return await deps.webSearch.probeWebSearch({
+          ...(query !== undefined ? { query } : {}),
+          ...(locale !== undefined ? { locale } : {}),
+        });
+      }
       case "home.setWebSearchConfig": {
         try {
           const patch: {

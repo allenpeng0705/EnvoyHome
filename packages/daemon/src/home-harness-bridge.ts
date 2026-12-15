@@ -79,6 +79,20 @@ export function stripHarnessAutoTools(registry: ToolRegistry, keep: Iterable<str
 
 const HOME_CHILD_COST_USD = 1;
 const HOME_CHILD_DEADLINE_MS = 120_000;
+
+/** Harness executor budget — must exceed SERP + extract legs (Design §9.5f). */
+function homeToolTimeoutMs(toolName: string): number | undefined {
+  switch (toolName) {
+    case "web_search":
+      return 240_000;
+    case "web_research":
+      return 300_000;
+    case "web_extract":
+      return 120_000;
+    default:
+      return undefined;
+  }
+}
 const HOME_CHILD_MAX_ITERATIONS = 4;
 /**
  * Parent Agent.run bound (Design §19.13 P2-E3).
@@ -435,6 +449,7 @@ export function buildHomeChildToolRegistry(
   for (const name of allowTools) {
     if (!name.trim()) continue;
     const meta = defByName.get(name);
+    const toolBudget = homeToolTimeoutMs(name);
     const tool: Tool<typeof FlexibleArgs> = {
       name,
       description:
@@ -454,6 +469,7 @@ export function buildHomeChildToolRegistry(
           return { content: message, isError: true };
         }
       },
+      ...(toolBudget !== undefined ? { timeoutMs: toolBudget } : {}),
     };
     registry.register(tool);
   }
@@ -474,6 +490,7 @@ export function buildParentToolRegistry(
   for (const name of toolNames) {
     if (!name.trim() || name === "task") continue;
     const meta = defByName.get(name);
+    const toolBudget = homeToolTimeoutMs(name);
     const tool: Tool<typeof FlexibleArgs> = {
       name,
       description:
@@ -493,6 +510,7 @@ export function buildParentToolRegistry(
           return { content: message, isError: true };
         }
       },
+      ...(toolBudget !== undefined ? { timeoutMs: toolBudget } : {}),
     };
     registry.register(tool);
   }

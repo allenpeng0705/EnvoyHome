@@ -1152,6 +1152,9 @@ export function formatSandboxToolResultLines(
           results?: Array<{ title?: string; url?: string }>;
           error?: string;
           hint?: string;
+          timingSummary?: string;
+          failureKind?: string;
+          elapsedMs?: number;
           engine?: string;
           fallback?: string;
         };
@@ -1167,11 +1170,22 @@ export function formatSandboxToolResultLines(
           );
           continue;
         }
+        const timing =
+          typeof j.timingSummary === "string" && j.timingSummary.trim()
+            ? j.timingSummary.trim()
+            : typeof j.elapsedMs === "number" && Number.isFinite(j.elapsedMs)
+              ? `ran ${j.elapsedMs}ms`
+              : "";
         const hint =
+          timing ||
           (typeof j.hint === "string" && j.hint.trim()) ||
           (typeof j.error === "string" && j.error.trim()) ||
           "no results";
-        lines.push(`web_search: 0 hits — ${hint.slice(0, 400)}`);
+        const kind =
+          typeof j.failureKind === "string" && j.failureKind.trim()
+            ? ` [${j.failureKind.trim()}]`
+            : "";
+        lines.push(`web_search: 0 hits${kind} — ${hint.slice(0, 400)}`);
       } catch {
         lines.push(`${r.tool} → ${r.output.slice(0, 500)}`);
       }
