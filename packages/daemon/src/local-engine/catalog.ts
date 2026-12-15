@@ -34,7 +34,7 @@ export const HOME_LOCAL_DEFAULT_MODEL = {
   url: "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf",
 } as const;
 
-/** Edge instruct allowlist (Qwen3.5 + Gemma 4 + Llama 3.2 dense). */
+/** Edge instruct allowlist (Qwen3 / Qwen3.5 / small Qwen3.8 distill + Gemma 4 + Llama 3.2 dense). */
 export const HOME_LOCAL_CURATED_MODELS: readonly HomeLocalCatalogModel[] = [
   {
     id: HOME_LOCAL_DEFAULT_MODEL.id,
@@ -72,6 +72,33 @@ export const HOME_LOCAL_CURATED_MODELS: readonly HomeLocalCatalogModel[] = [
     modelScopeUrl: unslothModelScopeUrl("Qwen3.5-4B-GGUF", "Qwen3.5-4B-Q4_K_M.gguf"),
     approxBytes: 2_740_000_000,
     family: "qwen3.5",
+    sizeClass: "4b",
+    quant: "q4_k_m",
+  },
+  {
+    id: "qwen3-4b-instruct-2507-q4_k_m",
+    label: "Qwen3 4B Instruct 2507 (Q4_K_M)",
+    description: "Qwen/Qwen3-4B-Instruct — Unsloth GGUF; dense gen-3 4B (not Qwen3.5).",
+    fileName: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+    url: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+    modelScopeUrl: unslothModelScopeUrl(
+      "Qwen3-4B-Instruct-2507-GGUF",
+      "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+    ),
+    approxBytes: 2_650_000_000,
+    family: "qwen3",
+    sizeClass: "4b",
+    quant: "q4_k_m",
+  },
+  {
+    id: "qwen3.8-4b-distill-q4_k_m",
+    label: "Qwen3.8 4B Distill (Q4_K_M)",
+    description:
+      "Community distill of Qwen3.8 teacher (~4B). HF browse also lists 27B+ and Flash-Next MoE for Strata.",
+    fileName: "Qwen3.8-4B-Q4_K_M.gguf",
+    url: "https://huggingface.co/empero-ai/Qwen3.8-4B-Distill-GGUF/resolve/main/Qwen3.8-4B-Q4_K_M.gguf",
+    approxBytes: 2_800_000_000,
+    family: "qwen3.8",
     sizeClass: "4b",
     quant: "q4_k_m",
   },

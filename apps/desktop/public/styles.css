@@ -2929,6 +2929,21 @@ details.le-section[open] > .le-section-summary::before {
   font-size: 0.85rem;
 }
 
+.le-hf-quick {
+  gap: 0.35rem 0.5rem;
+  align-items: center;
+  margin: 0 0 0.35rem;
+}
+
+.le-hf-quick-label {
+  font-size: 0.82rem;
+}
+
+.le-hf-quick-btn {
+  font-size: 0.8rem;
+  padding: 0.2rem 0.55rem;
+}
+
 .le-hf-search-row,
 .le-hf-url-row {
   gap: 0.5rem;

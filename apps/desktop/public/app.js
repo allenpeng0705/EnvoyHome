@@ -11307,6 +11307,13 @@ async function showView(id) {
                 <input type="search" id="le-hf-query" placeholder="${escapeHtml(t("models.hfSearchPlaceholder"))}" autocomplete="off" />
                 <button type="button" id="le-hf-search">${escapeHtml(t("models.hfSearch"))}</button>
               </div>
+              <div class="le-hf-quick row wrap" id="le-hf-quick">
+                <span class="muted le-hf-quick-label">${escapeHtml(t("models.hfQuickLabel"))}</span>
+                <button type="button" class="secondary le-hf-quick-btn" data-hf-preset-q="Qwen3.8-4B GGUF">${escapeHtml(t("models.hfQuickQwen384b"))}</button>
+                <button type="button" class="secondary le-hf-quick-btn" data-hf-preset-q="Qwen3.8-27B GGUF">${escapeHtml(t("models.hfQuickQwen3827b"))}</button>
+                <button type="button" class="secondary le-hf-quick-btn" data-hf-preset-q="Qwen3-4B-Instruct GGUF">${escapeHtml(t("models.hfQuickQwen34b"))}</button>
+                <button type="button" class="secondary le-hf-quick-btn" data-hf-preset-q="Qwen3.5 GGUF">${escapeHtml(t("models.hfQuickQwen35"))}</button>
+              </div>
               <div id="le-hf-results" class="le-hf-results"></div>
               <div class="le-hf-url-block">
                 <label for="le-hf-url">${escapeHtml(t("models.hfPasteUrl"))}</label>
@@ -12061,14 +12068,15 @@ async function showView(id) {
             })
             .join("")}</ul>`;
         };
-        document.getElementById("le-hf-search")?.addEventListener("click", async () => {
-          const q = /** @type {HTMLInputElement|null} */ (document.getElementById("le-hf-query"))
-            ?.value?.trim();
+        const runHfSearch = async (query) => {
+          const q = String(query ?? "").trim();
           if (!hfResults) return;
           if (!q) {
             hfResults.innerHTML = `<p class="muted">${escapeHtml(t("models.hfQueryRequired"))}</p>`;
             return;
           }
+          const qInput = /** @type {HTMLInputElement|null} */ (document.getElementById("le-hf-query"));
+          if (qInput) qInput.value = q;
           setLeBusy(true);
           hfResults.innerHTML = `<p class="muted">${escapeHtml(t("app.working"))}</p>`;
           try {
@@ -12163,6 +12171,17 @@ async function showView(id) {
           } finally {
             setLeBusy(false);
           }
+        };
+        document.getElementById("le-hf-search")?.addEventListener("click", async () => {
+          const q = /** @type {HTMLInputElement|null} */ (document.getElementById("le-hf-query"))
+            ?.value?.trim();
+          await runHfSearch(q);
+        });
+        document.getElementById("le-hf-quick")?.querySelectorAll(".le-hf-quick-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const q = btn.getAttribute("data-hf-preset-q");
+            void runHfSearch(q);
+          });
         });
         document.getElementById("le-hf-query")?.addEventListener("keydown", (ev) => {
           if (ev.key === "Enter") {
