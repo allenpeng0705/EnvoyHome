@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { registerResetHook } from "@envoyhome/test-utils";
 import type { TurnContext } from "./context.js";
 import { ApprovalSink, type ToolDispatchRequest } from "./approval-sink.js";
+import { approvalSummaryForRequest } from "./approvals.js";
 import type { ProviderHandle } from "./provider-handle.js";
 import {
   chatMessagesToAnthropic,
@@ -349,6 +350,8 @@ export async function dispatchTool(
     const extra = bits.length ? ` ${bits.join(" ")}` : "";
     summary = `browser ${action} [${profile}]${extra}`;
   }
+  const toolSummary = approvalSummaryForRequest(req.tool, req.args, summary);
+  if (toolSummary) summary = toolSummary;
   if (isMcpToolName(req.tool) && (!summary || !summary.trim())) {
     const rest = req.tool.slice("mcp__".length);
     const sep = rest.indexOf("__");
@@ -364,6 +367,22 @@ export async function dispatchTool(
       }
     })();
     summary = dig ? `mcp:${label} ${toolPart} ${dig}` : `mcp:${label} ${toolPart}`;
+  }
+  if (req.tool === "exec") {
+    const a = (req.args ?? {}) as Record<string, unknown>;
+    const cmd =
+      typeof a.cmd === "string"
+        ? a.cmd.trim()
+        : typeof a.command === "string"
+          ? a.command.trim()
+          : "";
+    if (!cmd) {
+      return {
+        ok: false,
+        reason:
+          "envoyhome.bad_params: exec requires cmd — use web_search / browser for web queries, not shell",
+      };
+    }
   }
   if (req.tool === "schedule") {
     const a = (req.args ?? {}) as Record<string, unknown>;

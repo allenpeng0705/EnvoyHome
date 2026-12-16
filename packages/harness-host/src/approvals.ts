@@ -64,6 +64,41 @@ export function toolArgsDigest(tool: string, args: unknown): string {
   return canonicalDigest(args);
 }
 
+/** Owner-visible approval card copy when the model omits `summary`. */
+export function approvalSummaryForRequest(
+  tool: string,
+  args: unknown,
+  explicitSummary?: string,
+): string | undefined {
+  const explicit = explicitSummary?.trim();
+  if (explicit) return explicit;
+  if (!args || typeof args !== "object" || Array.isArray(args)) {
+    if (tool === "exec") {
+      return "Shell command (no arguments shown) — Deny unless you expected a sandbox command. For web facts use web_search, not exec.";
+    }
+    return undefined;
+  }
+  const a = args as Record<string, unknown>;
+  if (tool === "exec") {
+    const cmd =
+      typeof a.cmd === "string"
+        ? a.cmd.trim()
+        : typeof a.command === "string"
+          ? a.command.trim()
+          : "";
+    if (cmd) {
+      return `Run in your profile sandbox: ${cmd.slice(0, 300)}${cmd.length > 300 ? "…" : ""}`;
+    }
+    return "Shell command (empty or unreadable) — Deny. For movie/search questions the agent should use web_search, not exec.";
+  }
+  if (tool === "http_fetch") {
+    const url = typeof a.url === "string" ? a.url.trim() : "";
+    if (url) return `Fetch URL (HTTPS, SSRF-guarded): ${url.slice(0, 240)}`;
+    return "HTTP fetch (no URL shown) — Deny unless you expected this.";
+  }
+  return undefined;
+}
+
 function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;

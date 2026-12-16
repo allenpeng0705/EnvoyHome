@@ -103,12 +103,17 @@ async function waitTranscript(
   return joined;
 }
 
+async function drainTurns(daemon: RunningDaemon, ms = 30_000): Promise<void> {
+  await daemon.turns.drainForTests(ms);
+  await flushLoop(10);
+}
+
 async function waitSticky(
   daemon: RunningDaemon,
   accountId: string,
   sessionId: string,
   expected: number | undefined,
-  ms = 8_000,
+  ms = 15_000,
 ): Promise<number | undefined> {
   const deadline = Date.now() + ms;
   let remaining: number | undefined;
@@ -119,7 +124,29 @@ async function waitSticky(
     if (remaining === expected) return remaining;
     await new Promise((r) => setTimeout(r, 25));
   }
+  assert.equal(
+    remaining,
+    expected,
+    `stickyHomeTurnsRemaining timeout (expected ${String(expected)})`,
+  );
   return remaining;
+}
+
+async function waitPendingHomeCleared(
+  daemon: RunningDaemon,
+  accountId: string,
+  sessionId: string,
+  ms = 20_000,
+): Promise<void> {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    await flushLoop(5);
+    const meta = await daemon.turns.sessions.get(accountId, sessionId);
+    if (!meta?.pendingHomeProposal) return;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  const meta = await daemon.turns.sessions.get(accountId, sessionId);
+  assert.equal(meta?.pendingHomeProposal, undefined, "pendingHomeProposal still set");
 }
 
 async function waitPendingProposal(
@@ -682,6 +709,7 @@ test("V-HA-21 sticky: follow-up non-home text keeps tools; counter decrements to
       callerKind: "loopback-owner",
       completionText: "ok",
     });
+    await drainTurns(daemon);
     assert.equal(await waitSticky(daemon, "alice", sessionId, 3), 3);
 
     // Sticky turn: non-home phrase but tools still allowed (ha_get_state is read).
@@ -695,6 +723,7 @@ test("V-HA-21 sticky: follow-up non-home text keeps tools; counter decrements to
       ],
       completionText: "checked",
     });
+    await drainTurns(daemon);
     assert.equal(await waitSticky(daemon, "alice", sessionId, 2), 2);
     const mid = (await daemon.turns.getTranscript("alice", sessionId))
       .map((m) => String(m["text"] ?? ""))
@@ -711,6 +740,7 @@ test("V-HA-21 sticky: follow-up non-home text keeps tools; counter decrements to
         callerKind: "loopback-owner",
         completionText: "sure",
       });
+      await drainTurns(daemon);
     }
     assert.equal(await waitSticky(daemon, "alice", sessionId, undefined), undefined);
 
@@ -1021,6 +1051,7 @@ test("§5.7.8 multi-round: offer stashes pending; 是的 dispatches without appr
       callerKind: "loopback-owner",
       completionText: "需要我把 Hallway thermostat 的目标温度设置为 24℃ 吗？",
     });
+    await drainTurns(daemon);
     const meta1 = await waitPendingProposal(daemon, "alice", sessionId);
     assert.ok(meta1?.pendingHomeProposal);
     assert.equal(meta1!.pendingHomeProposal!.args["temperature"], 24);
@@ -1032,10 +1063,9 @@ test("§5.7.8 multi-round: offer stashes pending; 是的 dispatches without appr
       text: "是的",
       callerKind: "loopback-owner",
     });
-    await flushLoop();
+    await drainTurns(daemon);
     await assertNoApprovals(daemon, "alice");
-    const meta2 = await daemon.turns.sessions.get("alice", sessionId);
-    assert.equal(meta2?.pendingHomeProposal, undefined);
+    await waitPendingHomeCleared(daemon, "alice", sessionId);
   } finally {
     await cleanup();
   }

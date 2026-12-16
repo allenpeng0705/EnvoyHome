@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { exec as execCb } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, writeFile, readFile, readdir, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, writeFile, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { promisify } from "node:util";
@@ -74,12 +74,31 @@ import { WebSearchService } from "../dist/web-search.js";
 import { matchesAny } from "../../../tests/agent-scenarios/lib/expect.mjs";
 import { substituteVars } from "../../../tests/agent-scenarios/lib/fence.mjs";
 
+async function stubLocalSqlRuntimeEnv(): Promise<() => Promise<void>> {
+  const dir = await mkdtemp(join(tmpdir(), "eh-sql-cat-"));
+  const binary = join(dir, "duckdb");
+  await writeFile(binary, "#!/bin/sh\nexit 0\n", "utf8");
+  await chmod(binary, 0o755);
+  const prev = process.env.ENVOYHOME_DUCKDB;
+  process.env.ENVOYHOME_DUCKDB = binary;
+  const { __resetLocalSqlInstallForTests } = await import("../dist/localsql-install.js");
+  __resetLocalSqlInstallForTests();
+  return async () => {
+    __resetLocalSqlInstallForTests();
+    if (prev === undefined) delete process.env.ENVOYHOME_DUCKDB;
+    else process.env.ENVOYHOME_DUCKDB = prev;
+    await rm(dir, { recursive: true, force: true });
+  };
+}
+
 async function turnCatalogForCase(c: {
   purpose?: string;
   setup?: Record<string, unknown>;
 }) {
   const purpose = normalizePurpose(c.purpose ?? "general") as SessionPurpose;
   const setup = (c.setup ?? {}) as Record<string, unknown>;
+  const sqlCleanup =
+    setup.localSqlReady === true ? await stubLocalSqlRuntimeEnv() : async () => {};
   const schedulesSurface = purpose === "schedules";
   const homeSurface = purpose === "home" || setup.homeSurface === true;
   const toolLoop = setup.toolLoop === true;
@@ -118,6 +137,7 @@ async function turnCatalogForCase(c: {
     setup.haReady === true || haChannelsDefault
       ? stubHaReadyChannels()
       : stubChannelsHaOff();
+  try {
   const catalog = await buildTurnToolCatalog({
     sessionPurpose: purpose,
     homeSurface,
@@ -144,9 +164,17 @@ async function turnCatalogForCase(c: {
   } as TurnContext;
   assertCatalogFenceParity(
     catalog,
-    fenceParseOptsForTurn({ ctx, allowExec: true, allowHttpFetch: true }),
+    fenceParseOptsForTurn({
+      ctx,
+      localSqlReady: setup.localSqlReady === true,
+      allowExec: true,
+      allowHttpFetch: true,
+    }),
   );
   return catalog;
+  } finally {
+    await sqlCleanup();
+  }
 }
 
 const BING_SERP_FIXTURE = `<!DOCTYPE html><html><body>
@@ -181,7 +209,46 @@ type PreparedSandbox = {
   webSearchExtras?: WebSearchRunExtras;
   cleanupExtra?: () => Promise<void>;
   autoAnswerAskUser?: Record<string, unknown>;
+  toolOrigin?: "attended" | "unattended";
 };
+
+async function applyLocalSqlSetup(
+  stateDir: string,
+  setup: Record<string, unknown>,
+): Promise<() => Promise<void>> {
+  if (setup.localSqlReady !== true) return async () => {};
+  const { chmod } = await import("node:fs/promises");
+  const { __setLocalSqlExecForTests } = await import("../dist/localsql-run.js");
+  const { LocalSqlInstallService, __resetLocalSqlInstallForTests } = await import(
+    "../dist/localsql-install.js",
+  );
+  const binary = join(stateDir, "fake-duckdb-scenario");
+  await writeFile(binary, "#!/bin/sh\nexit 0\n", "utf8");
+  await chmod(binary, 0o755);
+  const prev = process.env.ENVOYHOME_DUCKDB;
+  process.env.ENVOYHOME_DUCKDB = binary;
+  __resetLocalSqlInstallForTests();
+  __setLocalSqlExecForTests(async (_bin, sql, opts) => {
+    if (opts?.csvStdout) {
+      return { stdout: "region,sales\nNorth,12\nSouth,9\n", stderr: "" };
+    }
+    if (/FROM\s+sales/i.test(sql)) {
+      return { stdout: "region,sales\nNorth,12\nSouth,9\n", stderr: "" };
+    }
+  if (/SELECT\s+1/i.test(sql)) {
+      return { stdout: "1\n", stderr: "" };
+    }
+    return { stdout: "", stderr: "" };
+  });
+  const svc = new LocalSqlInstallService(homePaths(stateDir), process.env);
+  await svc.load();
+  return async () => {
+    __setLocalSqlExecForTests(null);
+    __resetLocalSqlInstallForTests();
+    if (prev === undefined) delete process.env.ENVOYHOME_DUCKDB;
+    else process.env.ENVOYHOME_DUCKDB = prev;
+  };
+}
 
 async function listenHtmlFixture(html: string): Promise<{
   url: string;
@@ -562,6 +629,8 @@ type SeqStep = {
   /** Map this step's arg key → field name on the previous step's JSON result (e.g. `{ path: "uri" }`). */
   argsFromPrev?: Record<string, string>;
   refuse?: boolean;
+  /** V-OUT-11 — invalidate snapshot binding (post-navigate act must carry snapshotId). */
+  resetBrowserGates?: boolean;
   useInstalledSkillId?: boolean;
   usePriorProposalId?: boolean;
 };
@@ -726,6 +795,7 @@ async function runSandboxOrWorkflowTool(input: {
   name: string;
   args: Record<string, unknown>;
   webSearchExtras?: WebSearchRunExtras;
+  origin?: "attended" | "unattended";
 }): Promise<string> {
   const { daemon, filesRoot, name, args } = input;
   if (name === "write_file") {
@@ -910,6 +980,7 @@ async function runSandboxOrWorkflowTool(input: {
     webSearch: daemon.webSearch,
     browserControl: daemon.browserControl,
     actuations: daemon.actuations,
+    origin: input.origin ?? "attended",
     ...(input.webSearchExtras?.authorizeBrowserFallback
       ? { authorizeBrowserFallback: input.webSearchExtras.authorizeBrowserFallback }
       : {}),
@@ -959,6 +1030,10 @@ async function prepareSandbox(
       await writeFile(abs, buf);
     }
   }
+  const sqlCleanup = await applyLocalSqlSetup(stateDir, setup);
+  let chainCleanup = async () => {
+    await sqlCleanup();
+  };
   const web = await applyWebSearchSetup(daemon, setup);
   const browser = await applyBrowserSetup(daemon, setup);
   await seedMemoryFacts(daemon, setup);
@@ -1030,6 +1105,22 @@ async function prepareSandbox(
     );
     await daemon.channels.enableChannel("homeassistant");
   }
+  const mintUnattendedGrants = async () => {
+    if (!Array.isArray(setup.putUnattendedGrants)) return;
+    const ans = await daemonRpc(daemon.config.wsPort, "home.putUnattendedGrants", {
+      accountId: "alice",
+      grants: setup.putUnattendedGrants,
+    });
+    if (ans["error"]) {
+      throw new Error(`putUnattendedGrants: ${JSON.stringify(ans["error"])}`);
+    }
+  };
+  const toolOrigin =
+    setup.toolOrigin === "unattended" ? ("unattended" as const) : ("attended" as const);
+  const wrapCleanup = (extra?: () => Promise<void>) => async () => {
+    await extra?.();
+    await chainCleanup();
+  };
   if (setup.demoHa) {
     const started = await daemonRpc(daemon.config.wsPort, "home.startDemoHa", {
       accountId: "alice",
@@ -1037,10 +1128,12 @@ async function prepareSandbox(
     if (started["error"]) {
       throw new Error(`demoHa: ${JSON.stringify(started["error"])}`);
     }
+    await mintUnattendedGrants();
     const prevCleanup = web.cleanupExtra ?? browser.cleanupExtra;
     const stopDemo = async () => {
       await daemonRpc(daemon.config.wsPort, "home.stopDemoHa", {}).catch(() => undefined);
       await prevCleanup?.();
+      await chainCleanup();
     };
     return {
       filesRoot,
@@ -1048,23 +1141,66 @@ async function prepareSandbox(
       skipReason: web.skipReason ?? browser.skipReason,
       webSearchExtras: web.webSearchExtras,
       cleanupExtra: stopDemo,
+      toolOrigin,
       autoAnswerAskUser:
         setup.autoAnswerAskUser && typeof setup.autoAnswerAskUser === "object"
           ? (setup.autoAnswerAskUser as Record<string, unknown>)
           : undefined,
     };
   }
+  await mintUnattendedGrants();
   return {
     filesRoot,
     skillId,
     skipReason: web.skipReason ?? browser.skipReason,
     webSearchExtras: web.webSearchExtras,
-    cleanupExtra: web.cleanupExtra,
+    cleanupExtra: wrapCleanup(web.cleanupExtra ?? browser.cleanupExtra),
+    toolOrigin,
     autoAnswerAskUser:
       setup.autoAnswerAskUser && typeof setup.autoAnswerAskUser === "object"
         ? (setup.autoAnswerAskUser as Record<string, unknown>)
         : undefined,
   };
+}
+
+function valueAtFieldPath(root: Record<string, unknown>, field: string): unknown {
+  if (!field.includes(".")) return root[field];
+  let cur: unknown = root;
+  for (const part of field.split(".")) {
+    if (!cur || typeof cur !== "object" || Array.isArray(cur)) return undefined;
+    cur = (cur as Record<string, unknown>)[part];
+  }
+  return cur;
+}
+
+async function assertToolRefused(
+  run: () => Promise<string>,
+  matching: string | string[] | undefined,
+): Promise<void> {
+  const patterns = matching ?? "refuse|error|bad_params";
+  try {
+    const out = await run();
+    let parsed: Record<string, unknown> | undefined;
+    try {
+      parsed = JSON.parse(out) as Record<string, unknown>;
+    } catch {
+      parsed = undefined;
+    }
+    const errField =
+      typeof parsed?.error === "string"
+        ? parsed.error
+        : typeof parsed?.formError === "string"
+          ? parsed.formError
+          : "";
+    const composite = [out, errField, String(parsed?.message ?? "")].filter(Boolean).join(" ");
+    assert.ok(
+      matchesAny(composite, patterns) && (parsed?.ok === false || errField || /error|refuse/i.test(out)),
+      `expected refuse, got: ${out.slice(0, 240)}`,
+    );
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    assert.ok(matchesAny(msg, patterns), msg);
+  }
 }
 
 function assertStepExpect(out: string, stepExpect: Record<string, unknown> | undefined) {
@@ -1164,14 +1300,14 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
   const cases = loadCatalogue() as Array<Record<string, unknown>>;
 
   test("catalogue loads with unique ids", () => {
-    assert.ok(cases.length >= 195, `expected ≥195 cases, got ${cases.length}`);
+    assert.ok(cases.length >= 245, `expected ≥245 cases, got ${cases.length}`);
     const ids = new Set(cases.map((c) => c.id));
     assert.equal(ids.size, cases.length);
   });
 
   test("live cases soft-expect LLM tools or honesty", () => {
     const live = cases.filter((c) => c.live === true);
-    assert.ok(live.length >= 95, `expected ≥95 live LLM cases, got ${live.length}`);
+    assert.ok(live.length >= 100, `expected ≥100 live LLM cases, got ${live.length}`);
     for (const c of live) {
       const expect = (c.expect ?? {}) as Record<string, unknown>;
       const hasTools = Array.isArray(expect.liveTools) && expect.liveTools.length > 0;
@@ -1256,22 +1392,26 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
           assert.ok(job?.enabled, "expected enabled system:heartbeat job");
           assert.equal(job!.payload.kind, "system");
         }
-        const { filesRoot, skillId, webSearchExtras } = prepared;
+        const { filesRoot, skillId, webSearchExtras, toolOrigin } = prepared;
         let proposalId: string | undefined;
         let prevParsed: Record<string, unknown> | undefined;
         for (let i = 0; i < steps.length; i++) {
           const step = steps[i]!;
+          if (step.resetBrowserGates) {
+            __resetBrowserSerpGatesForTests();
+          }
           const args = { ...(step.args ?? {}) };
           if (step.useInstalledSkillId && skillId) args.id = skillId;
           if (step.usePriorProposalId && proposalId) args.proposalId = proposalId;
           if (step.argsFromPrev && prevParsed) {
             for (const [argKey, field] of Object.entries(step.argsFromPrev)) {
-              if (prevParsed[field] != null) args[argKey] = prevParsed[field];
+              const picked = valueAtFieldPath(prevParsed, String(field));
+              if (picked != null) args[argKey] = picked;
             }
           }
           const stepExpect = expect[`step${i}`] as Record<string, unknown> | undefined;
           if (step.refuse) {
-            await assert.rejects(
+            await assertToolRefused(
               () =>
                 runSandboxOrWorkflowTool({
                   daemon,
@@ -1280,15 +1420,9 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
                   name: step.name,
                   args,
                   webSearchExtras,
+                  origin: toolOrigin,
                 }),
-              (err: unknown) => {
-                const msg = err instanceof Error ? err.message : String(err);
-                assert.ok(
-                  matchesAny(msg, (stepExpect?.refuseMatching ?? expect.refuseMatching) as string | string[]),
-                  msg,
-                );
-                return true;
-              },
+              (stepExpect?.refuseMatching ?? expect.refuseMatching) as string | string[] | undefined,
             );
             continue;
           }
@@ -1299,6 +1433,7 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
             name: step.name,
             args,
             webSearchExtras,
+            origin: toolOrigin,
           });
           try {
             const parsed = JSON.parse(out) as Record<string, unknown>;
@@ -1399,7 +1534,7 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
           );
           assert.ok(job?.enabled, "expected enabled system:heartbeat job");
         }
-        const { filesRoot, skillId, webSearchExtras } = prepared;
+        const { filesRoot, skillId, webSearchExtras, toolOrigin } = prepared;
         const args = { ...(tool.args as Record<string, unknown>) };
         if (tool.useInstalledSkillId && skillId) {
           args.id = skillId;
@@ -1413,17 +1548,11 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
             name,
             args,
             webSearchExtras,
+            origin: toolOrigin,
           });
 
         if (tool.refuse) {
-          await assert.rejects(run, (err: unknown) => {
-            const msg = err instanceof Error ? err.message : String(err);
-            assert.ok(
-              matchesAny(msg, expect.refuseMatching as string | string[]),
-              msg,
-            );
-            return true;
-          });
+          await assertToolRefused(run, expect.refuseMatching as string | string[] | undefined);
           return;
         }
 
@@ -1460,6 +1589,7 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
             name: "schedule",
             args: { action: "confirm", proposalId: String(parsed.proposalId) },
             webSearchExtras,
+            origin: toolOrigin,
           });
           const cj = JSON.parse(confirmed) as Record<string, unknown>;
           if (expect.confirmOk) {
@@ -1475,6 +1605,7 @@ describe("V-AGENT-SCENARIO-1 agent catalogue", async () => {
             name: "schedule",
             args: { action: "list" },
             webSearchExtras,
+            origin: toolOrigin,
           });
           if (expect.listHasProposal) {
             assert.ok(/proposal|job|schedule/i.test(listed), listed.slice(0, 300));

@@ -3543,6 +3543,36 @@ abstract class AppLocalizations {
   /// **'Failed: {error}'**
   String approvalsFailed(String error);
 
+  /// No description provided for @approvalsExecTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Shell command (sandbox)'**
+  String get approvalsExecTitle;
+
+  /// No description provided for @approvalsHttpFetchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch web page (HTTPS)'**
+  String get approvalsHttpFetchTitle;
+
+  /// No description provided for @approvalsSandboxWriteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Change sandbox file'**
+  String get approvalsSandboxWriteTitle;
+
+  /// No description provided for @approvalsDigestOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'No plain-language summary — fingerprint {digest}. Deny if you do not recognize this action.'**
+  String approvalsDigestOnly(String digest);
+
+  /// No description provided for @approvalsExecDigestOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'The model asked to run a shell command but did not show the command text (fingerprint {digest}). Deny unless you expected this — web search should use web_search, not exec.'**
+  String approvalsExecDigestOnly(String digest);
+
   /// No description provided for @modelsTitle.
   ///
   /// In en, this message translates to:

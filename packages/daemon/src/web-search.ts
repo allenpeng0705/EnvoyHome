@@ -399,18 +399,9 @@ export class WebSearchService {
         );
       }
     } else if (primary.ok) {
-      if (this.cfg.fallback === "browser") {
-        ready = serpReady;
-        if (!ready) {
-          unavailableReason = this.serpUnavailableReason(
-            this.cfg.serpBrowserEngine,
-            obscura.installHint,
-            runtime.installHint,
-          );
-        }
-      } else {
-        ready = true;
-      }
+      // Primary API/DDG can run without headless SERP; browser fallback is best-effort when
+      // fallback=browser (runBrowserSerpPath soft-fails if Obscura/Chromium missing — V-OUT-7/34).
+      ready = true;
     } else if (this.cfg.fallback === "browser") {
       ready = serpReady;
       if (!ready) {

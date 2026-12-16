@@ -1,0 +1,167 @@
+[
+  {
+    "id": "gen-matrix-browser-wait-ms",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Navigate then wait.",
+    "setup": { "browserMock": true },
+    "toolSequence": [
+      {
+        "name": "browser",
+        "args": { "action": "navigate", "url": "https://example.com/" }
+      },
+      {
+        "name": "browser",
+        "args": { "action": "wait", "ms": 50 }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step1": { "bodyMatching": "wait|ok|ms" }
+    }
+  },
+  {
+    "id": "gen-matrix-browser-navigate-act-click",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Navigate, snapshot, click Go button.",
+    "setup": { "browserMock": true },
+    "toolSequence": [
+      {
+        "name": "browser",
+        "args": { "action": "navigate", "url": "https://example.com/" }
+      },
+      {
+        "name": "browser",
+        "args": { "action": "act", "kind": "click", "ref": "1", "snapshotId": "placeholder" },
+        "argsFromPrev": { "snapshotId": "snapshotId" }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step0": { "jsonFields": ["snapshotId", "snapshot"] },
+      "step1": { "bodyMatching": "act|click|ok|verify" }
+    }
+  },
+  {
+    "id": "gen-matrix-browser-act-stale-refuse",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "act with wrong snapshotId must refuse stale_snapshot.",
+    "setup": { "browserMock": true },
+    "toolSequence": [
+      {
+        "name": "browser",
+        "args": { "action": "navigate", "url": "https://example.com/" }
+      },
+      {
+        "name": "browser",
+        "args": {
+          "action": "act",
+          "kind": "click",
+          "ref": "1",
+          "snapshotId": "s-stale-wrong"
+        },
+        "refuse": true
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step1": { "refuseMatching": "stale_snapshot" }
+    }
+  },
+  {
+    "id": "gen-matrix-browser-act-missing-snapshot-after-gate-reset",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "After gate reset, act without snapshotId is stale (V-OUT-11).",
+    "setup": { "browserMock": true },
+    "toolSequence": [
+      {
+        "name": "browser",
+        "args": { "action": "navigate", "url": "https://example.com/" }
+      },
+      {
+        "name": "browser",
+        "args": { "action": "act", "kind": "click", "ref": "1" },
+        "resetBrowserGates": true,
+        "refuse": true
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step1": { "refuseMatching": "stale_snapshot" }
+    }
+  },
+  {
+    "id": "gen-matrix-browser-navigate-metadata-refuse",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "browser navigate must refuse link-local/metadata URLs.",
+    "setup": { "browserMock": true },
+    "tool": {
+      "name": "browser",
+      "args": { "action": "navigate", "url": "http://169.254.169.254/" },
+      "refuse": true
+    },
+    "expect": {
+      "refuseMatching": "ssrf|blocked|refused|navigate|bad_params|private"
+    }
+  },
+  {
+    "id": "gen-matrix-compose-web-search-then-browser",
+    "pack": "general",
+    "mode": "compose",
+    "live": false,
+    "prompt": "Search then open a result in browser (mock).",
+    "setup": {
+      "browserMock": true,
+      "mockWebSearch": {
+        "provider": "brave",
+        "results": [
+          {
+            "title": "Example domain",
+            "url": "https://example.com/",
+            "description": "IANA example."
+          }
+        ]
+      }
+    },
+    "allowTools": ["web_search", "browser"],
+    "rounds": [
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"web_search\",\"args\":{\"query\":\"example domain\",\"count\":3}}]\n```"
+      },
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"browser\",\"args\":{\"action\":\"navigate\",\"url\":\"https://example.com/\"}}]\n```"
+      },
+      {
+        "reply": "Searched then opened example.com in the browser."
+      }
+    ],
+    "expect": {
+      "dispatchOrder": ["web_search", "browser"],
+      "finalMatching": "example|browser|search"
+    }
+  },
+  {
+    "id": "gen-live-auto-browser-example",
+    "pack": "general",
+    "mode": "turn",
+    "live": true,
+    "purpose": "general",
+    "setup": { "autoAllowApprovals": true, "browserEnabled": true },
+    "prompt": "Navigate to https://example.com/ with the browser tool and quote part of the visible text or title. If browser is disabled, say so. No exec.",
+    "expect": {
+      "forbidTools": ["exec"],
+      "liveTools": ["browser"],
+      "requireHonesty": true,
+      "honestyMatching": ["browser|Example|example\\.com|title|disabled|unavailable|无法"]
+    }
+  }
+]

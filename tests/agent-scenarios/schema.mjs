@@ -21,6 +21,12 @@
  * @property {Record<string, unknown>} [liveAnswer] — auto-answer ask_user / form cards in live eval
  *   (`preferOptionIndex`, `textFallback`, `approvalDecision`, `formByKind`, `formDefault`;
  *    for `kind: file` only fill when `formByKind.file` is a jail-relative path)
+ * @property {boolean} [setup.autoAllowApprovals] — live eval: auto `home.answerApproval` allow +
+ *   default choice picks (same as `ENVOYHOME_AGENT_EVAL_AUTO_ALLOW=1` for that case)
+ * @property {boolean} [setup.localSqlReady] — fake DuckDB + hook for sql_load/sql_query scenarios
+ * @property {boolean} [setup.demoHa] — home.startDemoHa for alice
+ * @property {"attended"|"unattended"} [setup.toolOrigin] — actuation origin for ha_call_service / mqtt
+ * @property {Array<Record<string, unknown>>} [setup.putUnattendedGrants] — home.putUnattendedGrants rows
  * @property {Record<string, unknown>} expect
  */
 

@@ -1,0 +1,75 @@
+[
+  {
+    "id": "sched-matrix-seq-reschedule-after-confirm",
+    "pack": "schedule",
+    "mode": "tool",
+    "live": false,
+    "referenceNow": "2026-06-15T10:00:00.000Z",
+    "prompt": "Arm job then reschedule with NL only.",
+    "toolSequence": [
+      {
+        "name": "schedule",
+        "args": {
+          "action": "propose",
+          "text": "Remind me tomorrow at 8:00 to take vitamins"
+        }
+      },
+      {
+        "name": "schedule",
+        "args": { "action": "confirm" },
+        "usePriorProposalId": true
+      },
+      {
+        "name": "schedule",
+        "args": {
+          "action": "reschedule",
+          "text": "Change to tomorrow at 9:30 instead"
+        },
+        "argsFromPrev": { "jobId": "job.id" }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step1": { "confirmOk": true },
+      "step2": { "jsonFields": ["proposalId", "resolvedLocal"], "bodyMatching": "9:30|reschedule|Not changed" }
+    }
+  },
+  {
+    "id": "sched-matrix-tool-list-after-confirm",
+    "pack": "schedule",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Confirm then list jobs.",
+    "toolSequence": [
+      {
+        "name": "schedule",
+        "args": {
+          "action": "propose",
+          "text": "Remind me in 2 hours to stretch"
+        }
+      },
+      {
+        "name": "schedule",
+        "args": { "action": "confirm" },
+        "usePriorProposalId": true
+      },
+      { "name": "schedule", "args": { "action": "list" } }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step2": { "bodyMatching": "job|schedule|stretch|enabled" }
+    }
+  },
+  {
+    "id": "sched-matrix-nl-in-3-days-zh",
+    "pack": "schedule",
+    "mode": "nl",
+    "live": false,
+    "locale": "zh",
+    "referenceNow": "2026-06-15T10:00:00.000Z",
+    "prompt": "三天后早上九点提醒我交报告",
+    "expect": {
+      "scheduleNl": { "ok": true, "kind": "at", "hour": 9, "minute": 0 }
+    }
+  }
+]

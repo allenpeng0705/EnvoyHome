@@ -1,7 +1,9 @@
 // Real Obscura binary coverage — V-OUT-30/31/32/33/34.
 // Skips when Obscura is not staged/installed. Prefers:
 //   ENVOYHOME_OBSCURA → ENVOYHOME_OBSCURA_BUNDLE → desktop resources/obscura → PATH
-// Optional live network: ENVOYHOME_LIVE_OBSCURA=1 (example.com + Bing SERP).
+// Live network (example.com + Bing SERP): on by default for `pnpm test:obscura-real`;
+// set ENVOYHOME_LIVE_OBSCURA=0 to skip. CI skips regardless. Not a daemon/runtime env —
+// packaged app uses ENVOYHOME_OBSCURA_BUNDLE + extract/SERP `auto` (Obscura when ready).
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -483,9 +485,21 @@ testReal("V-OUT-33 real: resolve prefers ENVOYHOME_OBSCURA over staged bundle", 
   }
 });
 
-testReal("V-OUT-30/31 real live network (opt-in ENVOYHOME_LIVE_OBSCURA=1)", async (t) => {
-  if ((process.env.ENVOYHOME_LIVE_OBSCURA ?? "").trim() !== "1") {
-    t.skip("set ENVOYHOME_LIVE_OBSCURA=1 to hit example.com + Bing via Obscura");
+function liveObscuraNetworkEnabled(): boolean {
+  const flag = (process.env.ENVOYHOME_LIVE_OBSCURA ?? "1").trim().toLowerCase();
+  if (flag === "0" || flag === "false" || flag === "no") return false;
+  // Never hit the public internet from CI (opt-in suite may be wired later).
+  if (process.env.CI === "true") return false;
+  return true;
+}
+
+testReal("V-OUT-30/31 real live network (default on; ENVOYHOME_LIVE_OBSCURA=0 to skip)", async (t) => {
+  if (!liveObscuraNetworkEnabled()) {
+    t.skip(
+      process.env.CI === "true"
+        ? "live Obscura network skipped in CI"
+        : "set ENVOYHOME_LIVE_OBSCURA=0 disabled live example.com + Bing via Obscura",
+    );
     return;
   }
   const binary = await resolveTestBinary();

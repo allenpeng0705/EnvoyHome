@@ -81,6 +81,12 @@ test("V-P2-AGENT-10: buildTurnToolCatalog read without actuation on general home
   const readDef = catalog.defs.find((d) => d.name === "ha_get_state");
   assert.ok(readDef?.description && readDef.description.length > 20);
   assert.equal(catalog.registryNames.includes("task"), false);
+  assert.equal(
+    catalog.registryNames.includes("exec"),
+    false,
+    "exec is workflow-only — not on parent chat wire",
+  );
+  assert.equal(catalog.registryNames.includes("http_fetch"), false);
 });
 
 test("V-P2-AGENT-10: actuation tools on home purpose", async () => {

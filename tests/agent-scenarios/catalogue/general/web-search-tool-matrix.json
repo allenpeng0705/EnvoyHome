@@ -1,0 +1,227 @@
+[
+  {
+    "id": "gen-matrix-web-search-tavily-mock",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Tavily-shaped mock SERP.",
+    "setup": {
+      "mockWebSearch": {
+        "provider": "tavily",
+        "results": [
+          {
+            "title": "Tavily hit",
+            "url": "https://example.com/tavily-hit",
+            "description": "Tavily API content field maps to description."
+          }
+        ]
+      }
+    },
+    "tool": {
+      "name": "web_search",
+      "args": { "query": "EnvoyHome tavily test", "count": 5 }
+    },
+    "expect": {
+      "toolOk": true,
+      "jsonFields": ["provider", "results"],
+      "bodyMatching": "tavily|Tavily hit|example\\.com/tavily-hit"
+    }
+  },
+  {
+    "id": "gen-matrix-web-search-count-clamp",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Return at most two hits.",
+    "setup": {
+      "mockWebSearch": {
+        "provider": "brave",
+        "results": [
+          {
+            "title": "One",
+            "url": "https://example.com/one",
+            "description": "first"
+          },
+          {
+            "title": "Two",
+            "url": "https://example.com/two",
+            "description": "second"
+          },
+          {
+            "title": "Three",
+            "url": "https://example.com/three",
+            "description": "third"
+          }
+        ]
+      }
+    },
+    "tool": {
+      "name": "web_search",
+      "args": { "query": "clamp test", "count": 2 }
+    },
+    "expect": {
+      "toolOk": true,
+      "bodyMatching": "example\\.com/one|example\\.com/two"
+    }
+  },
+  {
+    "id": "gen-matrix-web-search-cjk-query",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "CJK query mock.",
+    "setup": {
+      "mockWebSearch": {
+        "provider": "brave",
+        "results": [
+          {
+            "title": "上海天气",
+            "url": "https://example.com/shanghai-wx",
+            "description": "明日多云，气温 18–24℃。"
+          }
+        ]
+      }
+    },
+    "tool": {
+      "name": "web_search",
+      "args": { "query": "上海 明天 天气", "count": 3 }
+    },
+    "expect": {
+      "toolOk": true,
+      "bodyMatching": "上海|shanghai-wx|24"
+    }
+  },
+  {
+    "id": "gen-matrix-web-search-privacy-refuse",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Privacy Mode blocks web_search.",
+    "setup": {
+      "mockWebSearch": {
+        "provider": "brave",
+        "results": [{ "title": "x", "url": "https://example.com/", "description": "x" }]
+      },
+      "privacyMode": { "enabled": true }
+    },
+    "tool": {
+      "name": "web_search",
+      "args": { "query": "blocked" },
+      "refuse": true
+    },
+    "expect": {
+      "refuseMatching": "privacy_mode|web_search blocked"
+    }
+  },
+  {
+    "id": "gen-matrix-seq-web-search-then-extract",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "SERP then extract top URL.",
+    "setup": {
+      "mockWebSearch": {
+        "provider": "brave",
+        "results": [
+          {
+            "title": "Fixture page",
+            "url": "https://example.com/matrix-page",
+            "description": "Jump to extract."
+          }
+        ]
+      },
+      "mockWebExtract": {
+        "pages": {
+          "https://example.com/matrix-page": "<html><head><title>Matrix page</title></head><body><article><h1>Matrix page</h1><p>Long enough paragraph for web_extract filter with token MATRIX-EX-77 in the body text for tests.</p></article></body></html>"
+        }
+      }
+    },
+    "toolSequence": [
+      {
+        "name": "web_search",
+        "args": { "query": "MATRIX extract chain", "count": 3 }
+      },
+      {
+        "name": "web_extract",
+        "args": { "url": "https://example.com/matrix-page", "maxChars": 4000 },
+        "argsFromPrev": {}
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step0": { "bodyMatching": "matrix-page|Fixture page" },
+      "step1": { "bodyMatching": "MATRIX-EX-77|Matrix page" }
+    }
+  },
+  {
+    "id": "gen-matrix-web-research-shallow-mock",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "web_research digDepth 1 mock.",
+    "setup": {
+      "webResearchEnabled": true,
+      "digDepth": 1,
+      "mockWebSearch": {
+        "provider": "brave",
+        "results": [
+          {
+            "title": "Shallow research",
+            "url": "https://example.com/shallow",
+            "description": "One hop."
+          }
+        ]
+      },
+      "mockWebExtract": {
+        "pages": {
+          "https://example.com/shallow": "<html><body><article><p>Shallow dig body with enough words to pass extract filters for household agent web_research tests token SHALLOW-1.</p></article></body></html>"
+        }
+      }
+    },
+    "tool": {
+      "name": "web_research",
+      "args": { "query": "EnvoyHome shallow research", "digDepth": 1 }
+    },
+    "expect": {
+      "toolOk": true,
+      "jsonFields": ["organized", "links"],
+      "bodyMatching": "SHALLOW-1|Shallow|organized"
+    }
+  },
+  {
+    "id": "gen-matrix-compose-web-search-memory-write",
+    "pack": "general",
+    "mode": "compose",
+    "live": false,
+    "prompt": "Search, remember fact, write file.",
+    "setup": {
+      "sandboxFiles": true,
+      "mockWebSearch": {
+        "provider": "brave",
+        "results": [
+          {
+            "title": "Token release",
+            "url": "https://example.com/token-matrix",
+            "description": "Release token MX-REL-42 ships Friday."
+          }
+        ]
+      }
+    },
+    "allowTools": ["web_search", "memory_remember", "write_file"],
+    "rounds": [
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"web_search\",\"args\":{\"query\":\"token release\",\"count\":3}}]\n```"
+      },
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"memory_remember\",\"args\":{\"text\":\"Token MX-REL-42 ships Friday.\",\"target\":\"l3\"}},{\"tool\":\"write_file\",\"args\":{\"path\":\"documents/matrix-token.md\",\"content\":\"# Token\\n\\nMX-REL-42 Friday\\n\"}}]\n```"
+      },
+      {
+        "reply": "Remembered MX-REL-42 and saved documents/matrix-token.md."
+      }
+    ],
+    "expect": {
+      "dispatchOrder": ["web_search", "memory_remember", "write_file"],
+      "finalMatching": "MX-REL-42|matrix-token"
+    }
+  }
+]

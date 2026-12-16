@@ -3,7 +3,28 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ApprovalStore, ALLOWED_INTENTS, canonicalDigest, validateIntent } from "../dist/index.js";
+import {
+  ApprovalStore,
+  ALLOWED_INTENTS,
+  approvalSummaryForRequest,
+  canonicalDigest,
+  validateIntent,
+} from "../dist/index.js";
+
+test("approvalSummaryForRequest: exec shows cmd; empty is explanatory", () => {
+  assert.equal(
+    approvalSummaryForRequest("exec", { cmd: "echo hi" }),
+    "Run in your profile sandbox: echo hi",
+  );
+  assert.match(
+    approvalSummaryForRequest("exec", {}) ?? "",
+    /empty or unreadable/,
+  );
+  assert.equal(
+    approvalSummaryForRequest("http_fetch", { url: "https://example.com" }),
+    "Fetch URL (HTTPS, SSRF-guarded): https://example.com",
+  );
+});
 
 test("R2: every allowed intent validates", () => {
   for (const intent of ALLOWED_INTENTS) {

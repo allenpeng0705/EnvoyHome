@@ -74,6 +74,8 @@ const HOME_SMART_HOME_TOOLS = [
 ] as const;
 
 const LOCAL_SQL_TOOLS = new Set(["sql_load", "sql_query"]);
+/** Not on parent chat wire — locals misuse these when web_search fails (Design §9.5f). */
+const PARENT_CHAT_TOOL_EXCLUDE = new Set(["exec", "http_fetch"]);
 
 export function parentToolNamesForSurface(opts: {
   homeSurface: boolean;
@@ -94,7 +96,10 @@ export function parentToolNamesForSurface(opts: {
   if (opts.schedulesSurface) return ["schedule"];
   const sqlReady = opts.localSqlReady === true;
   const names = Object.keys(BUILTIN_TOOLS).filter(
-    (n) => n !== "task" && (sqlReady || !LOCAL_SQL_TOOLS.has(n)),
+    (n) =>
+      n !== "task" &&
+      !PARENT_CHAT_TOOL_EXCLUDE.has(n) &&
+      (sqlReady || !LOCAL_SQL_TOOLS.has(n)),
   );
   if (opts.homeSurface) {
     const actuationOn =
@@ -402,8 +407,9 @@ export async function* runAgentTurn(
   const fenceOpts = fenceParseOptsForTurn({
     ctx: deps.ctx,
     localSqlReady: input.localSqlReady === true,
-    allowExec: !schedulesSurface,
-    allowHttpFetch: !schedulesSurface,
+    // Exec/http_fetch are workflow-only — not on parent native wire; fence would invite shell for web retries.
+    allowExec: false,
+    allowHttpFetch: false,
   });
 
   const adapterOpts: HomeModelAdapterOptions = {
@@ -535,7 +541,7 @@ export async function* runAgentTurn(
       : `Available tools: ${toolNames.join(", ")}, and task (harness sub-agents).`,
     "When you need a tool, call it via the model's native tool API (`tools` / `tool_calls` or Anthropic `tool_use`). Use a ```envoyhome-tools fence only when native tools are unavailable.",
     "For file, web, schedule, smart-home, or memory tasks you MUST call the matching tool — do not only describe what you would do.",
-    "For time-sensitive web facts (news, rankings, prices, showtimes): call web_search or web_research first. Do not invent fetch dates or claim a site (e.g. 豆瓣) without tool URLs. If you answer without a successful web tool in this turn, label time-sensitive claims as model knowledge (未检索 / not from live search) and cite at least two https URLs from the tool JSON after a successful search.",
+    "For time-sensitive web facts (news, rankings, prices, showtimes): call web_search or web_research first — never exec, http_fetch, or shell curls as a substitute. For a specific site after search, use web_extract or browser. Do not invent fetch dates or claim a site (e.g. 豆瓣) without tool URLs. If you answer without a successful web tool in this turn, label time-sensitive claims as model knowledge (未检索 / not from live search) and cite at least two https URLs from the tool JSON after a successful search.",
     "After web_search, read timingSummary and elapsedMs for how long the tool ran. Never tell the user you waited for budgetMs or any limit field — those are caps, not elapsed time. If timingSummary says failed after ~8s, do not claim 120s.",
     ...(input.resumePreamble?.trim() ? [input.resumePreamble.trim()] : []),
   ].join("\n");

@@ -228,7 +228,7 @@ test("V-OUT-7: DuckDuckGo timeout then browser SERP fallback (plain HTTP)", asyn
   __setEngineReadinessForTests(null);
 });
 
-test("zh query without headless: browser fallback refuses runSearch (no plain Baidu)", async () => {
+test("zh query without headless: browser fallback soft-fails runSearch (no plain Baidu)", async () => {
   const { __setEngineReadinessForTests, __resetEngineReadinessForTests } = await import(
     "../dist/engine-auto.js",
   );
@@ -239,14 +239,15 @@ test("zh query without headless: browser fallback refuses runSearch (no plain Ba
   __resetBrowserSerpGatesForTests();
   const svc = await freshService();
   await svc.setConfig({ fallback: "browser" });
-  await assert.rejects(
-    () =>
-      svc.runSearch(
-        { query: "最近好看的电影" },
-        { locale: "zh-CN", authorizeBrowserFallback: async () => true },
-      ),
-    /tool_unavailable/,
-  );
+  const out = JSON.parse(
+    await svc.runSearch(
+      { query: "最近好看的电影" },
+      { locale: "zh-CN", authorizeBrowserFallback: async () => true },
+    ),
+  ) as { results: unknown[]; error?: string; fallback?: string };
+  assert.equal(out.results.length, 0);
+  assert.equal(out.fallback, "browser");
+  assert.match(out.error ?? "", /runtime_missing|Browser SERP needs|parse_empty/i);
   __resetEngineReadinessForTests();
 });
 

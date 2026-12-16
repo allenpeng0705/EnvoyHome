@@ -1947,6 +1947,25 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get approvalsExecTitle => 'Shell command (sandbox)';
+
+  @override
+  String get approvalsHttpFetchTitle => 'Fetch web page (HTTPS)';
+
+  @override
+  String get approvalsSandboxWriteTitle => 'Change sandbox file';
+
+  @override
+  String approvalsDigestOnly(String digest) {
+    return 'No plain-language summary — fingerprint $digest. Deny if you do not recognize this action.';
+  }
+
+  @override
+  String approvalsExecDigestOnly(String digest) {
+    return 'The model asked to run a shell command but did not show the command text (fingerprint $digest). Deny unless you expected this — web search should use web_search, not exec.';
+  }
+
+  @override
   String get modelsTitle => 'Modèles';
 
   @override

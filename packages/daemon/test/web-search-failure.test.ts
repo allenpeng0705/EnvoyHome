@@ -8,14 +8,23 @@ import {
   webSearchPayloadForModel,
 } from "../dist/web-search-failure.js";
 
+test("classify: spurious harness timeout at ~2s vs 420s cap", () => {
+  const c = classifyWebSearchFailure({
+    resultText: "tool timed out after 420000ms",
+    toolDurationMs: 2_000,
+  });
+  assert.equal(c.failureKind, "tool_error_text");
+  assert.equal(c.elapsedMs, 2_000);
+});
+
 test("classify: harness tool timeout (plain text)", () => {
   const c = classifyWebSearchFailure({
     resultText: "tool timed out after 240000ms",
-    toolDurationMs: 8_200,
+    toolDurationMs: 240_000,
   });
   assert.equal(c.failureKind, "harness_tool_timeout");
   assert.equal(c.harnessExecutorBudgetMs, 240_000);
-  assert.equal(c.elapsedMs, 8_200);
+  assert.equal(c.elapsedMs, 240_000);
 });
 
 test("classify: serp wall vs inner timeout from timing", () => {

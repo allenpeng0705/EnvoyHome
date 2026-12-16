@@ -1833,6 +1833,25 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get approvalsExecTitle => '终端命令（沙箱）';
+
+  @override
+  String get approvalsHttpFetchTitle => '抓取网页（HTTPS）';
+
+  @override
+  String get approvalsSandboxWriteTitle => '修改沙箱文件';
+
+  @override
+  String approvalsDigestOnly(String digest) {
+    return '无可读说明 — 指纹 $digest。若不清楚用途请拒绝。';
+  }
+
+  @override
+  String approvalsExecDigestOnly(String digest) {
+    return '模型请求运行终端命令，但未显示命令内容（指纹 $digest）。不清楚时请拒绝 — 搜网页应使用 web_search，不是 exec。';
+  }
+
+  @override
   String get modelsTitle => '模型';
 
   @override

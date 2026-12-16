@@ -40,6 +40,10 @@ env -u CI pnpm install
 pnpm -r build
 pnpm -r test
 
+# 4b. Agent catalogue + web_search browser fixtures (V-AGENT-SCENARIO-1; overlaps
+#     daemon test/agent-scenarios.test.ts but also runs web-search-browser suite).
+./scripts/agent-catalogue-ci.sh
+
 # 5. NOW CI is safe.
 export CI=true
 pnpm -r lint

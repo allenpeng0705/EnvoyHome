@@ -1,0 +1,131 @@
+[
+  {
+    "id": "sched-matrix-propose-in-90-minutes",
+    "pack": "schedule",
+    "mode": "tool",
+    "live": false,
+    "referenceNow": "2026-06-15T10:00:00.000Z",
+    "prompt": "Remind me in 90 minutes to check mail.",
+    "tool": {
+      "name": "schedule",
+      "args": { "action": "propose", "text": "Remind me in 90 minutes to check mail" }
+    },
+    "expect": {
+      "toolOk": true,
+      "jsonFields": ["proposalId", "resolvedLocal"]
+    }
+  },
+  {
+    "id": "sched-matrix-propose-refuse-empty-text",
+    "pack": "schedule",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Propose without NL.",
+    "tool": {
+      "name": "schedule",
+      "args": { "action": "propose", "text": "   " },
+      "refuse": true
+    },
+    "expect": {
+      "refuseMatching": "text required|bad_params|empty"
+    }
+  },
+  {
+    "id": "sched-matrix-seq-propose-confirm-pause-remove",
+    "pack": "schedule",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Arm a job, pause it, then remove.",
+    "toolSequence": [
+      {
+        "name": "schedule",
+        "args": {
+          "action": "propose",
+          "text": "Remind me tomorrow at 10:30 to water desk plants"
+        }
+      },
+      {
+        "name": "schedule",
+        "args": { "action": "confirm" },
+        "usePriorProposalId": true
+      },
+      {
+        "name": "schedule",
+        "args": { "action": "enable", "enabled": false },
+        "argsFromPrev": { "jobId": "job.id" }
+      },
+      {
+        "name": "schedule",
+        "args": { "action": "remove" },
+        "argsFromPrev": { "jobId": "job.id" }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step1": { "confirmOk": true },
+      "step2": { "bodyMatching": "enabled|job" },
+      "step3": { "bodyMatching": "removed|true" }
+    }
+  },
+  {
+    "id": "sched-matrix-seq-propose-confirm-rename",
+    "pack": "schedule",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Confirm then rename.",
+    "toolSequence": [
+      {
+        "name": "schedule",
+        "args": {
+          "action": "propose",
+          "text": "Remind me tomorrow at 11:00 to stretch"
+        }
+      },
+      {
+        "name": "schedule",
+        "args": { "action": "confirm" },
+        "usePriorProposalId": true
+      },
+      {
+        "name": "schedule",
+        "args": { "action": "rename", "name": "Morning stretch" },
+        "argsFromPrev": { "jobId": "job.id" }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step2": { "bodyMatching": "Morning stretch|renamed" }
+    }
+  },
+  {
+    "id": "sched-matrix-nl-every-monday-9am",
+    "pack": "schedule",
+    "mode": "nl",
+    "live": false,
+    "locale": "en",
+    "referenceNow": "2026-06-15T10:00:00.000Z",
+    "prompt": "Every Monday at 9:00 remind me to submit timesheet",
+    "expect": {
+      "scheduleNl": { "ok": true, "kind": "cron" }
+    }
+  },
+  {
+    "id": "sched-matrix-compose-schedules-surface-only",
+    "pack": "schedule",
+    "mode": "compose",
+    "live": false,
+    "purpose": "schedules",
+    "prompt": "List schedules on the schedules surface.",
+    "allowTools": ["schedule"],
+    "rounds": [
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"schedule\",\"args\":{\"action\":\"list\"}}]\n```"
+      },
+      { "reply": "Listed your schedules." }
+    ],
+    "expect": {
+      "dispatchOrder": ["schedule"],
+      "finalMatching": "list|schedule"
+    }
+  }
+]

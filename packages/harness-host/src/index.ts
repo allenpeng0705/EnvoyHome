@@ -2,6 +2,7 @@
 
 export {
   ApprovalStore,
+  approvalSummaryForRequest,
   canonicalDigest,
   toolArgsDigest,
   type Grant,

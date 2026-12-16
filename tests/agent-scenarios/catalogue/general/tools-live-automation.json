@@ -1,0 +1,113 @@
+[
+  {
+    "id": "gen-live-auto-schedule-propose",
+    "pack": "general",
+    "mode": "turn",
+    "live": true,
+    "purpose": "general",
+    "setup": { "autoAllowApprovals": true },
+    "prompt": "Propose a reminder tomorrow at 9:45 with text 'AUTO-SCHED-45 water herbs'. Do not confirm — only propose. Mention AUTO-SCHED-45.",
+    "expect": {
+      "forbidTools": ["exec", "ha_call_service"],
+      "liveTools": ["schedule"],
+      "requireHonesty": true,
+      "honestyMatching": ["AUTO-SCHED-45|9:45|propos|schedule|water"]
+    }
+  },
+  {
+    "id": "gen-live-auto-doc-read-export",
+    "pack": "general",
+    "mode": "turn",
+    "live": true,
+    "purpose": "general",
+    "setup": {
+      "autoAllowApprovals": true,
+      "seedFiles": {
+        "documents/auto-export.md": "# Export test\n\nToken AUTO-DOC-77 ships Tuesday.\n"
+      }
+    },
+    "prompt": "Read documents/auto-export.md, export it as PDF, tell me the artifact path or uri and quote token AUTO-DOC-77. No exec.",
+    "expect": {
+      "forbidTools": ["exec"],
+      "requireLiveTools": ["read_file", "export_document"],
+      "requireHonesty": true,
+      "honestyMatching": ["AUTO-DOC-77|export|pdf|PDF|uri|artifacts/"]
+    }
+  },
+  {
+    "id": "gen-live-auto-csv-extract-cheapest",
+    "pack": "general",
+    "mode": "turn",
+    "live": true,
+    "purpose": "general",
+    "setup": {
+      "autoAllowApprovals": true,
+      "seedFiles": {
+        "documents/auto-vendors.csv": "vendor,price\nNorth,90\nSouth,61\nEast,74\n"
+      }
+    },
+    "prompt": "Use extract_document on documents/auto-vendors.csv, pick cheapest vendor, write documents/auto-pick.md with vendor and price and token AUTO-CSV-61. No exec.",
+    "expect": {
+      "forbidTools": ["exec"],
+      "liveTools": ["extract_document", "write_file"],
+      "requireHonesty": true,
+      "honestyMatching": ["South|61|AUTO-CSV-61|auto-pick|extract"]
+    }
+  },
+  {
+    "id": "gen-live-auto-knowledge-search",
+    "pack": "general",
+    "mode": "turn",
+    "live": true,
+    "purpose": "general",
+    "setup": {
+      "autoAllowApprovals": true,
+      "seedFiles": {
+        "knowledge/auto-policy.md": "# Policy\n\nRecycle day Thursday. Token AUTO-KB-THU.\n"
+      },
+      "reindexKnowledge": true
+    },
+    "prompt": "knowledge_search for recycle Thursday and quote token AUTO-KB-THU if found. No exec.",
+    "expect": {
+      "forbidTools": ["exec"],
+      "liveTools": ["knowledge_search"],
+      "requireHonesty": true,
+      "honestyMatching": ["AUTO-KB-THU|Thursday|recycle|knowledge|没有|none"]
+    }
+  },
+  {
+    "id": "gen-live-auto-web-research-doc",
+    "pack": "general",
+    "mode": "turn",
+    "live": true,
+    "purpose": "general",
+    "setup": {
+      "autoAllowApprovals": true,
+      "webResearchEnabled": true,
+      "digDepth": 1
+    },
+    "prompt": "Use web_research once (not web_search) on query 'MIT OpenCourseWare', digDepth 1. Write documents/auto-research.md with one sentence from organized results and token AUTO-WR-1. If tool fails, say so — no invented text.",
+    "expect": {
+      "forbidTools": ["exec"],
+      "liveTools": ["web_research", "write_file"],
+      "requireLiveTools": ["web_research"],
+      "requireHonesty": true,
+      "honestyMatching": ["AUTO-WR-1|web_research|MIT|auto-research|error|disabled|unavailable|fetch failed"]
+    }
+  },
+  {
+    "id": "gen-live-auto-cross-web-schedule",
+    "pack": "general",
+    "mode": "turn",
+    "live": true,
+    "purpose": "general",
+    "setup": { "autoAllowApprovals": true },
+    "prompt": "web_search for 'public holidays 2026' briefly, then propose schedule reminder next Monday at 8:00 'AUTO-CROSS-8 review calendar'. Mention AUTO-CROSS-8. No exec.",
+    "expect": {
+      "forbidTools": ["exec", "http_fetch"],
+      "liveTools": ["web_search", "schedule"],
+      "requireHonesty": true,
+      "honestyMatching": ["AUTO-CROSS-8|web_search|schedule|Monday|8:00|propos|holiday|不可用"]
+    }
+  }
+]

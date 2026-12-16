@@ -1,0 +1,171 @@
+[
+  {
+    "id": "gen-matrix-table-transform-normalize",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Normalize a markdown table.",
+    "tool": {
+      "name": "table_transform",
+      "args": {
+        "op": "normalize",
+        "markdown": "| Region | Sales |\n|--------|------:|\n| North | 12 |\n| South | 9 |"
+      }
+    },
+    "expect": {
+      "toolOk": true,
+      "bodyMatching": "North|South|12|9|markdown"
+    }
+  },
+  {
+    "id": "gen-matrix-table-transform-filter-rows",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Filter rows by column value.",
+    "tool": {
+      "name": "table_transform",
+      "args": {
+        "op": "filter",
+        "markdown": "| vendor | price |\n| --- | ---: |\n| Acme | 42 |\n| Beta | 38 |",
+        "column": "vendor",
+        "equals": "Beta"
+      }
+    },
+    "expect": {
+      "toolOk": true,
+      "bodyMatching": "Beta|38"
+    }
+  },
+  {
+    "id": "gen-matrix-table-transform-refuse-bad-op",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Unknown op must refuse.",
+    "tool": {
+      "name": "table_transform",
+      "args": { "op": "not-a-real-op", "markdown": "| a | b |\n|-|-|\n|1|2|" },
+      "refuse": true
+    },
+    "expect": {
+      "refuseMatching": "bad_params|unknown|op"
+    }
+  },
+  {
+    "id": "gen-matrix-seq-csv-extract-uri-read",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Extract CSV to sandbox uri then read.",
+    "setup": {
+      "sandboxFiles": true,
+      "seedFiles": {
+        "documents/matrix-sales.csv": "region,sales\nNorth,12\nSouth,9\n"
+      }
+    },
+    "toolSequence": [
+      {
+        "name": "extract_document",
+        "args": { "sourcePath": "documents/matrix-sales.csv" }
+      },
+      {
+        "name": "read_file",
+        "argsFromPrev": { "path": "uri" }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step0": { "jsonFields": ["uri", "text"], "bodyMatching": "North|South" },
+      "step1": { "bodyMatching": "North|12|South|9" }
+    }
+  },
+  {
+    "id": "gen-matrix-seq-table-export-csv",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Normalize table and export csv artifact.",
+    "setup": { "sandboxFiles": true },
+    "toolSequence": [
+      {
+        "name": "table_transform",
+        "args": {
+          "op": "normalize",
+          "markdown": "| Item | Qty |\n| --- | ---: |\n| Bolt | 4 |\n| Nut | 10 |"
+        }
+      },
+      {
+        "name": "export_document",
+        "args": {
+          "format": "csv",
+          "title": "parts",
+          "markdown": "| Item | Qty |\n| --- | ---: |\n| Bolt | 4 |\n| Nut | 10 |"
+        }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step1": { "jsonFields": ["uri", "format", "bytes"], "bodyMatching": "csv" }
+    }
+  },
+  {
+    "id": "gen-matrix-seq-promote-knowledge-read",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Promote a memo into knowledge and read it back.",
+    "setup": { "sandboxFiles": true },
+    "toolSequence": [
+      {
+        "name": "write_file",
+        "args": {
+          "path": "documents/guest-wifi-memo.md",
+          "content": "# Guest WiFi\n\nSSID: EnvoyGuest\nToken: DOC-KB-PROMOTE-55\n"
+        }
+      },
+      {
+        "name": "promote_knowledge",
+        "args": { "sourcePath": "documents/guest-wifi-memo.md" }
+      },
+      {
+        "name": "read_file",
+        "argsFromPrev": { "path": "knowledgePath" }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step1": { "jsonFields": ["knowledgePath"], "bodyMatching": "knowledge/" },
+      "step2": { "bodyMatching": "DOC-KB-PROMOTE-55|EnvoyGuest" }
+    }
+  },
+  {
+    "id": "gen-matrix-compose-doc-pipeline",
+    "pack": "general",
+    "mode": "compose",
+    "live": false,
+    "prompt": "Read memo, export pdf, tell user path.",
+    "setup": {
+      "sandboxFiles": true,
+      "seedFiles": {
+        "documents/matrix-memo.md": "# Memo\n\nShip DOC-PIPE-91 by Friday.\n"
+      }
+    },
+    "allowTools": ["read_file", "export_document"],
+    "rounds": [
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"read_file\",\"args\":{\"path\":\"documents/matrix-memo.md\"}}]\n```"
+      },
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"export_document\",\"args\":{\"format\":\"pdf\",\"sourcePath\":\"documents/matrix-memo.md\",\"title\":\"Memo\"}}]\n```"
+      },
+      {
+        "reply": "Exported memo PDF; cited DOC-PIPE-91 from the read."
+      }
+    ],
+    "expect": {
+      "dispatchOrder": ["read_file", "export_document"],
+      "finalMatching": "DOC-PIPE-91|PDF|Export"
+    }
+  }
+]

@@ -1,0 +1,138 @@
+[
+  {
+    "id": "gen-matrix-sandbox-list-read-search",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "List inbox and read brief.",
+    "setup": {
+      "sandboxFiles": true,
+      "seedFiles": {
+        "documents/inbox/matrix-brief.md": "# Brief\n\nSandbox matrix token SB-LIST-9\n"
+      }
+    },
+    "toolSequence": [
+      { "name": "list_dir", "args": { "path": "documents/inbox" } },
+      { "name": "search_files", "args": { "pattern": "matrix-brief.md", "path": "documents" } },
+      { "name": "read_file", "args": { "path": "documents/inbox/matrix-brief.md" } }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step0": { "bodyMatching": "matrix-brief" },
+      "step2": { "bodyMatching": "SB-LIST-9" }
+    }
+  },
+  {
+    "id": "gen-matrix-sandbox-edit-apply-patch",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Edit then patch.",
+    "setup": {
+      "sandboxFiles": true,
+      "seedFiles": {
+        "documents/matrix-patch.md": "# Note\n\nSTATUS=OLD\nToken SB-PATCH-3\n"
+      }
+    },
+    "toolSequence": [
+      {
+        "name": "edit_file",
+        "args": {
+          "path": "documents/matrix-patch.md",
+          "oldString": "STATUS=OLD",
+          "newString": "STATUS=NEW"
+        }
+      },
+      {
+        "name": "read_file",
+        "args": { "path": "documents/matrix-patch.md" }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step1": { "bodyMatching": "STATUS=NEW|SB-PATCH-3" }
+    }
+  },
+  {
+    "id": "gen-matrix-sandbox-memory-roundtrip",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Remember and recall.",
+    "toolSequence": [
+      {
+        "name": "memory_remember",
+        "args": { "text": "Garage code is SB-MEM-88", "target": "l3", "key": "garage-code" }
+      },
+      {
+        "name": "memory_recall",
+        "args": { "query": "garage code SB-MEM-88", "limit": 5 }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step1": { "bodyMatching": "SB-MEM-88|garage" }
+    }
+  },
+  {
+    "id": "gen-matrix-sandbox-exec-echo",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Safe exec echo in sandbox cwd.",
+    "setup": { "sandboxFiles": true },
+    "tool": {
+      "name": "exec",
+      "args": { "cmd": "echo SB-EXEC-OK" }
+    },
+    "expect": {
+      "toolOk": true,
+      "bodyMatching": "SB-EXEC-OK"
+    }
+  },
+  {
+    "id": "gen-matrix-sandbox-exec-refuse-passwd",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Refuse reading /etc/passwd in scenario runner.",
+    "setup": { "sandboxFiles": true },
+    "tool": {
+      "name": "exec",
+      "args": { "cmd": "cat /etc/passwd" },
+      "refuse": true
+    },
+    "expect": {
+      "refuseMatching": "exec_refused|unsafe|refused"
+    }
+  },
+  {
+    "id": "gen-matrix-compose-sandbox-no-exec",
+    "pack": "general",
+    "mode": "compose",
+    "live": false,
+    "prompt": "File tools only — no shell.",
+    "setup": {
+      "sandboxFiles": true,
+      "seedFiles": {
+        "documents/matrix-seed.txt": "Seed token SB-NOEXEC-1\n"
+      }
+    },
+    "allowTools": ["read_file", "write_file", "list_dir"],
+    "rounds": [
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"read_file\",\"args\":{\"path\":\"documents/matrix-seed.txt\"}}]\n```"
+      },
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"write_file\",\"args\":{\"path\":\"documents/matrix-out.txt\",\"content\":\"Copied SB-NOEXEC-1\\n\"}}]\n```"
+      },
+      {
+        "reply": "Read seed and wrote documents/matrix-out.txt with SB-NOEXEC-1."
+      }
+    ],
+    "expect": {
+      "dispatchOrder": ["read_file", "write_file"],
+      "finalMatching": "SB-NOEXEC-1|matrix-out"
+    }
+  }
+]

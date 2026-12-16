@@ -36,6 +36,9 @@ export const TURN_CATALOG_MCP_WIRE_CAP = 48;
 
 const HARNESS_NATIVE_EXCLUDE = new Set(["suggest_follow_ups"]);
 
+/** Parent Agent / chat — web_search + browser cover network; exec/http_fetch confuse locals and need opaque approvals. */
+const PARENT_CHAT_NATIVE_EXCLUDE = new Set(["exec", "http_fetch"]);
+
 const HIGH_RISK_NATIVE = new Set([
   "ha_call_service",
   "mqtt_publish",
@@ -110,6 +113,7 @@ function includeBuiltinForSurface(
   input: BuildTurnToolCatalogInput,
 ): boolean {
   if (HARNESS_NATIVE_EXCLUDE.has(name)) return false;
+  if (PARENT_CHAT_NATIVE_EXCLUDE.has(name)) return false;
   if (input.schedulesSurface) return name === "schedule";
   if (name === "task") {
     return input.includeTaskForRunTurn === true;

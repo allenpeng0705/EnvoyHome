@@ -639,6 +639,13 @@ export default {
   "approvals.revokeGrant": "Revoke grant",
   "approvals.object": "object",
   "approvals.actuation": "actuation",
+  "approvals.execTitle": "Shell command (sandbox)",
+  "approvals.httpFetchTitle": "Fetch web page (HTTPS)",
+  "approvals.sandboxWriteTitle": "Change sandbox file",
+  "approvals.digestOnly":
+    "No plain-language summary — fingerprint {digest}. Deny if you do not recognize this action.",
+  "approvals.execDigestOnly":
+    "The model asked to run a shell command but did not show the command text (fingerprint {digest}). Deny unless you expected this — web search should use web_search, not exec.",
   "channels.title": "Channels (optional)",
   "channels.hint":
     "Optional. Household phones use Pair devices over EnvoyMesh. Enable Telegram or other IM only if you want chat bots as another way in.",

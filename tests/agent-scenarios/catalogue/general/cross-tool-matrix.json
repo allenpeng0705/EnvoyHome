@@ -1,0 +1,139 @@
+[
+  {
+    "id": "gen-matrix-cross-web-write-schedule",
+    "pack": "general",
+    "mode": "compose",
+    "live": false,
+    "prompt": "Search rain, save note, propose umbrella reminder.",
+    "setup": {
+      "sandboxFiles": true,
+      "mockWebSearch": {
+        "provider": "brave",
+        "results": [
+          {
+            "title": "Weekend rain",
+            "url": "https://example.com/rain-wknd",
+            "description": "Rain likely Saturday afternoon."
+          }
+        ]
+      }
+    },
+    "allowTools": ["web_search", "write_file", "schedule"],
+    "rounds": [
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"web_search\",\"args\":{\"query\":\"weekend rain forecast\",\"count\":3}}]\n```"
+      },
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"write_file\",\"args\":{\"path\":\"documents/wx-note.md\",\"content\":\"# Wx\\n\\nRain likely Saturday.\\n\"}},{\"tool\":\"schedule\",\"args\":{\"action\":\"propose\",\"text\":\"Saturday at 8:00 bring umbrella\"}}]\n```"
+      },
+      {
+        "reply": "Saved documents/wx-note.md and proposed Saturday umbrella reminder."
+      }
+    ],
+    "expect": {
+      "dispatchOrder": ["web_search", "write_file", "schedule"],
+      "finalMatching": "wx-note|umbrella|Saturday|rain"
+    }
+  },
+  {
+    "id": "gen-matrix-cross-kb-schedule",
+    "pack": "general",
+    "mode": "compose",
+    "live": false,
+    "prompt": "Read handbook quiet hours and propose reminder.",
+    "setup": {
+      "sandboxFiles": true,
+      "seedFiles": {
+        "knowledge/quiet.md": "# Quiet\n\nQuiet hours 22:00. Token: CROSS-KB-22\n"
+      }
+    },
+    "allowTools": ["read_file", "knowledge_search", "schedule"],
+    "rounds": [
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"read_file\",\"args\":{\"path\":\"knowledge/quiet.md\"}}]\n```"
+      },
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"schedule\",\"args\":{\"action\":\"propose\",\"text\":\"Tonight at 22:00 start quiet hours\"}}]\n```"
+      },
+      {
+        "reply": "CROSS-KB-22 quiet hours at 22:00 — proposed reminder."
+      }
+    ],
+    "expect": {
+      "dispatchOrder": ["read_file", "schedule"],
+      "finalMatching": "CROSS-KB-22|22:00|quiet|propos"
+    }
+  },
+  {
+    "id": "gen-matrix-cross-skills-schedule-doc",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Skills list, write skill note, propose follow-up.",
+    "setup": { "sandboxFiles": true, "installSampleSkill": true },
+    "toolSequence": [
+      { "name": "skills_list", "args": {} },
+      {
+        "name": "write_file",
+        "args": {
+          "path": "documents/skill-followup.md",
+          "content": "# Follow-up\n\nReview Morning brief skill. Token: CROSS-SKILL-8\n"
+        }
+      },
+      {
+        "name": "schedule",
+        "args": {
+          "action": "propose",
+          "text": "Remind me tomorrow at 9:00 to review Morning brief skill"
+        }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step0": { "countMin": 1 },
+      "step1": { "bodyMatching": "skill-followup|ok" },
+      "step2": { "jsonFields": ["proposalId"] }
+    }
+  },
+  {
+    "id": "gen-matrix-stubTurn-workflow-csv-pipeline",
+    "pack": "general",
+    "mode": "stubTurn",
+    "live": false,
+    "prompt": "Agent saves a two-step csv workflow.",
+    "setup": { "workflowAutoSaveFromAgent": true },
+    "stubModel": [
+      {
+        "toolCalls": [
+          {
+            "id": "w1",
+            "name": "table_transform",
+            "args": {
+              "op": "normalize",
+              "markdown": "| SKU | Qty |\n| --- | ---: |\n| A1 | 3 |\n| B2 | 7 |"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "id": "w2",
+            "name": "export_document",
+            "args": {
+              "format": "csv",
+              "title": "inventory",
+              "markdown": "| SKU | Qty |\n| --- | ---: |\n| A1 | 3 |\n| B2 | 7 |"
+            }
+          }
+        ]
+      },
+      { "text": "Saved inventory csv workflow." }
+    ],
+    "expect": {
+      "workflowSavedId": true,
+      "workflowStepTools": ["table_transform", "export_document"],
+      "workflowEnabled": false
+    }
+  }
+]

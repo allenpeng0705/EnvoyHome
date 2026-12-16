@@ -835,6 +835,25 @@
       }
     }
   },
+  "approvalsExecTitle": "Shell command (sandbox)",
+  "approvalsHttpFetchTitle": "Fetch web page (HTTPS)",
+  "approvalsSandboxWriteTitle": "Change sandbox file",
+  "approvalsDigestOnly": "No plain-language summary — fingerprint {digest}. Deny if you do not recognize this action.",
+  "@approvalsDigestOnly": {
+    "placeholders": {
+      "digest": {
+        "type": "String"
+      }
+    }
+  },
+  "approvalsExecDigestOnly": "The model asked to run a shell command but did not show the command text (fingerprint {digest}). Deny unless you expected this — web search should use web_search, not exec.",
+  "@approvalsExecDigestOnly": {
+    "placeholders": {
+      "digest": {
+        "type": "String"
+      }
+    }
+  },
   "modelsTitle": "Models",
   "modelsOwnerHint": "Providers and local engines live on the home machine. Changes sync with desktop automatically.",
   "modelsReadonlyHint": "You can see the pool for this profile. Owner devices can add keys and start local engines.",

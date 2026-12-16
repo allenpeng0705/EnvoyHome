@@ -18,7 +18,65 @@ lib/expect.mjs              # soft live asserts
 lib/fence.mjs               # $skillId / $proposalId substitution
 ```
 
-Roughly **200+** catalogue cases; **95+** are `live: true` and hit a **real LLM** via `pnpm agent:eval` (not CI). Includes web_search + `web_extract` / `web_research` journeys (`pnpm agent:eval:web`).
+Roughly **250+** catalogue cases; **105+** are `live: true` and hit a **real LLM** via `pnpm agent:eval` (not CI). Deterministic packs run on **every** `./scripts/ci.sh` via `pnpm agent:test:catalogue`. Includes web_search + `web_extract` / `web_research` journeys (`pnpm agent:eval:web`).
+
+### Automated CI catalogue (no LLM)
+
+```bash
+pnpm agent:test:catalogue   # agent:scenarios + test:web-search-browser
+pnpm agent:test:web-search  # web packs only (deterministic, faster slice)
+# same catalogue step runs inside ./scripts/ci.sh after pnpm -r test
+```
+
+**Live Strata / local model (web_search + web_research + extract + fallback):**
+
+```bash
+export ENVOYHOME_OBSCURA="$PWD/apps/desktop/src-tauri/resources/obscura/obscura"
+pnpm agent:eval:web          # gen-live-web-search* + extract example
+pnpm agent:eval:web-research # gen-live-web-research* (+ enables research in setup)
+pnpm agent:eval:web-full     # all ~29 live web-related cases (long; auto-allow + 5–10 min/turn)
+```
+
+**Matrix packs (deterministic, no approval UI):**
+
+| Pack | Domain |
+|------|--------|
+| `web-search-tool-matrix.json` | mocks, privacy, search→extract, compose |
+| `sandbox-tools-matrix.json` | files, memory, exec guard |
+| `document-data-matrix.json` | `table_transform`, `extract_document`, `promote_knowledge`, export |
+| `cross-tool-matrix.json` | web+schedule+KB, skills, `stubTurn` workflow save |
+| `schedule/schedule-tool-matrix.json` | propose/confirm/pause/remove/rename, NL cron |
+| `schedule/schedule-functions-matrix.json` | reschedule, list after confirm, zh NL |
+| `functions-matrix.json` | table sort/top_n, extract/export, heartbeat, workflow stubTurn |
+| `sql-matrix.json` | `sql_load` / `sql_query`, policy refuse, catalogue when ready |
+| `demo-ha-matrix.json` | demo HA list/read, unattended **grant** turn_on, grant-then-read sequence |
+| `web-search-control-matrix.json` | search→extract, compose, live web+browser honesty |
+| `browser-control-matrix.json` | wait, act+snapshotId, stale refuse, web→browser compose, live browser |
+| `web-search-browser-fallback.json` | browser SERP fixtures |
+| `tool-sequence.json`, `docs-*`, `knowledge-*`, `workflow-auto-save-*`, … | existing coverage |
+
+**Live automation (operator / nightly, auto-allow writes):**
+
+```bash
+pnpm agent:eval:auto          # gen-live-auto-* + mac + web live packs
+ENVOYHOME_AGENT_EVAL_FILTER=gen-live-auto-schedule pnpm agent:eval:auto
+```
+
+### Mac local Strata + tools (reduce approvals)
+
+| Layer | Approvals | What it grades | Command |
+|-------|-----------|----------------|---------|
+| **Deterministic matrix** | None (direct tool / compose / mocks) | Exact tool output, sequences, privacy refuse | `pnpm agent:scenarios` (includes `gen-matrix-*` packs) |
+| **Web unit** | None | Providers, browser fallback fixtures, Obscura optional | `pnpm test:web-search-browser` |
+| **Obscura real** | None (fixtures); live HTTPS default in opt-in suite | Bundled binary under `resources/obscura/`; not `ENVOYHOME_LIVE_OBSCURA` at runtime | `pnpm test:obscura-real` (`ENVOYHOME_LIVE_OBSCURA=0` to skip Bing/example.com leg) |
+| **Live mac pack** | Auto-allow sandbox writes (`setup.autoAllowApprovals` or env) | Real LLM + `forbidTools: [exec, …]` + honesty regex | `pnpm agent:eval:mac-tools` |
+| **One-shot script** | Same | Matrix + units + optional live | `pnpm agent:test:mac-tools` then `./scripts/agent-eval-mac-tools.sh live` |
+
+**Hands-off approvals in live eval:** set `ENVOYHOME_AGENT_EVAL_AUTO_ALLOW=1` (or per-case `setup.autoAllowApprovals: true`) so `home:approval-needed` is answered **Allow once** and `ask_user` / schedule choices get a default pick. This does **not** bypass HA actuation safety or unattended grants — those cases still need explicit `liveAnswer` / grants.
+
+**New packs:** `web-search-tool-matrix.json`, `sandbox-tools-matrix.json` (CI), `tools-live-mac.json` (operator, inkling/Strata-friendly prompts with `forbidTools: exec`).
+
+**Strata status (operator):** `./scripts/strata-dev.sh status` with `pnpm desktop:dev` running.
 
 ### Chat-with-EnvoyHome eval (what you asked for)
 

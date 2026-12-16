@@ -44,6 +44,15 @@ const STATE_DIR =
 let ACCOUNT = (process.env.ENVOYHOME_ACCOUNT ?? "").trim();
 /** Optional: comma-separated case ids, pack names, or id/prompt substrings. */
 const FILTER = (process.env.ENVOYHOME_AGENT_EVAL_FILTER ?? "").trim();
+/** Local Strata + web_search/browser can exceed default RPC windows. */
+const SEND_TIMEOUT_MS = Math.max(
+  30_000,
+  Number(process.env.ENVOYHOME_AGENT_EVAL_SEND_MS) || 180_000,
+);
+const TURN_WAIT_MS = Math.max(
+  60_000,
+  Number(process.env.ENVOYHOME_AGENT_EVAL_WAIT_MS) || 600_000,
+);
 
 const { loadCatalogue } = await import(
   pathToFileURL(path.join(root, "tests/agent-scenarios/lib/load-catalogue.mjs")).href
@@ -406,6 +415,41 @@ async function restorePrivacyModeOff(client, accountId) {
     .catch(() => undefined);
 }
 
+/**
+ * Live eval: auto-answer approvals / default choices when operator wants hands-off runs.
+ * Per-case `setup.autoAllowApprovals` or env `ENVOYHOME_AGENT_EVAL_AUTO_ALLOW=1`.
+ * @param {import("../tests/agent-scenarios/schema.mjs").ScenarioCase} c
+ * @returns {Record<string, unknown> | null}
+ */
+function effectiveLiveAnswer(c) {
+  const envAuto = ["1", "true", "yes", "on"].includes(
+    (process.env.ENVOYHOME_AGENT_EVAL_AUTO_ALLOW ?? "").trim().toLowerCase(),
+  );
+  const setupAuto = c.setup?.autoAllowApprovals === true;
+  const fromCase =
+    c.liveAnswer && typeof c.liveAnswer === "object"
+      ? { ...(/** @type {Record<string, unknown>} */ (c.liveAnswer)) }
+      : {};
+  if (envAuto || setupAuto) {
+    if (fromCase.approvalDecision == null && fromCase.decision == null) {
+      fromCase.approvalDecision = "allow";
+    }
+    if (
+      fromCase.preferOptionIndex == null &&
+      fromCase.preferOptionId == null &&
+      fromCase.textFallback == null &&
+      fromCase.text == null
+    ) {
+      fromCase.preferOptionIndex = 0;
+    }
+    return fromCase;
+  }
+  if (c.liveAnswer && typeof c.liveAnswer === "object") {
+    return /** @type {Record<string, unknown>} */ (c.liveAnswer);
+  }
+  return null;
+}
+
 /** Build fieldValues for a §9.5g.3 form choice from liveAnswer.formByKind / formDefault. */
 function fieldValuesForFormChoice(choice, liveAnswer) {
   const fields = Array.isArray(choice.fields) ? choice.fields : [];
@@ -604,7 +648,7 @@ for (const c of cases) {
           ...(c.clientContext && typeof c.clientContext === "object" ? c.clientContext : {}),
         },
       },
-      90_000,
+      SEND_TIMEOUT_MS,
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -646,14 +690,14 @@ for (const c of cases) {
     continue;
   }
   const turnId = sent.result?.turnId;
-  const liveAnswer = c.liveAnswer && typeof c.liveAnswer === "object" ? c.liveAnswer : null;
+  const liveAnswer = effectiveLiveAnswer(c);
   /** Cap follow-up turns after session_plan Implement / approvals (P2-E4). */
   const MAX_FOLLOWUP_TURNS = 3;
   const QUIET_MS = 1_500;
   try {
     // Poll: answer choices/approvals; wait for first turn-finished; then drain
     // follow-up turns started by Implement (session_plan does not park the turn).
-    const deadline = Date.now() + 180_000;
+    const deadline = Date.now() + TURN_WAIT_MS;
     const answeredIds = new Set();
     const finishedTurnIds = new Set();
     let firstFinished = false;

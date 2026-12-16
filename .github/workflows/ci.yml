@@ -82,6 +82,12 @@ jobs:
           unset CI
           pnpm -r test
 
+      - name: Agent catalogue + web_search browser fixtures (V-AGENT-SCENARIO-1)
+        run: |
+          unset CI
+          chmod +x scripts/agent-catalogue-ci.sh
+          ./scripts/agent-catalogue-ci.sh
+
       - name: Lint (CI=true from here on)
         env:
           CI: "true"

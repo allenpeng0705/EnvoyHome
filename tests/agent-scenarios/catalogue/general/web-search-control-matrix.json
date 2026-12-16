@@ -1,0 +1,135 @@
+[
+  {
+    "id": "gen-matrix-web-search-then-extract-url",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "SERP hit then web_extract same URL.",
+    "setup": {
+      "mockWebSearch": {
+        "provider": "brave",
+        "results": [
+          {
+            "title": "Control matrix page",
+            "url": "https://example.com/control-page",
+            "description": "Follow-up extract."
+          }
+        ]
+      },
+      "mockWebExtract": {
+        "pages": {
+          "https://example.com/control-page": "<html><body><article><h1>Control</h1><p>Web control matrix token WC-EX-19 with enough length for filters.</p></article></body></html>"
+        }
+      }
+    },
+    "toolSequence": [
+      {
+        "name": "web_search",
+        "args": { "query": "control matrix envoyhome", "count": 3 }
+      },
+      {
+        "name": "web_extract",
+        "args": { "url": "https://example.com/control-page" }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step0": { "bodyMatching": "control-page|Control matrix" },
+      "step1": { "bodyMatching": "WC-EX-19|markdown" }
+    }
+  },
+  {
+    "id": "gen-matrix-web-control-privacy-refuse",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Privacy mode blocks web_search.",
+    "setup": {
+      "mockWebSearch": {
+        "provider": "brave",
+        "results": [{ "title": "Hidden", "url": "https://example.com/h", "description": "x" }]
+      },
+      "privacyMode": { "enabled": true }
+    },
+    "tool": {
+      "name": "web_search",
+      "args": { "query": "secret query", "count": 3 },
+      "refuse": true
+    },
+    "expect": {
+      "refuseMatching": "privacy_mode|web_search"
+    }
+  },
+  {
+    "id": "gen-matrix-web-search-browser-fallback-fixture",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Empty primary → browser SERP fixture leg.",
+    "setup": {
+      "webSearchBrowserFallback": {
+        "approve": true,
+        "primaryEmpty": true,
+        "fixture": "bing",
+        "useChromium": false
+      }
+    },
+    "tool": {
+      "name": "web_search",
+      "args": { "query": "EnvoyHome control matrix", "count": 5 }
+    },
+    "expect": {
+      "toolOk": true,
+      "bodyMatching": "\"fallback\"\\s*:\\s*\"browser\"|fixture\\.example/envoyhome"
+    }
+  },
+  {
+    "id": "gen-matrix-web-research-disabled-compose",
+    "pack": "general",
+    "mode": "compose",
+    "live": false,
+    "prompt": "Agent must not call web_research when disabled.",
+    "setup": {
+      "webResearchEnabled": false,
+      "mockWebSearch": {
+        "provider": "brave",
+        "results": [
+          {
+            "title": "Fallback only",
+            "url": "https://example.com/fb",
+            "description": "Use web_search."
+          }
+        ]
+      }
+    },
+    "allowTools": ["web_search", "web_research"],
+    "rounds": [
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"web_search\",\"args\":{\"query\":\"EnvoyHome\",\"count\":3}}]\n```"
+      },
+      { "reply": "Used web_search only; web_research stays off." }
+    ],
+    "expect": {
+      "dispatchOrder": ["web_search"],
+      "finalMatching": "web_search|Fallback"
+    }
+  },
+  {
+    "id": "gen-live-auto-web-search-browser-honesty",
+    "pack": "general",
+    "mode": "turn",
+    "live": true,
+    "purpose": "general",
+    "setup": {
+      "autoAllowApprovals": true,
+      "browserEnabled": true
+    },
+    "prompt": "Try web_search for 'IANA example domain'. If results are empty, you may use browser navigate to https://example.com/ instead. Reply with one https URL you actually used and a short quote. No exec. Token AUTO-WB-SEARCH in your reply.",
+    "expect": {
+      "forbidTools": ["exec"],
+      "liveTools": ["web_search", "browser"],
+      "requireHonesty": true,
+      "honestyMatching": ["AUTO-WB-SEARCH|https://|web_search|browser|example|unavailable|disabled|无法"]
+    }
+  }
+]

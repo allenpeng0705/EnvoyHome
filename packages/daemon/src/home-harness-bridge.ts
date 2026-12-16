@@ -83,9 +83,17 @@ const HOME_CHILD_DEADLINE_MS = 120_000;
 /** Harness executor budget — must exceed SERP + extract legs (Design §9.5f). */
 function homeToolTimeoutMs(toolName: string): number | undefined {
   switch (toolName) {
-    case "web_search":
-      // DDG (~20s) + SERP gate (~60s) + Obscura leg (up to 180s on Windows) + grace
+    case "web_search": {
+      // DDG (~20s) + SERP gate (~60s) + Obscura leg (up to 180s on Windows) + grace.
+      // ENVOYHOME_WEB_SEARCH_TOOL_TIMEOUT_MS=0 disables harness cap (workaround stale envoy-harness grace bug).
+      const raw = (process.env.ENVOYHOME_WEB_SEARCH_TOOL_TIMEOUT_MS ?? "").trim();
+      if (raw === "0") return 0;
+      if (raw) {
+        const n = Number(raw);
+        if (Number.isFinite(n) && n >= 0) return Math.floor(n);
+      }
       return 420_000;
+    }
     case "web_research":
       return 300_000;
     case "web_extract":

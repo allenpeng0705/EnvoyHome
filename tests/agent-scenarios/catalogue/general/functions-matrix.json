@@ -1,0 +1,183 @@
+[
+  {
+    "id": "gen-matrix-table-transform-sort-desc",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Sort table by price descending.",
+    "tool": {
+      "name": "table_transform",
+      "args": {
+        "op": "sort",
+        "markdown": "| vendor | price |\n| --- | ---: |\n| Acme | 42 |\n| Beta | 38 |\n| Gamma | 55 |",
+        "column": "price",
+        "direction": "desc"
+      }
+    },
+    "expect": {
+      "toolOk": true,
+      "bodyMatching": "Gamma|55|Beta|38"
+    }
+  },
+  {
+    "id": "gen-matrix-table-transform-top-n",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Top 2 rows by price.",
+    "tool": {
+      "name": "table_transform",
+      "args": {
+        "op": "top_n",
+        "markdown": "| item | score |\n| --- | ---: |\n| a | 10 |\n| b | 30 |\n| c | 20 |\n| d | 5 |",
+        "column": "score",
+        "n": 2
+      }
+    },
+    "expect": {
+      "toolOk": true,
+      "bodyMatching": "b|30|c|20"
+    }
+  },
+  {
+    "id": "gen-matrix-seq-md-extract-summary",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Extract markdown document text.",
+    "setup": {
+      "sandboxFiles": true,
+      "seedFiles": {
+        "documents/fn-matrix.md": "# Functions matrix\n\nToken FN-EXTRACT-91 appears in this memo body for extract_document.\n"
+      }
+    },
+    "toolSequence": [
+      {
+        "name": "extract_document",
+        "args": { "sourcePath": "documents/fn-matrix.md" }
+      },
+      {
+        "name": "read_file",
+        "argsFromPrev": { "path": "uri" }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step0": { "bodyMatching": "FN-EXTRACT-91|Functions matrix" },
+      "step1": { "bodyMatching": "FN-EXTRACT-91" }
+    }
+  },
+  {
+    "id": "gen-matrix-seq-write-export-docx-read-uri",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Write memo, export docx, confirm artifact fields.",
+    "setup": { "sandboxFiles": true },
+    "toolSequence": [
+      {
+        "name": "write_file",
+        "args": {
+          "path": "documents/fn-memo.md",
+          "content": "# Memo\n\nExport token FN-DOCX-2.\n"
+        }
+      },
+      {
+        "name": "export_document",
+        "args": {
+          "format": "docx",
+          "sourcePath": "documents/fn-memo.md",
+          "title": "Fn memo"
+        }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step1": { "jsonFields": ["uri", "format", "bytes"], "bodyMatching": "docx|FN-DOCX" }
+    }
+  },
+  {
+    "id": "gen-matrix-tool-heartbeat-job-enabled",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Heartbeat job exists after setup.",
+    "setup": { "enableHeartbeat": true, "heartbeatEveryMs": 3600000 },
+    "tool": {
+      "name": "schedule",
+      "args": { "action": "list" }
+    },
+    "expect": {
+      "toolOk": true,
+      "heartbeatJobPresent": true
+    }
+  },
+  {
+    "id": "gen-matrix-compose-workflow-data-chain",
+    "pack": "general",
+    "mode": "compose",
+    "live": false,
+    "prompt": "Transform table, export csv, acknowledge.",
+    "setup": { "sandboxFiles": true },
+    "allowTools": ["table_transform", "export_document"],
+    "rounds": [
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"table_transform\",\"args\":{\"op\":\"normalize\",\"markdown\":\"| Q | A |\\n| --- | --- |\\n| FN | 99 |\"}}]\n```"
+      },
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"export_document\",\"args\":{\"format\":\"csv\",\"title\":\"fn\",\"markdown\":\"| Q | A |\\n| --- | --- |\\n| FN | 99 |\"}}]\n```"
+      },
+      {
+        "reply": "Normalized and exported csv for FN-99 workflow-style chain."
+      }
+    ],
+    "expect": {
+      "dispatchOrder": ["table_transform", "export_document"],
+      "finalMatching": "FN|99|csv|export"
+    }
+  },
+  {
+    "id": "gen-matrix-stubTurn-read-export-workflow",
+    "pack": "general",
+    "mode": "stubTurn",
+    "live": false,
+    "prompt": "Save read+export workflow from agent turn.",
+    "setup": {
+      "sandboxFiles": true,
+      "workflowAutoSaveFromAgent": true,
+      "seedFiles": {
+        "documents/wf-src.md": "# Src\n\nWorkflow token WF-READ-5.\n"
+      }
+    },
+    "stubModel": [
+      {
+        "toolCalls": [
+          {
+            "id": "r1",
+            "name": "read_file",
+            "args": { "path": "documents/wf-src.md" }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "id": "r2",
+            "name": "export_document",
+            "args": {
+              "format": "pdf",
+              "sourcePath": "documents/wf-src.md",
+              "title": "wf"
+            }
+          }
+        ]
+      },
+      { "text": "Read and exported WF-READ-5." }
+    ],
+    "expect": {
+      "workflowSavedId": true,
+      "workflowStepTools": ["read_file", "export_document"],
+      "workflowEnabled": false
+    }
+  }
+]

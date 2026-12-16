@@ -38,20 +38,21 @@ async function freshService() {
   return { svc, paths: homePaths(stateDir) };
 }
 
-test("zh locale without headless: browser fallback blocks runSearch at catalogue", async () => {
+test("zh locale without headless: browser fallback soft-fails runSearch", async () => {
   __setEngineReadinessForTests({ obscuraReady: false, chromiumReady: false });
   __resetBrowserSerpGatesForTests();
   const { svc } = await freshService();
   await svc.setConfig({ fallback: "browser" });
-  assert.equal((await svc.catalogReadyInfo()).ok, false);
-  await assert.rejects(
-    () =>
-      svc.runSearch(
-        { query: "天气" },
-        { locale: "zh-CN", authorizeBrowserFallback: async () => true },
-      ),
-    /tool_unavailable/,
-  );
+  assert.equal((await svc.catalogReadyInfo()).ok, true);
+  const out = JSON.parse(
+    await svc.runSearch(
+      { query: "天气" },
+      { locale: "zh-CN", authorizeBrowserFallback: async () => true },
+    ),
+  ) as { results: unknown[]; error?: string; fallback?: string };
+  assert.equal(out.results.length, 0);
+  assert.equal(out.fallback, "browser");
+  assert.match(out.error ?? "", /runtime_missing|Browser SERP needs|parse_empty/i);
 });
 
 test("zh locale without headless: DDG hits skip browser entirely", async () => {
@@ -161,13 +162,13 @@ test("launch preference + web grounding round-trip", async () => {
   assert.equal(g.urls?.[0], "https://a.example/");
 });
 
-test("public config: DDG+browser fallback not ready without headless", async () => {
+test("public config: DDG+browser fallback ready without headless (primary OK)", async () => {
   __setEngineReadinessForTests({ obscuraReady: false, chromiumReady: false });
   const { svc } = await freshService();
   const pub = await svc.getPublicConfig();
   assert.equal(pub.provider, "duckduckgo");
-  assert.equal(pub.ready, false);
-  assert.match(pub.unavailableReason ?? "", /Obscura|Chromium/i);
+  assert.equal(pub.ready, true);
+  assert.equal(pub.unavailableReason, undefined);
 
   await svc.setConfig({ provider: "browser", fallback: "none" });
   const pubBrowser = await svc.getPublicConfig();

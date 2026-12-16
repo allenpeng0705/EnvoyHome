@@ -590,6 +590,12 @@ export default {
   "approvals.revokeGrant": "撤销授权",
   "approvals.object": "对象",
   "approvals.actuation": "执行",
+  "approvals.execTitle": "终端命令（沙箱）",
+  "approvals.httpFetchTitle": "抓取网页（HTTPS）",
+  "approvals.sandboxWriteTitle": "修改沙箱文件",
+  "approvals.digestOnly": "无可读说明 — 指纹 {digest}。若不清楚用途请拒绝。",
+  "approvals.execDigestOnly":
+    "模型请求运行终端命令，但未显示命令内容（指纹 {digest}）。不清楚时请拒绝 — 搜网页应使用 web_search，不是 exec。",
   "channels.title": "频道（可选）",
   "channels.hint": "可选。家庭手机请用「配对设备」经 EnvoyMesh 加入。仅在需要聊天机器人作为另一入口时启用 Telegram 等。",
   "channels.introTitle": "频道",

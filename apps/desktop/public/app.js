@@ -588,8 +588,13 @@ let lastStrataFullStatus = null;
 let lastStrataChatSig = "";
 let lastLocalChatSig = "";
 
+/** True when the main LLM settings page is visible (not Chat / Connections / …). */
+function isActiveLlmView() {
+  return activeView === "llm";
+}
+
 function refreshLlmModelsTabIfNeeded() {
-  if (llmTab === "models") void showView("llm");
+  if (llmTab === "models" && isActiveLlmView()) void showView("llm");
 }
 
 function noteLocalEngineChatSig(localStatus) {
@@ -611,7 +616,7 @@ function noteStrataChatSig(st) {
 
 /** Full Local Model refresh — coalesces concurrent completion/poll rebuilds. */
 function refreshLocalForStrata() {
-  if (llmTab !== "local") return;
+  if (llmTab !== "local" || !isActiveLlmView()) return;
   if (strataLocalRefreshInFlight) {
     strataLocalRefreshQueued = true;
     return;
@@ -1170,9 +1175,13 @@ function patchDownloadProgressDom(job, scope = "local") {
       )}</p>`;
     }
     // Full refresh shows installed GGUF; skip when on HuggingFace so search/URL UI stays put.
-    if (scope === "embed" && llmTab === "memory") {
+    if (scope === "embed" && llmTab === "memory" && isActiveLlmView()) {
       void showView("llm");
-    } else if (llmTab === "local" && localModelSubTab !== "huggingface") {
+    } else if (
+      llmTab === "local" &&
+      localModelSubTab !== "huggingface" &&
+      isActiveLlmView()
+    ) {
       void showView("local");
     }
     return;
@@ -1763,6 +1772,34 @@ function isActuationApproval(a) {
   );
 }
 
+function approvalCardHeadline(a) {
+  const tool = typeof a?.tool === "string" ? a.tool.trim() : "";
+  if (tool === "exec") return t("approvals.execTitle");
+  if (tool === "http_fetch") return t("approvals.httpFetchTitle");
+  if (tool === "write_file" || tool === "edit_file" || tool === "apply_patch") {
+    return t("approvals.sandboxWriteTitle");
+  }
+  return tool || t("approvals.title");
+}
+
+function approvalCardBodyText(a) {
+  const summary = typeof a?.summary === "string" ? a.summary.trim() : "";
+  if (summary) return summary;
+  const tool = typeof a?.tool === "string" ? a.tool : "";
+  const digest = typeof a?.argsDigest === "string" ? a.argsDigest : "";
+  if (tool === "exec") {
+    return t("approvals.execDigestOnly", {
+      digest: digest.length > 20 ? `${digest.slice(0, 12)}…${digest.slice(-8)}` : digest,
+    });
+  }
+  if (digest && /^sha256:[a-f0-9]{64}$/i.test(digest)) {
+    return t("approvals.digestOnly", {
+      digest: `${digest.slice(0, 12)}…${digest.slice(-8)}`,
+    });
+  }
+  return digest;
+}
+
 function approvalCardHtml(a) {
   const actuation = isActuationApproval(a);
   const label = actuation
@@ -1775,10 +1812,10 @@ function approvalCardHtml(a) {
     : "";
   return `<div class="chat-approval" data-id="${escapeHtml(a.id)}">
     <div class="chat-approval-head">
-      ${label}<strong>${escapeHtml(a.tool || t("approvals.title"))}</strong>
+      ${label}<strong>${escapeHtml(approvalCardHeadline(a))}</strong>
       <span class="muted">${escapeHtml(a.risk || "")}${a.origin ? ` · ${escapeHtml(a.origin)}` : ""}</span>
     </div>
-    <p class="chat-approval-summary">${escapeHtml(a.summary || a.argsDigest || "")}</p>
+    <p class="chat-approval-summary">${escapeHtml(approvalCardBodyText(a))}</p>
     ${target}
     <div class="row">
       <button type="button" data-act="allow">${escapeHtml(t("app.allow"))}</button>
@@ -12080,7 +12117,7 @@ async function showView(id) {
               } catch {
                 /* models tab badge */
               }
-              await showView("local");
+              if (isActiveLlmView()) await showView("local");
               if (engineLabel && localReady) {
                 await notifyLocalEngineReady(engineLabel);
               }
@@ -12115,7 +12152,7 @@ async function showView(id) {
                     t("models.downloaded", { file: r.fileName || modelId }),
                   )}</p>`;
                 }
-                await showView("local");
+                if (isActiveLlmView()) await showView("local");
                 return;
               }
               const row = btn.closest(".le-rec-row");
@@ -12462,7 +12499,7 @@ async function showView(id) {
                 t("models.downloading", { id: modelLabel || modelId }),
               )}</p>`;
             }
-            await showView("local");
+            if (isActiveLlmView()) await showView("local");
           } catch (e) {
             if (leMsgSpawn) {
               leMsgSpawn.innerHTML = `<p class="le-error">${escapeHtml(
@@ -12535,6 +12572,8 @@ async function showView(id) {
                     ? { download: result.download }
                     : {}),
                 };
+                // Do not showView("local") while user is on another sidebar page.
+                if (!isActiveLlmView()) return;
                 if (!patchStrataStatusDom(lastStrataStatusPatch)) {
                   refreshLocalForStrata();
                 }
@@ -12562,7 +12601,7 @@ async function showView(id) {
               method === "home.startStrata";
             if (method === "home.uninstallStrata") {
               // Rebuild first, then toast only if CLI is actually gone.
-              if (llmTab === "local") await showView("local");
+              if (llmTab === "local" && isActiveLlmView()) await showView("local");
               else refreshLocalForStrata();
               try {
                 const st = await rpc("home.getStrataStatus", {});
@@ -12589,7 +12628,7 @@ async function showView(id) {
               }
               if (strataSnap && !strataSnap.operationInProgress) {
                 lastStrataStatusPatch = null;
-                if (llmTab === "local") {
+                if (llmTab === "local" && isActiveLlmView()) {
                   if (patchStrataStatusDom(strataSnap)) {
                     /* patched in place */
                   } else {
@@ -12619,9 +12658,13 @@ async function showView(id) {
                   if (rebuildStrataCatalog) {
                     // Pack rows (Download / Remove / partial badges) are full-render only.
                     lastStrataStatusPatch = null;
-                    if (llmTab === "local") await showView("local");
+                    if (llmTab === "local" && isActiveLlmView()) await showView("local");
                     else refreshLocalForStrata();
-                  } else if (llmTab === "local" && patchStrataStatusDom(st.result)) {
+                  } else if (
+                    llmTab === "local" &&
+                    isActiveLlmView() &&
+                    patchStrataStatusDom(st.result)
+                  ) {
                     /* e.g. Stop — patch without full flash */
                   } else {
                     refreshLocalForStrata();
@@ -12741,7 +12784,7 @@ async function showView(id) {
         document.getElementById("le-strata-show-too-big")?.addEventListener("change", (ev) => {
           const box = /** @type {HTMLInputElement} */ (ev.target);
           strataShowTooBig = box.checked;
-          void showView("local");
+          if (isActiveLlmView()) void showView("local");
         });
         document.getElementById("le-strata-region")?.addEventListener("change", (ev) => {
           const sel = /** @type {HTMLSelectElement} */ (ev.target);
@@ -12801,7 +12844,7 @@ async function showView(id) {
                 } catch {
                   lastStrataFullStatus = undefined;
                 }
-                if (llmTab === "local") await showView("local");
+                if (llmTab === "local" && isActiveLlmView()) await showView("local");
                 else refreshLocalForStrata();
                 showToast(t("models.strataRemovePackDone"), "ok");
               } catch (e) {

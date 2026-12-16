@@ -419,7 +419,10 @@ test("V-OUT-34: SERP soft-fails when auto and neither engine ready", async () =>
     ) as { results: unknown[]; error?: string; fallback?: string };
     assert.equal(out.results.length, 0);
     assert.equal(out.fallback, "browser");
-    assert.match(out.error ?? "", /parse_empty|captcha|timeout/i);
+    assert.match(
+      out.error ?? "",
+      /parse_empty|captcha|timeout|runtime_missing|Browser SERP needs/i,
+    );
   } finally {
     await rm(stateDir, { recursive: true, force: true });
   }

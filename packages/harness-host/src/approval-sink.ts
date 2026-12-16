@@ -2,6 +2,7 @@
 
 import {
   ApprovalStore,
+  approvalSummaryForRequest,
   toolArgsDigest,
   type PendingApproval,
   type RiskTier,
@@ -101,6 +102,8 @@ export class ApprovalSink {
       return "allowed";
     }
 
+    const summary =
+      approvalSummaryForRequest(req.tool, req.args, req.summary) ?? req.summary;
     const pending = await this.deps.store.createApproval({
       accountId: req.accountId,
       agentId: req.agentId,
@@ -109,7 +112,7 @@ export class ApprovalSink {
       argsDigest,
       risk: spec.risk as RiskTier,
       origin,
-      ...(req.summary !== undefined ? { summary: req.summary } : {}),
+      ...(summary !== undefined && summary.trim() ? { summary: summary.trim() } : {}),
     });
 
     if (!this.deps.waitForAnswer) {

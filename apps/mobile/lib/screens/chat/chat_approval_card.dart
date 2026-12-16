@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import 'chat_approval_display.dart';
 
 bool chatApprovalIsActuation(Map<String, dynamic> row) {
   final tool = row['tool']?.toString() ?? '';
@@ -56,14 +57,14 @@ class ChatApprovalCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              '${row['tool'] ?? l10n.approvalsTitle}',
+              chatApprovalHeadline(row, l10n),
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 4),
             Text(
-              '${row['summary'] ?? row['argsDigest'] ?? ''}',
+              chatApprovalBody(row, l10n),
               style: theme.textTheme.bodyMedium,
             ),
             if (objectId != null && objectId.isNotEmpty) ...[

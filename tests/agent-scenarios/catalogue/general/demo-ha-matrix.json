@@ -1,0 +1,109 @@
+[
+  {
+    "id": "gen-matrix-ha-list-entities",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "purpose": "home",
+    "prompt": "List demo HA entities.",
+    "setup": { "demoHa": true },
+    "tool": {
+      "name": "ha_list_entities",
+      "args": {}
+    },
+    "expect": {
+      "toolOk": true,
+      "bodyMatching": "light\\.living_room|entity_id"
+    }
+  },
+  {
+    "id": "gen-matrix-ha-grant-turn-on-light",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "purpose": "home",
+    "prompt": "Unattended turn_on with pre-minted grant (no approval card).",
+    "setup": {
+      "demoHa": true,
+      "toolOrigin": "unattended",
+      "putUnattendedGrants": [
+        {
+          "tool": "ha_call_service",
+          "objectId": "homeassistant:light.living_room",
+          "domain": "light",
+          "service": "turn_on"
+        }
+      ]
+    },
+    "tool": {
+      "name": "ha_call_service",
+      "args": {
+        "objectId": "homeassistant:light.living_room",
+        "domain": "light",
+        "service": "turn_on"
+      }
+    },
+    "expect": {
+      "toolOk": true,
+      "bodyMatching": "ok"
+    }
+  },
+  {
+    "id": "gen-matrix-ha-seq-grant-then-get-state",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "purpose": "home",
+    "prompt": "Grant turn_on then read state.",
+    "setup": {
+      "demoHa": true,
+      "toolOrigin": "unattended",
+      "putUnattendedGrants": [
+        {
+          "tool": "ha_call_service",
+          "objectId": "homeassistant:light.living_room",
+          "domain": "light",
+          "service": "turn_on"
+        }
+      ]
+    },
+    "toolSequence": [
+      {
+        "name": "ha_call_service",
+        "args": {
+          "objectId": "homeassistant:light.living_room",
+          "domain": "light",
+          "service": "turn_on"
+        }
+      },
+      {
+        "name": "ha_get_state",
+        "args": { "objectId": "homeassistant:light.living_room" }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step1": { "bodyMatching": "on|state|light" }
+    }
+  },
+  {
+    "id": "gen-matrix-compose-ha-read-state",
+    "pack": "general",
+    "mode": "compose",
+    "live": false,
+    "purpose": "home",
+    "prompt": "Read living room light.",
+    "setup": { "demoHa": true },
+    "allowTools": ["ha_get_state"],
+    "rounds": [
+      {
+        "reply": "```envoyhome-tools\n[{\"tool\":\"ha_get_state\",\"args\":{\"objectId\":\"homeassistant:light.living_room\"}}]\n```"
+      },
+      { "reply": "Reported living room light from demo HA." }
+    ],
+    "expect": {
+      "dispatchOrder": ["ha_get_state"],
+      "finalMatching": "light|living|state|Home Assistant"
+    }
+  }
+]

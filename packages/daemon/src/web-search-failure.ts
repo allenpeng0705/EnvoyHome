@@ -59,6 +59,21 @@ export function classifyWebSearchFailure(input: {
       typeof input.toolDurationMs === "number" && Number.isFinite(input.toolDurationMs)
         ? input.toolDurationMs
         : undefined;
+    // Stale harness: grace timer raced from t=0 — false "timeout" ~2s with full cap in text.
+    if (
+      wall !== undefined &&
+      Number.isFinite(budgetMs) &&
+      budgetMs >= 60_000 &&
+      wall <= 3_500
+    ) {
+      return {
+        failureKind: "tool_error_text",
+        elapsedMs: wall,
+        harnessExecutorBudgetMs: budgetMs,
+        budgetMs,
+        errorSnippet: `false harness timeout at ${wall}ms (executor cap ${budgetMs}ms) — update envoy-harness`,
+      };
+    }
     return {
       failureKind: "harness_tool_timeout",
       ...(wall !== undefined ? { elapsedMs: wall } : {}),

@@ -1,0 +1,86 @@
+[
+  {
+    "id": "gen-matrix-sql-load-query",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Load CSV into DuckDB and query.",
+    "setup": {
+      "sandboxFiles": true,
+      "localSqlReady": true,
+      "seedFiles": {
+        "sales.csv": "region,sales\nNorth,12\nSouth,9\n"
+      }
+    },
+    "toolSequence": [
+      {
+        "name": "sql_load",
+        "args": { "name": "sales", "sourcePath": "sales.csv" }
+      },
+      {
+        "name": "sql_query",
+        "args": { "sql": "SELECT * FROM sales" }
+      }
+    ],
+    "expect": {
+      "sequenceOk": true,
+      "step0": { "jsonFields": ["name", "sourcePath", "tables"], "bodyMatching": "sales" },
+      "step1": { "jsonFields": ["uri"], "bodyMatching": "North|12|South|9|output/tables" }
+    }
+  },
+  {
+    "id": "gen-matrix-sql-query-inline-tables",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "Inline tables[] without prior load.",
+    "setup": {
+      "sandboxFiles": true,
+      "localSqlReady": true,
+      "seedFiles": {
+        "sales.csv": "region,sales\nNorth,12\nSouth,9\n"
+      }
+    },
+    "tool": {
+      "name": "sql_query",
+      "args": {
+        "sql": "SELECT * FROM sales",
+        "tables": [{ "name": "sales", "sourcePath": "sales.csv" }]
+      }
+    },
+    "expect": {
+      "toolOk": true,
+      "bodyMatching": "uri|output/tables"
+    }
+  },
+  {
+    "id": "gen-matrix-sql-refuse-attach",
+    "pack": "general",
+    "mode": "tool",
+    "live": false,
+    "prompt": "ATTACH must refuse.",
+    "setup": { "localSqlReady": true },
+    "tool": {
+      "name": "sql_query",
+      "args": { "sql": "ATTACH 'x.db' AS x" },
+      "refuse": true
+    },
+    "expect": {
+      "refuseMatching": "ATTACH|bad_params|refused|policy"
+    }
+  },
+  {
+    "id": "gen-matrix-turn-catalog-sql-when-ready",
+    "pack": "general",
+    "mode": "turn",
+    "live": false,
+    "purpose": "general",
+    "prompt": "SQL tools on surface when ready.",
+    "setup": { "localSqlReady": true },
+    "expect": {
+      "catalog": true,
+      "surfaceToolsIncludes": ["sql_load", "sql_query"],
+      "catalogDefsIncludes": ["sql_load", "sql_query"]
+    }
+  }
+]
