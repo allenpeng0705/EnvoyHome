@@ -3,6 +3,7 @@
 
 import type { ChannelService } from "./channels/service.js";
 import type { ObjectRecord } from "./object-registry.js";
+import { isOfferExpired, offerExpiresAt } from "./pending-offer-ttl.js";
 
 export type SessionPurpose = "general" | "home" | "schedules";
 
@@ -356,6 +357,7 @@ export type PendingHomeProposal = {
   args: Record<string, unknown>;
   summary: string;
   createdAt: string;
+  expiresAt?: string;
 };
 
 function parseProposedTemperature(content: string): number | undefined {
@@ -508,11 +510,13 @@ export function extractHomeProposalFromAssistant(
 export function pendingFromPlan(plan: LocalHomePlan): PendingHomeProposal | undefined {
   const step = plan.tools[0];
   if (!step) return undefined;
+  const now = Date.now();
   return {
     tool: step.tool,
     args: step.args,
     summary: step.summary,
-    createdAt: new Date().toISOString(),
+    createdAt: new Date(now).toISOString(),
+    expiresAt: offerExpiresAt(now),
   };
 }
 
@@ -546,7 +550,10 @@ export function planAffirmedHomeActuation(
   if (!isHomeAffirmation(userText)) return undefined;
   const replyZh =
     /[\u4e00-\u9fff]/.test(userText) || history.some((h) => /[\u4e00-\u9fff]/.test(h.content));
-  if (pending?.tool) return planFromPendingProposal(pending, replyZh);
+  if (pending?.tool) {
+    if (isOfferExpired(pending.expiresAt, Date.now(), pending.createdAt)) return undefined;
+    return planFromPendingProposal(pending, replyZh);
+  }
   for (let i = history.length - 1; i >= 0; i--) {
     const msg = history[i]!;
     if (msg.role !== "assistant") continue;

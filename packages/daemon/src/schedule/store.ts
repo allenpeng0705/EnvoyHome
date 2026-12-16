@@ -63,7 +63,6 @@ export class ScheduleStore {
     const at = nowMs ?? this.nowMs();
     const cached = this.byAccount.get(accountId);
     if (cached) {
-      if (this.sweepExpiredInFile(cached, at)) await this.persist(accountId);
       return cached;
     }
     try {
@@ -76,7 +75,6 @@ export class ScheduleStore {
       };
       this.byAccount.set(accountId, file);
       this.hydrateProposals(file.proposals ?? [], at);
-      if (this.sweepExpiredInFile(file, at)) await this.persist(accountId);
       return file;
     } catch {
       const empty: AccountScheduleFile = { jobs: [], receipts: [], proposals: [], dismissed: [] };
@@ -103,24 +101,44 @@ export class ScheduleStore {
   }
 
   /** Move live proposals past expiresAt into dismissed (status expired). */
-  private sweepExpiredInFile(file: AccountScheduleFile, nowMs: number): boolean {
+  private sweepExpiredInFile(
+    file: AccountScheduleFile,
+    nowMs: number,
+  ): ScheduleDismissedProposal[] {
     const live = file.proposals ?? [];
-    if (!live.length) return false;
+    if (!live.length) return [];
     const keep: ScheduleProposal[] = [];
-    let changed = false;
+    const dismissed: ScheduleDismissedProposal[] = [];
     const closedAt = new Date(nowMs).toISOString();
     for (const p of live) {
       if (new Date(p.expiresAt).getTime() < nowMs) {
         this.proposals.delete(p.proposalId);
-        this.pushDismissed(file, toDismissed(p, "expired", closedAt));
-        changed = true;
+        const row = toDismissed(p, "expired", closedAt);
+        this.pushDismissed(file, row);
+        dismissed.push(row);
       } else {
         keep.push(p);
       }
     }
-    if (!changed) return false;
+    if (!dismissed.length) return [];
     file.proposals = keep;
-    return true;
+    return dismissed;
+  }
+
+  /** Expire live proposals and persist when any moved to History. */
+  async sweepExpiredProposals(
+    accountId: string,
+    nowMs?: number,
+  ): Promise<ScheduleDismissedProposal[]> {
+    const at = nowMs ?? this.nowMs();
+    if (!this.byAccount.has(accountId)) {
+      await this.loadAccount(accountId, at);
+    }
+    const file = this.byAccount.get(accountId);
+    if (!file) return [];
+    const dismissed = this.sweepExpiredInFile(file, at);
+    if (dismissed.length > 0) await this.persist(accountId);
+    return dismissed;
   }
 
   async persist(accountId: string): Promise<void> {
@@ -175,7 +193,7 @@ export class ScheduleStore {
     return file.receipts.filter((r) => r.jobId === jobId);
   }
 
-  async putProposal(p: ScheduleProposal, nowMs?: number): Promise<void> {
+  async putProposal(p: ScheduleProposal, nowMs?: number): Promise<ScheduleDismissedProposal[]> {
     const at = nowMs ?? this.nowMs();
     this.proposals.set(p.proposalId, p);
     const file = await this.loadAccount(p.accountId, at);
@@ -183,8 +201,9 @@ export class ScheduleStore {
     const i = file.proposals.findIndex((x) => x.proposalId === p.proposalId);
     if (i >= 0) file.proposals[i] = p;
     else file.proposals.push(p);
-    this.sweepExpiredInFile(file, at);
+    const dismissed = this.sweepExpiredInFile(file, at);
     await this.persist(p.accountId);
+    return dismissed;
   }
 
   async takeProposal(proposalId: string): Promise<ScheduleProposal | undefined> {

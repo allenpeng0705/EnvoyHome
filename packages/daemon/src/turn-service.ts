@@ -130,6 +130,14 @@ import {
 import { recordToolInvokeStyle } from "./tool-invoke-stats.js";
 import { summarizeWebGrounding, type WebGrounding } from "./web-grounding.js";
 import { waitForApprovalAnswer as waitForApprovalDecision } from "./approval-turn-wait.js";
+import {
+  reconcilePendingHomeProposal,
+  reconcilePendingScheduleConfirm,
+} from "./session-pending-hygiene.js";
+import {
+  SUPERSEDE_GRANTED_BY,
+  supersedeSessionTurns,
+} from "./session-turn-supersede.js";
 
 export interface TurnWireResult {
   turnId: string;
@@ -336,6 +344,8 @@ export class TurnService {
     null;
   private strata: import("./local-engine/strata-service.js").StrataService | null = null;
   private readonly workflowTraces = new WorkflowTurnTraceStore();
+  /** Serialize `sendMessage` per session — supersede then start (stable rapid send). */
+  private readonly sessionSendGate = new Map<string, Promise<void>>();
 
   constructor(
     private readonly paths: HomePaths,
@@ -780,6 +790,102 @@ export class TurnService {
     return active.size;
   }
 
+  private listActiveTurnIdsForSession(sessionId: string): string[] {
+    const out: string[] = [];
+    for (const [turnId, t] of active) {
+      if (t.sessionId === sessionId && t.turnService === this) out.push(turnId);
+    }
+    return out;
+  }
+
+  private async waitTurnInactive(turnId: string, ms = 4_000): Promise<void> {
+    const deadline = Date.now() + ms;
+    while (active.has(turnId) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  }
+
+  private async withSessionSendLock<T>(
+    accountId: string,
+    sessionId: string,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    const key = `${accountId}\0${sessionId}`;
+    const prior = this.sessionSendGate.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const done = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chained = prior.then(() => done);
+    this.sessionSendGate.set(key, chained);
+    await prior;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.sessionSendGate.get(key) === chained) {
+        this.sessionSendGate.delete(key);
+      }
+    }
+  }
+
+  private async supersedeBeforeSend(accountId: string, sessionId: string): Promise<void> {
+    await supersedeSessionTurns(
+      {
+        listTurnIds: (sid) => this.listActiveTurnIdsForSession(sid),
+        getTurn: (turnId) => active.get(turnId),
+        cancelTurn: (turnId) => {
+          this.cancelTurn(turnId);
+        },
+        waitTurnInactive: (turnId) => this.waitTurnInactive(turnId),
+        listApprovals: (aid) => this.approvals.listApprovals(aid),
+        resolveApprovalDeny: async (row) => {
+          const scheduleDeny = row.tool === "schedule";
+          await this.approvals.answerApproval({
+            accountId: row.accountId,
+            id: row.id,
+            decision: "deny",
+            argsDigest: row.argsDigest,
+            grantedBy: SUPERSEDE_GRANTED_BY,
+          });
+          this.emit("home:approval-resolved", {
+            id: row.id,
+            accountId: row.accountId,
+            decision: "deny",
+            superseded: true,
+          });
+          if (scheduleDeny && this.schedules) {
+            const meta = await this.sessions.get(accountId, sessionId);
+            const pending = meta?.pendingScheduleConfirm;
+            if (pending) {
+              try {
+                await this.schedules.cancelProposal(accountId, pending.proposalId);
+              } catch {
+                /* expired */
+              }
+              await this.sessions.patchMeta(accountId, sessionId, {
+                pendingScheduleConfirm: null,
+              });
+            }
+          }
+        },
+        listChoices: (aid, sid) => this.choices.list(aid, sid),
+        resolveChoiceCanceled: async (row) => {
+          await this.choices.remove(row.accountId, row.id);
+          this.emit("home:choice-resolved", {
+            id: row.id,
+            accountId: row.accountId,
+            sessionId: row.sessionId,
+            status: "canceled",
+            superseded: true,
+          });
+        },
+      },
+      accountId,
+      sessionId,
+    );
+  }
+
   async openSession(input: {
     accountId: string;
     agentId?: string;
@@ -896,10 +1002,40 @@ export class TurnService {
     /** Paired device id (thin-client) — for turn-finished push prefer-fan-out. */
     deviceId?: string;
   }): Promise<TurnWireResult> {
+    return this.withSessionSendLock(input.accountId, input.sessionId, () =>
+      this.sendMessageInner(input),
+    );
+  }
+
+  private async sendMessageInner(input: {
+    accountId: string;
+    sessionId: string;
+    text: string;
+    clientTurnId?: string;
+    callerKind: string;
+    memoryTrust?: "owner" | "agent" | "untrusted";
+    plannedTools?: Array<{ tool: string; args: unknown; summary?: string }>;
+    completionText?: string;
+    origin?: TurnOrigin;
+    channel?: string;
+    rawRef?: string;
+    media?: Array<{
+      kind: "image" | "audio" | "video" | "file";
+      uri: string;
+      fileName?: string;
+      mimeType?: string;
+      bytes?: number;
+    }>;
+    hasMedia?: boolean;
+    clientContext?: import("./client-context.js").ClientTurnContext;
+    deviceId?: string;
+  }): Promise<TurnWireResult> {
     const session = await this.sessions.get(input.accountId, input.sessionId);
     if (!session) {
       throw Object.assign(new Error("envoyhome.bad_params: unknown session"), { code: "bad_params" });
     }
+    await this.supersedeBeforeSend(input.accountId, input.sessionId);
+
     const media = input.media ?? [];
     const { appendMediaToUserText, enrichMediaExtracts } = await import("./chat-media.js");
     const enriched = await enrichMediaExtracts(this.paths, input.accountId, media);
@@ -3114,6 +3250,11 @@ ${lines.join("\n")}
       }
     }
 
+    await reconcilePendingHomeProposal(this.sessions, input.accountId, input.sessionId, {
+      homeSurface: home.homeSurface,
+      userText: input.text,
+    });
+
     // Design §5.7.8 — P1 local planner / session pending / affirm; else tool-loop.
     let plannedTools = input.plannedTools;
     let completionText = input.completionText;
@@ -3191,6 +3332,12 @@ ${lines.join("\n")}
       | undefined;
     let scheduleOfferShown = false;
     if (this.schedules && plannedTools === undefined) {
+      await reconcilePendingScheduleConfirm(
+        this.sessions,
+        this.schedules,
+        input.accountId,
+        input.sessionId,
+      );
       const sessionMeta = await this.sessions.get(input.accountId, input.sessionId);
       const pending = sessionMeta?.pendingScheduleConfirm;
       const replyZh = /[\u4e00-\u9fff]/.test(
@@ -3221,19 +3368,62 @@ ${lines.join("\n")}
           (replyZh
             ? `已设置：${pending.resolvedLocal}。`
             : `Set: ${pending.resolvedLocal}.`);
+      } else if (pending) {
+        // Stale offer in a mixed-topic session (e.g. scheduler chat then "search movies").
+        const offerTz = await this.schedules.resolveTimeZone(
+          input.accountId,
+          input.clientContext?.timeZone,
+        );
+        const offerLocale = await this.schedules.resolveLocale(
+          input.accountId,
+          input.clientContext?.locale,
+        );
+        const resolved = resolveScheduleFromText({
+          text: input.text,
+          referenceNow: resolveReferenceNow(new Date(), input.clientContext),
+          timeZone: offerTz,
+          ...(offerLocale ? { locale: offerLocale } : {}),
+        });
+        if (!resolved.ok && resolved.reason === "not_schedule") {
+          try {
+            await this.schedules.cancelProposal(input.accountId, pending.proposalId);
+          } catch {
+            /* expired */
+          }
+          await this.sessions.patchMeta(input.accountId, input.sessionId, {
+            pendingScheduleConfirm: null,
+          });
+        }
       }
     }
     if (this.schedules && plannedTools === undefined && !isScheduleAffirmation(input.text)) {
+      const preTz = await this.schedules.resolveTimeZone(
+        input.accountId,
+        input.clientContext?.timeZone,
+      );
+      const preLocale = await this.schedules.resolveLocale(
+        input.accountId,
+        input.clientContext?.locale,
+      );
+      const preResolved = resolveScheduleFromText({
+        text: input.text,
+        referenceNow: resolveReferenceNow(new Date(), input.clientContext),
+        timeZone: preTz,
+        ...(preLocale ? { locale: preLocale } : {}),
+      });
+      const skipPrePropose = !preResolved.ok && preResolved.reason === "not_schedule";
       try {
-        const proposal = await this.schedules.proposeFromText(
-          input.accountId,
-          input.text,
-          input.clientContext?.timeZone,
-          {
-            sessionId: input.sessionId,
-            ...(input.clientContext ? { clientContext: input.clientContext } : {}),
-          },
-        );
+        const proposal = skipPrePropose
+          ? { error: "not a schedule", reason: "not_schedule" as const }
+          : await this.schedules.proposeFromText(
+              input.accountId,
+              input.text,
+              input.clientContext?.timeZone,
+              {
+                sessionId: input.sessionId,
+                ...(input.clientContext ? { clientContext: input.clientContext } : {}),
+              },
+            );
         if (!("error" in proposal)) {
           preparedSchedule = {
             proposalId: proposal.proposalId,
@@ -4927,6 +5117,24 @@ ${lines.join("\n")}
       if (waiter) {
         waiter(input.decision === "allow" ? "allow" : "deny");
         turn.approvalWaiters.delete(input.id);
+      }
+      if (
+        input.decision === "deny" &&
+        row.tool === "schedule" &&
+        this.schedules
+      ) {
+        const meta = await this.sessions.get(row.accountId, turn.sessionId);
+        const pending = meta?.pendingScheduleConfirm;
+        if (pending) {
+          try {
+            await this.schedules.cancelProposal(row.accountId, pending.proposalId);
+          } catch {
+            /* expired */
+          }
+          await this.sessions.patchMeta(row.accountId, turn.sessionId, {
+            pendingScheduleConfirm: null,
+          });
+        }
       }
     }
 

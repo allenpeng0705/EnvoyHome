@@ -51,6 +51,7 @@ import { BrowserControlService } from "./browser-control.js";
 import { McpHub } from "./mcp-hub.js";
 import { ProductEventBus, homeEventDispositions } from "./product-events.js";
 import { ScheduleService } from "./schedule/service.js";
+import { sweepExpiredScheduleProposalsAndClearSessions } from "./session-pending-hygiene.js";
 import { StandingOrderStore } from "./standing-orders.js";
 import { LocalEngineService } from "./local-engine/service.js";
 import { StrataService } from "./local-engine/strata-service.js";
@@ -430,6 +431,13 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     });
   });
   for (const a of await accounts.list()) {
+    await sweepExpiredScheduleProposalsAndClearSessions(sessions, schedules, a.accountId).catch(
+      (err) => {
+        logger.warn(
+          `schedule proposal expiry sweep failed for ${a.accountId}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      },
+    );
     const pol = await turns.policy.get(a.accountId);
     await schedules.watchAccount(a.accountId, {
       reviewEnabled: pol.reviewEnabled,

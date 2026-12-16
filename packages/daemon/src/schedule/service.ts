@@ -19,6 +19,7 @@ import {
   type ScheduleSpec,
 } from "./types.js";
 import type { HomePaths } from "../home-paths.js";
+import { offerExpiresAt } from "../pending-offer-ttl.js";
 import {
   resolveReferenceNow,
   type ClientTurnContext,
@@ -486,11 +487,19 @@ export class ScheduleService {
       payload,
       name: msgOverride || resolved.name,
       sourceText: text,
-      expiresAt: new Date(now.getTime() + 15 * 60_000).toISOString(),
+      expiresAt: offerExpiresAt(now.getTime()),
       ...(replacesJobId ? { replacesJobId } : {}),
       ...(opts?.sessionId?.trim() ? { sessionId: opts.sessionId.trim() } : {}),
     };
-    await this.store.putProposal(proposal, this.now().getTime());
+    const swept = await this.store.putProposal(proposal, this.now().getTime());
+    for (const row of swept) {
+      this.emitClosed({
+        proposalId: row.proposalId,
+        accountId,
+        status: "expired",
+        ...(row.sessionId ? { sessionId: row.sessionId } : {}),
+      });
+    }
     return proposal;
   }
 
@@ -546,6 +555,42 @@ export class ScheduleService {
 
   async listDismissed(accountId: string): Promise<ScheduleDismissedProposal[]> {
     return this.store.listDismissed(accountId);
+  }
+
+  /** Expire due proposals, emit `home:schedule-proposal-closed`, return History rows. */
+  async sweepExpiredProposals(accountId: string): Promise<ScheduleDismissedProposal[]> {
+    const dismissed = await this.store.sweepExpiredProposals(accountId, this.now().getTime());
+    for (const row of dismissed) {
+      this.emitClosed({
+        proposalId: row.proposalId,
+        accountId,
+        status: "expired",
+        ...(row.sessionId ? { sessionId: row.sessionId } : {}),
+      });
+    }
+    return dismissed;
+  }
+
+  /** Dismiss a still-live proposal as expired (stale session pointer). */
+  async dismissExpiredProposal(
+    accountId: string,
+    proposalId: string,
+  ): Promise<ScheduleDismissedProposal | undefined> {
+    const row = await this.store.dismissProposal(
+      accountId,
+      proposalId,
+      "expired",
+      this.now().getTime(),
+    );
+    if (row) {
+      this.emitClosed({
+        proposalId: row.proposalId,
+        accountId,
+        status: "expired",
+        ...(row.sessionId ? { sessionId: row.sessionId } : {}),
+      });
+    }
+    return row;
   }
 
   /** User-facing run history — hide daemon system jobs (flush/review/consolidate). */

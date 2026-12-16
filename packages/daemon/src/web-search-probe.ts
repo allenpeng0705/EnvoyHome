@@ -20,6 +20,7 @@ import {
 } from "./web-search-failure.js";
 import { probeObscuraRuntime, scheduleObscuraWarmup } from "./web-extract-obscura.js";
 import type { WebSearchService } from "./web-search.js";
+import { webSearchHarnessTimeoutMs } from "./home-harness-bridge.js";
 
 const PROBE_MIN_INTERVAL_MS = 30_000;
 let lastProbeAt = 0;
@@ -35,6 +36,8 @@ registerResetHook(() => {
 export type WebSearchProbeResult = {
   at: string;
   platform: string;
+  /** Parent Agent `web_search` harness cap (0 = off — SERP budgets only). */
+  harnessWebSearchTimeoutMs: number;
   query: string;
   obscuraBinary: string | null;
   obscuraHelpMs: number | null;
@@ -51,6 +54,7 @@ export type WebSearchProbeResult = {
   verdict: string;
   /** True when code is timeout and elapsedMs >= 80% of budgetMs. */
   likelyWallClockTimeout: boolean;
+  harnessNote?: string;
 };
 
 export async function runWebSearchProbe(
@@ -135,9 +139,11 @@ export async function runWebSearchProbe(
     serp.code === "timeout" &&
     elapsedMs >= Math.floor(budgetMs * 0.8);
 
+  const harnessWebSearchTimeoutMs = webSearchHarnessTimeoutMs();
   return {
     at: new Date().toISOString(),
     platform: process.platform,
+    harnessWebSearchTimeoutMs,
     query,
     obscuraBinary: obscura.binary ?? "",
     obscuraHelpMs,
@@ -153,5 +159,11 @@ export async function runWebSearchProbe(
     ...(failureKind ? { failureKind } : {}),
     verdict: describeWebSearchFailure(failureKind),
     likelyWallClockTimeout,
+    ...(harnessWebSearchTimeoutMs > 0
+      ? {
+          harnessNote:
+            "Parent Agent web_search has a harness cap — if chat fails at ~2s with 'timed out after Nms' and N >> elapsed, set ENVOYHOME_WEB_SEARCH_TOOL_TIMEOUT_MS=0 and rebuild.",
+        }
+      : {}),
   };
 }

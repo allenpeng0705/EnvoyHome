@@ -837,11 +837,20 @@ test("answerApproval wakes the approval's turnId (not first active turn for acco
       });
     }
 
-    const opened = await rpc(daemon.config.wsPort, "home.openSession", {
-      accountId: "alice",
-      purpose: "home",
-    });
-    const sessionId = (opened["result"] as { sessionId: string }).sessionId;
+    const sessionA = (
+      await rpc(daemon.config.wsPort, "home.openSession", {
+        accountId: "alice",
+        purpose: "home",
+      })
+    )["result"] as { sessionId: string };
+    const sessionB = (
+      await rpc(daemon.config.wsPort, "home.openSession", {
+        accountId: "alice",
+        purpose: "home",
+      })
+    )["result"] as { sessionId: string };
+    const sessionIdA = sessionA.sessionId;
+    const sessionIdB = sessionB.sessionId;
 
     const argsA = {
       objectId: "homeassistant:light.kitchen",
@@ -858,7 +867,7 @@ test("answerApproval wakes the approval's turnId (not first active turn for acco
     const execB = { cmd: "echo bedroom" };
     const p1 = daemon.turns.sendMessage({
       accountId: "alice",
-      sessionId,
+      sessionId: sessionIdA,
       text: "run kitchen",
       callerKind: "loopback-owner",
       plannedTools: [{ tool: "exec", args: execA, summary: "echo kitchen" }],
@@ -870,7 +879,7 @@ test("answerApproval wakes the approval's turnId (not first active turn for acco
 
     const p2 = daemon.turns.sendMessage({
       accountId: "alice",
-      sessionId,
+      sessionId: sessionIdB,
       text: "run bedroom",
       callerKind: "loopback-owner",
       plannedTools: [{ tool: "exec", args: execB, summary: "echo bedroom" }],

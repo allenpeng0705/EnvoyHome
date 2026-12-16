@@ -80,19 +80,24 @@ export function stripHarnessAutoTools(registry: ToolRegistry, keep: Iterable<str
 const HOME_CHILD_COST_USD = 1;
 const HOME_CHILD_DEADLINE_MS = 120_000;
 
+/** Effective parent-Agent harness cap for web_search (0 = disabled). For probe/doctor. */
+export function webSearchHarnessTimeoutMs(): number {
+  return homeToolTimeoutMs("web_search") ?? 0;
+}
+
 /** Harness executor budget — must exceed SERP + extract legs (Design §9.5f). */
 function homeToolTimeoutMs(toolName: string): number | undefined {
   switch (toolName) {
     case "web_search": {
-      // DDG (~20s) + SERP gate (~60s) + Obscura leg (up to 180s on Windows) + grace.
-      // ENVOYHOME_WEB_SEARCH_TOOL_TIMEOUT_MS=0 disables harness cap (workaround stale envoy-harness grace bug).
+      // SERP budgets live inside WebSearchService (DDG ~20s, browser leg up to ~180s).
+      // Default harness cap **off**: envoy-harness runWithToolTimeout can false-fire at ~2s
+      // (grace abandon) while reporting a 420s budget — users see instant "search failed".
+      // ENVOYHOME_WEB_SEARCH_TOOL_TIMEOUT_MS overrides (e.g. 420000 to re-enable cap).
       const raw = (process.env.ENVOYHOME_WEB_SEARCH_TOOL_TIMEOUT_MS ?? "").trim();
-      if (raw === "0") return 0;
-      if (raw) {
-        const n = Number(raw);
-        if (Number.isFinite(n) && n >= 0) return Math.floor(n);
-      }
-      return 420_000;
+      if (raw === "0" || raw === "") return 0;
+      const n = Number(raw);
+      if (Number.isFinite(n) && n >= 0) return Math.floor(n);
+      return 0;
     }
     case "web_research":
       return 300_000;

@@ -29,6 +29,8 @@ export interface PendingHomeProposal {
   args: Record<string, unknown>;
   summary: string;
   createdAt: string;
+  /** ISO — same 15m TTL as schedule proposals (V-UX-12). */
+  expiresAt?: string;
 }
 
 export interface SessionMeta {
