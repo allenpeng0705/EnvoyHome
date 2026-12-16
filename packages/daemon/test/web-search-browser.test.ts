@@ -440,6 +440,39 @@ test("V-OUT-7: rate / busy gates", async () => {
   assert.equal(third.results.length, 1);
 });
 
+test("V-OUT-7: attended waits SERP spacing (back-to-back household search)", async () => {
+  __resetBrowserSerpGatesForTests();
+  let t = 6_000_000;
+  const html =
+    `<li class="b_algo"><h2><a href="https://attended.example/">A</a></h2></li>`;
+  const first = await runBrowserSerpFallback({
+    query: "q",
+    count: 3,
+    engines: ["bing"],
+    fetchHtml: async () => html,
+    now: () => t,
+    waitSerpRateLimit: true,
+  });
+  assert.equal(first.results.length, 1);
+  t += 1000;
+  let polls = 0;
+  const nowAdvancing = () => {
+    polls += 1;
+    if (polls > 5) t = 6_000_000 + 11_000;
+    return t;
+  };
+  const second = await runBrowserSerpFallback({
+    query: "q2",
+    count: 3,
+    engines: ["bing"],
+    fetchHtml: async () => html,
+    now: nowAdvancing,
+    waitSerpRateLimit: true,
+  });
+  assert.equal(second.results.length, 1);
+  assert.ok(polls > 5, "should poll until spacing window elapses");
+});
+
 test("V-OUT-7: empty attempt allows immediate retry (rate limit only after hits)", async () => {
   __resetBrowserSerpGatesForTests();
   let t = 2_000_000;

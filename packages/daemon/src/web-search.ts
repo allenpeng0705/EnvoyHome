@@ -985,6 +985,7 @@ export class WebSearchService {
       engines,
       serpBrowserEngine: effectiveSerp ?? "chromium",
       plainFetch: this.fetchImpl,
+      waitSerpRateLimit: origin === "attended",
       ...(opts.browserFetchHtml ? { fetchHtml: opts.browserFetchHtml } : {}),
     });
 

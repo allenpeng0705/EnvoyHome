@@ -411,15 +411,20 @@ export function releaseBrowserGate(input?: {
   }
 }
 
-/** Attended UX: block on concurrency, not instant fail while another leg runs. */
+/**
+ * Attended UX: block on concurrency and (optionally) the post-hit 10s SERP spacing.
+ * Unattended / probe keeps `waitRateLimit: false` for instant fail.
+ */
 export async function acquireBrowserGateForSerp(
   now: () => number = Date.now,
+  opts?: { waitRateLimit?: boolean },
 ): Promise<ReturnType<typeof tryAcquireBrowserGate>> {
   const deadline = now() + BROWSER_GATE_WAIT_MS;
+  const waitRateLimit = opts?.waitRateLimit === true;
   while (true) {
     const gate = tryAcquireBrowserGate({ now, rateLimit: true });
     if (gate.ok) return gate;
-    if (gate.code === "browser_rate_limited") return gate;
+    if (gate.code === "browser_rate_limited" && !waitRateLimit) return gate;
     if (now() >= deadline) return gate;
     await new Promise((r) => setTimeout(r, 200));
   }
@@ -453,12 +458,16 @@ export async function runBrowserSerpFallback(input: {
   /** Plain HTTP SERP when headless missing (defaults to global fetch). */
   plainFetch?: typeof fetch;
   now?: () => number;
+  /** Attended chat — wait out §9.5f.1 SERP spacing instead of instant `browser_rate_limited`. */
+  waitSerpRateLimit?: boolean;
 }): Promise<BrowserSerpResult> {
   const clock = input.now ?? Date.now;
   const outerStarted = clock();
   const serpEngine: SerpBrowserEngine =
     input.serpBrowserEngine === "obscura" ? "obscura" : "chromium";
-  const gate = await acquireBrowserGateForSerp(clock);
+  const gate = await acquireBrowserGateForSerp(clock, {
+    waitRateLimit: input.waitSerpRateLimit === true,
+  });
   if (!gate.ok) {
     return withSerpTiming(serpEngine, outerStarted, clock, {
       results: [],
