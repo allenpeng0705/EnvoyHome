@@ -69,8 +69,10 @@ and email addresses; they are never loaded as page resources.
 
 Copy is drawn from `README.md`, `README.zh-CN.md`, `QuickStart.md`, `design_doc/*.md`,
 `docs/privacy-policy.md`, `docs/smart-home.md`, `docs/store-listing.md`, and the channel /
-Home Assistant / MQTT setup guides. Claims are limited to what those documents support;
-the preview posture (hero badge says **Preview** only — no product version on pages; store submit uses
+Home Assistant / MQTT setup guides. Claims are limited to what those documents support; copy on the landing pages is **user-first**
+(everyday outcomes, plain language) with technical depth lower on the page (`#under-the-hood`).
+
+The preview posture (hero badge says **Preview** only — no product version on pages; store submit uses
 `apps/mobile/store-release/`; live IM verification in progress) is stated on the pages.
 
 **Store privacy URL after deploy:** `https://www.envoymesh.cn/envoyhome/privacy.html`  
