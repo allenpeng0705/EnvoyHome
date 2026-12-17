@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { flushLoop, __resetActiveXForTests } from "@envoyhome/test-utils";
 import { startDaemon } from "../dist/index.js";
+import { isScheduleProposalArmed } from "../dist/schedule/session-arm.js";
 
 test("schedule_candidates answerChoice confirms proposal immediately", async () => {
   const stateDir = await mkdtemp(join(tmpdir(), "eh-sched-cand-"));
@@ -20,6 +21,7 @@ test("schedule_candidates answerChoice confirms proposal immediately", async () 
       displayName: "Alice",
       timeZone: "Asia/Shanghai",
     });
+    await daemon.schedules.watchAccount("alice");
     const session = await daemon.turns.sessions.open({
       accountId: "alice",
       title: "chat",
@@ -51,7 +53,9 @@ test("schedule_candidates answerChoice confirms proposal immediately", async () 
 
     const meta = await daemon.turns.sessions.get("alice", session.sessionId);
     assert.equal(meta?.pendingScheduleConfirm, undefined);
-    assert.equal(daemon.schedules.store.getProposal(String(ans.jobId)), undefined);
+    const armedKeys = Object.keys(meta?.scheduleArmedProposals ?? {});
+    assert.ok(armedKeys.length >= 1);
+    assert.ok(armedKeys.some((k) => isScheduleProposalArmed(meta, k)));
   } finally {
     __resetActiveXForTests();
     await flushLoop();

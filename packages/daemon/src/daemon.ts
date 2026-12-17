@@ -255,8 +255,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       return rec?.locale;
     },
     emit: (event, data) => events.emit(event, data),
-    onProposalConfirmed: ({ proposal, job }) => {
-      void turns.recordScheduleArmFromProposal(proposal, job);
+    onProposalConfirmed: async ({ proposal, job }) => {
+      await turns.recordScheduleArmFromProposal(proposal, job);
     },
   });
   turns.setSchedules(schedules);

@@ -47,7 +47,7 @@ export interface ScheduleServiceOptions {
   onProposalConfirmed?: (input: {
     proposal: ScheduleProposal;
     job: ScheduleJob;
-  }) => void;
+  }) => void | Promise<void>;
 }
 
 /** Next fire instant after `after` (or null when one-shot is exhausted). */
@@ -102,7 +102,7 @@ export class ScheduleService {
     | undefined;
   private emit: ((event: string, data: Record<string, unknown>) => void) | undefined;
   private onProposalConfirmed:
-    | ((input: { proposal: ScheduleProposal; job: ScheduleJob }) => void)
+    | ((input: { proposal: ScheduleProposal; job: ScheduleJob }) => void | Promise<void>)
     | undefined;
   /** Accounts whose jobs are loaded. */
   private watched = new Set<string>();
@@ -690,7 +690,7 @@ export class ScheduleService {
       jobId: job.id,
       ...(p.sessionId ? { sessionId: p.sessionId } : {}),
     });
-    this.onProposalConfirmed?.({ proposal: p, job });
+    await this.onProposalConfirmed?.({ proposal: p, job });
     return job;
   }
 

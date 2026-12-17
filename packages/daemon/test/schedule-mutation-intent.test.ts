@@ -36,6 +36,46 @@ test("stop the reminder is remove not pause when one job", () => {
   assert.equal(plan?.kind, "remove");
 });
 
+test("planScheduleMutation ambiguous with two jobs", () => {
+  const job2 = { ...job, id: "job-2", name: "Water" };
+  assert.equal(planScheduleMutation("delete this reminder", [job, job2]), null);
+});
+
+test("planScheduleMutation pause with single job", () => {
+  const plan = planScheduleMutation("pause this reminder", [job]);
+  assert.equal(plan?.kind, "enable");
+  assert.equal(plan?.enabled, false);
+});
+
+test("scheduleMutationConsented rejects stale consent", () => {
+  const consent = mutationConsentFromPlan({
+    kind: "remove",
+    jobId: "job-1",
+    display: "x",
+  });
+  consent.at = new Date(Date.now() - 130_000).toISOString();
+  assert.equal(
+    scheduleMutationConsented({ scheduleMutationConsent: consent }, { action: "remove", jobId: "job-1" }),
+    false,
+  );
+});
+
+test("scheduleMutationConsented rejects enable flag mismatch", () => {
+  const consent = mutationConsentFromPlan({
+    kind: "enable",
+    jobId: "job-1",
+    enabled: true,
+    display: "x",
+  });
+  assert.equal(
+    scheduleMutationConsented(
+      { scheduleMutationConsent: consent },
+      { action: "enable", jobId: "job-1", enabled: false },
+    ),
+    false,
+  );
+});
+
 test("scheduleMutationConsented matches recent NL remove", () => {
   const plan = planScheduleMutation("cancel the reminder", [job]);
   assert.ok(plan && plan.kind === "remove");
