@@ -1990,7 +1990,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get modelsSectionLocalHint =>
-      'Nur eine lokale Engine gleichzeitig für Chat. Strata zuerst am Desktop; llama.cpp oder Ollama für leichteren lokalen Chat.';
+      'Engines laufen auf dem Heim-PC (nicht auf dem Handy). Eine lokale Engine — Strata, llama.cpp oder Ollama. Routing (Desktop LLM): Cloud, Smart oder Nur lokal. Websuche auch auf dem Heim-PC; Fußzeile in Chat zeigt Treffer vs. reines Modellwissen.';
 
   @override
   String get modelsAddProvider => 'Cloud-Anbieter hinzufügen';

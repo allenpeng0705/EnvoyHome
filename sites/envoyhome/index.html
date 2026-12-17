@@ -616,12 +616,12 @@
         <div class="feature-card">
           <div class="feature-icon pink">🔀</div>
           <h3>Cloud, local, or careful mix</h3>
-          <p>Bring an OpenAI-compatible or Anthropic-compatible provider, run llama.cpp locally, or connect Ollama. Privacy Mode forces local turns and can block smart-home egress.</p>
+          <p>Add a cloud provider preset (OpenAI-compatible or Anthropic-compatible), or run <strong>one household local engine</strong> at a time — <strong>Strata</strong> on desktop for large packs, <strong>llama.cpp</strong> or <strong>Ollama</strong> for lighter chat. <strong>LLM → Routing</strong> picks Cloud only, Smart Routing, or Local only for every profile (shared switch). Privacy Mode forces local turns and can block smart-home egress.</p>
         </div>
         <div class="feature-card">
           <div class="feature-icon cyan">🧰</div>
           <h3>A real tool catalogue</h3>
-          <p>Files behind a path jail, web search and reading, a browser with form cards, office document import/export, skills, sessions, MCP servers, and optional HA/MQTT tools.</p>
+          <p>Files behind a path jail, <strong>web search on the home daemon</strong> (DuckDuckGo and/or browser SERP with Obscura or Chromium — see Connections → Web search), reading and research, a browser with form cards, office document import/export, skills, sessions, MCP servers, and optional HA/MQTT tools. Chat replies show a small <strong>web provenance</strong> line when search ran — if it says no results, treat the answer as model knowledge, not live hits.</p>
         </div>
         <div class="feature-card">
           <div class="feature-icon purple">🧩</div>
@@ -1010,7 +1010,7 @@
 env -u CI pnpm install
 pnpm -r build
 pnpm desktop:dev        <span class="cmt"># daemon build if missing, then Tauri dev</span></pre>
-        <p><code>desktop:dev</code> runs <code>./scripts/desktop-dev.sh</code>: it builds <code>packages/daemon/dist/bin/envoyhome-daemon.js</code> only when that file is missing, then starts <code>tauri:dev</code>. Tauri supervises the daemon once the binary exists. No provider config file is needed before launch — first-run Settings asks for a profile and a model provider (preset + key, or Local / Ollama).</p>
+        <p><code>desktop:dev</code> runs <code>./scripts/desktop-dev.sh</code>: it builds <code>packages/daemon/dist/bin/envoyhome-daemon.js</code> only when that file is missing, then starts <code>tauri:dev</code>. Tauri supervises the daemon once the binary exists. No provider config file is needed before launch — first-run Settings asks for a profile and a model provider (cloud preset + key, or Local Model / Strata / Ollama), then Routing.</p>
         <p>Release installers: <code>./scripts/build-desktop.sh macos</code> → <code>release/envoyhome-desktop-0.2.0-macos-*.dmg</code> (Developer ID + notarization required; push credentials staged unless <code>REQUIRE_PUSH_CREDENTIALS=0</code>). Windows: <code>.\scripts\build-desktop.ps1</code> on a Windows host.</p>
       </div>
     </div>

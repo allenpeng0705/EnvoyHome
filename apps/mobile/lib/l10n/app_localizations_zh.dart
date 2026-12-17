@@ -1877,7 +1877,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get modelsSectionLocalHint =>
-      '对话同一时间只用一种本地引擎。桌面端 Strata 排在首位；轻量对话可用 llama.cpp 或 Ollama。';
+      '引擎在家庭电脑上运行（非本手机）。对话同一时间只用一种本地引擎——桌面端 Strata 适合大型包，轻量可用 llama.cpp / Ollama。路由（桌面 LLM）决定仅云端、智能路由或仅本地（全家共享）。网页搜索也在家庭机执行；请看对话底部出处行区分「有结果」与纯模型回答。';
 
   @override
   String get modelsAddProvider => '添加云端提供商';

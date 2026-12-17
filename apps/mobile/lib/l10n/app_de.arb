@@ -1176,7 +1176,7 @@
   "modelsSectionProviders": "Cloud-Anbieter",
   "modelsSectionProvidersHint": "API-Schlüssel hinzufügen und Cloud-Standard setzen. Chat folgt weiterhin Routing.",
   "modelsSectionLocal": "Lokal in diesem Zuhause",
-  "modelsSectionLocalHint": "Nur eine lokale Engine gleichzeitig für Chat. Strata zuerst am Desktop; llama.cpp oder Ollama für leichteren lokalen Chat.",
+  "modelsSectionLocalHint": "Engines laufen auf dem Heim-PC (nicht auf dem Handy). Eine lokale Engine — Strata, llama.cpp oder Ollama. Routing (Desktop LLM): Cloud, Smart oder Nur lokal. Websuche auch auf dem Heim-PC; Fußzeile in Chat zeigt Treffer vs. reines Modellwissen.",
   "modelsAddProvider": "Cloud-Anbieter hinzufügen",
   "modelsApiKey": "API-Schlüssel",
   "modelsUpdateApiKey": "API-Schlüssel aktualisieren",

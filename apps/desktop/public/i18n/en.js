@@ -91,7 +91,7 @@ export default {
   "browserControl.tokenPlaceholder": "Leave blank to keep",
   "browserControl.remoteReady": "Remote CDP up",
   "browserControl.remoteNotReady": "Remote CDP down",
-  "webSearch.lede": "Let the household agent search the public web. Default: DuckDuckGo, then Bing/Google/Baidu in the browser if needed (no API key). Brave and Tavily need an Owner API key.",
+  "webSearch.lede": "Search runs on this home computer (not phones). Default: DuckDuckGo, then Bing/Google/Baidu in Obscura or Chromium when needed (no API key). Brave and Tavily need an Owner API key. Chat shows a provenance footer — “no results” means treat the reply as model knowledge.",
   "webSearch.enabled": "Enable web_search tool",
   "webSearch.provider": "Provider",
   "webSearch.provider.duckduckgo": "DuckDuckGo (no key)",
@@ -872,7 +872,7 @@ export default {
   "models.cloudOnlyStartYes": "Start and use Local only",
   "models.cloudOnlyStartNo": "Cancel",
   "models.localHint":
-    "One local engine at a time for chat. Strata is listed first (large packs); use llama.cpp or Ollama when you want a lighter option.",
+    "One household local engine at a time for chat — Strata (large packs), llama.cpp, or Ollama. Pair with LLM → Routing: Cloud only, Smart Routing, or Local only (shared). Cloud + Smart Routing can still use web tools on this home; check chat’s web provenance line when search matters.",
   "models.engineCollapsed": "collapsed",
   "models.engineStrata": "Strata — big local models",
   "models.engineStrataDesc": "Preferred large local chat on :18794. Install → download a pack → Start.",

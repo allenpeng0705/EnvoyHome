@@ -585,7 +585,7 @@
   "modelsSectionProviders": "云端提供商",
   "modelsSectionProvidersHint": "添加 API 密钥并设置云端默认；对话仍遵循路由设置。",
   "modelsSectionLocal": "本家庭本地",
-  "modelsSectionLocalHint": "对话同一时间只用一种本地引擎。桌面端 Strata 排在首位；轻量对话可用 llama.cpp 或 Ollama。",
+  "modelsSectionLocalHint": "引擎在家庭电脑上运行（非本手机）。对话同一时间只用一种本地引擎——桌面端 Strata 适合大型包，轻量可用 llama.cpp / Ollama。路由（桌面 LLM）决定仅云端、智能路由或仅本地（全家共享）。网页搜索也在家庭机执行；请看对话底部出处行区分「有结果」与纯模型回答。",
   "modelsAddProvider": "添加云端提供商",
   "modelsApiKey": "API 密钥",
   "modelsUpdateApiKey": "更新 API 密钥",

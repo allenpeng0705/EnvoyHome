@@ -75,7 +75,7 @@ export default {
   "browserControl.profilePersonal": "个人 Chrome（本机 CDP）",
   "browserControl.profileRemote": "远程 CDP",
 
-  "webSearch.lede": "让家庭助手搜索公开网页。默认：先 DuckDuckGo，失败或未配置时用浏览器打开 Bing/Google/百度（无需 API 密钥）。Brave / Tavily 需要 Owner 密钥。",
+  "webSearch.lede": "搜索在家庭电脑上执行（非手机）。默认：先 DuckDuckGo，需要时用 Obscura 或 Chromium 打开 Bing/Google/百度（无需 API 密钥）。Brave / Tavily 需要 Owner 密钥。对话底部有出处行——「无结果」时请把回复视为模型知识。",
   "webSearch.enabled": "启用 web_search 工具",
   "webSearch.provider": "提供商",
   "webSearch.provider.duckduckgo": "DuckDuckGo（无需密钥）",
@@ -772,7 +772,7 @@ export default {
   "models.poolCloudOnly": "当前为「仅云端」— 点「启动」时会询问是否切换为「仅本地」。",
   "models.poolCloudOnlyShort": "启动本地引擎时会询问是否改为「仅本地」。",
   "models.localRoutingContext": "对话路由：{mode}",
-  "models.localHint": "对话同一时间只用一种本地引擎。Strata 排在首位（大型包）；需要轻量引擎时使用 llama.cpp 或 Ollama。",
+  "models.localHint": "全家对话同一时间只用一种本地引擎——Strata（大型包）、llama.cpp 或 Ollama。配合 LLM → 路由：仅云端、智能路由或仅本地（共享）。云端/智能路由仍可使用本机的网页工具；需要核实检索时请查看对话底部的网页出处行。",
   "models.engineCollapsed": "已收起",
   "models.engineStrata": "Strata — 大型本地模型",
   "models.engineStrataDesc": "首选大型本地对话（:18794）。安装 CLI → 下载模型包 → 启动。",

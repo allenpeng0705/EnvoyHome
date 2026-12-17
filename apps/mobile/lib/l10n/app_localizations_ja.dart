@@ -1904,7 +1904,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get modelsSectionLocalHint =>
-      'チャット用ローカルエンジンは同時に1つ。デスクトップは Strata 優先；軽量なら llama.cpp や Ollama。';
+      'エンジンは家庭の PC で動作（スマホではありません）。ローカルは同時に1つ — 大型は Strata、軽量は llama.cpp/Ollama。ルーティング（デスクトップ LLM）でクラウド／スマート／ローカルのみ。Web 検索も家庭 PC。チャット下部の出典行でヒット有無を確認。';
 
   @override
   String get modelsAddProvider => 'クラウドプロバイダーを追加';

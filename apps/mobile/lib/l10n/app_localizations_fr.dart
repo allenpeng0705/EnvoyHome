@@ -1995,7 +1995,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get modelsSectionLocalHint =>
-      'Un moteur local à la fois pour le chat. Strata d’abord sur bureau ; llama.cpp ou Ollama pour un chat local léger.';
+      'Les moteurs tournent sur le PC domicile (pas le téléphone). Un moteur local — Strata, llama.cpp ou Ollama. Routage (LLM bureau) : cloud, smart ou local seul. Recherche web sur le domicile ; pied de bulle = résultats ou connaissance modèle seule.';
 
   @override
   String get modelsAddProvider => 'Ajouter un fournisseur cloud';

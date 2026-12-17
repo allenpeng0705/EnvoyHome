@@ -1176,7 +1176,7 @@
   "modelsSectionProviders": "클라우드 제공자",
   "modelsSectionProvidersHint": "API 키를 추가하고 클라우드 기본값을 설정하세요. 채팅은 라우팅을 따릅니다.",
   "modelsSectionLocal": "이 홈의 로컬",
-  "modelsSectionLocalHint": "채팅용 로컬 엔진은 한 번에 하나. 데스크톱은 Strata 우선; 가벼운 로컬 채팅은 llama.cpp 또는 Ollama.",
+  "modelsSectionLocalHint": "엔진은 가정 PC에서 실행됩니다(휴대폰 아님). 로컬 엔진은 한 번에 하나 — 대형은 Strata, 가벼운 채팅은 llama.cpp/Ollama. 라우팅(데스크톱 LLM)으로 프로필별 클라우드·스마트·로컬 전용. 웹 검색도 가정 PC; 대화 하단 출처로 결과 유무를 확인하세요.",
   "modelsAddProvider": "클라우드 제공자 추가",
   "modelsApiKey": "API 키",
   "modelsUpdateApiKey": "API 키 업데이트",

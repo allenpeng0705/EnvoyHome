@@ -862,7 +862,7 @@
   "modelsSectionProviders": "Cloud providers",
   "modelsSectionProvidersHint": "Add API keys and set the cloud default. Chat still follows Routing.",
   "modelsSectionLocal": "Local on this home",
-  "modelsSectionLocalHint": "One local engine at a time for chat. Strata first on desktop; llama.cpp or Ollama for lighter local chat.",
+  "modelsSectionLocalHint": "Engines run on the home computer (not this phone). One local engine at a time — Strata on desktop for large packs, or llama.cpp / Ollama for lighter chat. Routing (LLM tab on desktop) picks Cloud, Smart Routing, or Local only for every profile. Web search runs on the home machine too; check the chat footer for hits vs model-only answers.",
   "modelsAddProvider": "Add cloud provider",
   "modelsApiKey": "API key",
   "modelsUpdateApiKey": "Update API key",

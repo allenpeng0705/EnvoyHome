@@ -1176,7 +1176,7 @@
   "modelsSectionProviders": "Provider cloud",
   "modelsSectionProvidersHint": "Aggiunga chiavi API e il default cloud. La chat segue ancora il Routing.",
   "modelsSectionLocal": "Locale in questa casa",
-  "modelsSectionLocalHint": "Un motore locale alla volta per la chat. Strata prima su desktop; llama.cpp o Ollama per chat locale leggera.",
+  "modelsSectionLocalHint": "I motori girano sul PC di casa (non sul telefono). Un motore locale — Strata, llama.cpp o Ollama. Routing (LLM desktop): cloud, smart o solo locale. Ricerca web sul domicilio; piè di pagina chat = hit o solo modello.",
   "modelsAddProvider": "Aggiungi provider cloud",
   "modelsApiKey": "Chiave API",
   "modelsUpdateApiKey": "Aggiorna chiave API",

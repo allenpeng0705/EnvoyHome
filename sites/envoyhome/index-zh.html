@@ -616,12 +616,12 @@
         <div class="feature-card">
           <div class="feature-icon pink">🔀</div>
           <h3>云端、本地，或谨慎混用</h3>
-          <p>接入 OpenAI 兼容或 Anthropic 兼容的提供商，本地运行 llama.cpp，或连接 Ollama。隐私模式会强制本地推理，并可阻断智能家居出网。</p>
+          <p>添加云端提供商预设（OpenAI 兼容或 Anthropic 兼容），或在家庭守护进程上同一时间运行<strong>一种本地对话引擎</strong>——桌面端 <strong>Strata</strong> 适合大型模型包，<strong>llama.cpp</strong> 或 <strong>Ollama</strong> 适合更轻量的本地对话。<strong>LLM → 路由</strong> 可在「仅云端」「智能路由」「仅本地」之间选择（仅本地为全家共享）。隐私模式会强制本地推理，并可阻断智能家居出网。</p>
         </div>
         <div class="feature-card">
           <div class="feature-icon cyan">🧰</div>
           <h3>真正的工具目录</h3>
-          <p>路径沙箱内的文件工具、网页搜索与阅读、带表单卡片的浏览器、办公文档导入导出、技能、会话、MCP 服务器，以及可选的 HA/MQTT 工具。</p>
+          <p>路径沙箱内的文件工具、在<strong>家庭机</strong>上执行的<strong>网页搜索</strong>（DuckDuckGo 与/或浏览器 SERP，需 Obscura 或 Chromium——见「连接 → 网页搜索」）、阅读与研究、带表单卡片的浏览器、办公文档导入导出、技能、会话、MCP 服务器，以及可选的 HA/MQTT 工具。对话底部会显示<strong>网页检索出处</strong>；若标示「无结果」，请把正文视为模型知识，而非实时检索。</p>
         </div>
         <div class="feature-card">
           <div class="feature-icon purple">🧩</div>
@@ -1010,7 +1010,7 @@
 env -u CI pnpm install
 pnpm -r build
 pnpm desktop:dev        <span class="cmt"># 缺少守护进程构建时先构建，然后启动 Tauri dev</span></pre>
-        <p><code>desktop:dev</code> 会执行 <code>./scripts/desktop-dev.sh</code>：仅在缺少该文件时构建 <code>packages/daemon/dist/bin/envoyhome-daemon.js</code>，然后启动 <code>tauri:dev</code>；二进制存在后由 Tauri 托管守护进程。启动前不需要准备 provider 配置文件——首次打开的设置页会要求创建档案并选择模型提供方（预设 + 密钥，或 Local / Ollama）。</p>
+        <p><code>desktop:dev</code> 会执行 <code>./scripts/desktop-dev.sh</code>：仅在缺少该文件时构建 <code>packages/daemon/dist/bin/envoyhome-daemon.js</code>，然后启动 <code>tauri:dev</code>；二进制存在后由 Tauri 托管守护进程。启动前不需要准备 provider 配置文件——首次打开的设置页会要求创建档案并选择模型提供方（云端预设 + 密钥，或本地模型 / Strata / Ollama），再设置路由。</p>
         <p>发布安装包：<code>./scripts/build-desktop.sh macos</code> → <code>release/envoyhome-desktop-0.2.0-macos-*.dmg</code>（需要 Developer ID 签名与公证；默认暂存推送凭据，可用 <code>REQUIRE_PUSH_CREDENTIALS=0</code> 跳过）。Windows：在 Windows 主机上运行 <code>.\scripts\build-desktop.ps1</code>。</p>
       </div>
     </div>
