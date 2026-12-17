@@ -15,6 +15,7 @@ import {
   isRegisteredMcpTool,
   registerToolSpec,
 } from "@envoyhome/harness-host";
+import { mcpInputIssues, mcpOutputIssues } from "./mcp-tool-contract.js";
 
 export const MCP_MAX_SERVERS = 16;
 export const MCP_MAX_TOOLS_PER_SERVER = 128;
@@ -28,7 +29,41 @@ export type McpToolInfo = {
   /** Raw MCP tool name (before mcp__ prefix). */
   mcpName: string;
   annotations?: Record<string, unknown>;
+  /** Server `inputSchema`, when it sent one. */
+  inputSchema?: Record<string, unknown>;
+  /** Server `outputSchema`, when it sent one. Checked against `structuredContent`. */
+  outputSchema?: Record<string, unknown>;
 };
+
+function schemaRecord(value: unknown): Record<string, unknown> | undefined {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return undefined;
+}
+
+function toMcpToolInfo(
+  serverId: string,
+  tool: {
+    name?: string;
+    description?: string;
+    annotations?: Record<string, unknown>;
+    inputSchema?: unknown;
+    outputSchema?: unknown;
+  },
+): McpToolInfo | undefined {
+  if (typeof tool.name !== "string" || !tool.name.trim()) return undefined;
+  const inputSchema = schemaRecord(tool.inputSchema);
+  const outputSchema = schemaRecord(tool.outputSchema);
+  return {
+    name: mcpCatalogueToolName(serverId, tool.name),
+    mcpName: tool.name,
+    ...(typeof tool.description === "string" ? { description: tool.description } : {}),
+    ...(tool.annotations ? { annotations: tool.annotations } : {}),
+    ...(inputSchema ? { inputSchema } : {}),
+    ...(outputSchema ? { outputSchema } : {}),
+  };
+}
 
 export type McpServerRecord = {
   id: string;
@@ -269,17 +304,19 @@ async function defaultStdioSession(
   return {
     async listTools() {
       const result = (await rpc("tools/list", {})) as {
-        tools?: Array<{ name?: string; description?: string; annotations?: Record<string, unknown> }>;
+        tools?: Array<{
+          name?: string;
+          description?: string;
+          annotations?: Record<string, unknown>;
+          inputSchema?: unknown;
+          outputSchema?: unknown;
+        }>;
       };
       const tools: McpToolInfo[] = [];
       for (const t of result.tools ?? []) {
-        if (typeof t.name !== "string" || !t.name.trim()) continue;
-        tools.push({
-          name: mcpCatalogueToolName(server.id, t.name),
-          mcpName: t.name,
-          ...(typeof t.description === "string" ? { description: t.description } : {}),
-          ...(t.annotations ? { annotations: t.annotations } : {}),
-        });
+        const info = toMcpToolInfo(server.id, t);
+        if (!info) continue;
+        tools.push(info);
         if (tools.length >= MCP_MAX_TOOLS_PER_SERVER) break;
       }
       return tools;
@@ -288,6 +325,7 @@ async function defaultStdioSession(
       const result = (await rpc("tools/call", { name, arguments: args })) as {
         content?: unknown;
         isError?: boolean;
+        structuredContent?: unknown;
       };
       return JSON.stringify(result ?? {});
     },
@@ -355,17 +393,19 @@ async function defaultHttpSession(
   return {
     async listTools() {
       const result = (await rpc("tools/list", {})) as {
-        tools?: Array<{ name?: string; description?: string; annotations?: Record<string, unknown> }>;
+        tools?: Array<{
+          name?: string;
+          description?: string;
+          annotations?: Record<string, unknown>;
+          inputSchema?: unknown;
+          outputSchema?: unknown;
+        }>;
       };
       const tools: McpToolInfo[] = [];
       for (const t of result.tools ?? []) {
-        if (typeof t.name !== "string" || !t.name.trim()) continue;
-        tools.push({
-          name: mcpCatalogueToolName(server.id, t.name),
-          mcpName: t.name,
-          ...(typeof t.description === "string" ? { description: t.description } : {}),
-          ...(t.annotations ? { annotations: t.annotations } : {}),
-        });
+        const info = toMcpToolInfo(server.id, t);
+        if (!info) continue;
+        tools.push(info);
         if (tools.length >= MCP_MAX_TOOLS_PER_SERVER) break;
       }
       return tools;
@@ -764,13 +804,26 @@ export class McpHub {
     }
     const meta = row.cachedTools.find((t) => t.name === catalogueName);
     const mcpName = meta?.mcpName ?? parsed.toolName;
+    const inputIssue = mcpInputIssues(meta?.inputSchema, args);
+    if (inputIssue) {
+      throw Object.assign(new Error(`envoyhome.bad_params: ${inputIssue}`), {
+        code: "envoyhome.bad_params",
+      });
+    }
     let session = this.live.get(row.id);
     if (!session) {
       const secrets = await this.readSecrets(row.id);
       session = await this.sessionFactory(row, secrets);
       this.live.set(row.id, session);
     }
-    return session.callTool(mcpName, args);
+    const raw = await session.callTool(mcpName, args);
+    const outputIssue = mcpOutputIssues(meta?.outputSchema, raw);
+    if (outputIssue) {
+      throw Object.assign(new Error(`invalid output from ${catalogueName}: ${outputIssue}`), {
+        code: "invalid_output",
+      });
+    }
+    return raw;
   }
 
   async shutdown(): Promise<void> {

@@ -22,7 +22,11 @@ import {
   type SubagentResult,
   type Tool,
 } from "@envoymesh/envoy-harness";
-import { parseAssistantToolCalls, type ProviderHandle } from "@envoyhome/harness-host";
+import {
+  homeToolContract,
+  parseAssistantToolCalls,
+  type ProviderHandle,
+} from "@envoyhome/harness-host";
 import type {
   ChatMessage,
   CompletionRequest,
@@ -175,8 +179,21 @@ export function clampParentContinuationPhases(n: number): number {
   return Math.min(3, Math.max(0, Math.floor(n)));
 }
 
-/** Flexible args — Home tools validate further inside dispatch. */
-const FlexibleArgs = z.record(z.string(), z.unknown()).default({});
+/**
+ * Same contract `dispatchTool` checks. Direct workflow calls skip this
+ * registry, so the schemas live in harness-host and both paths use them.
+ */
+function registeredHomeTool(name: string): {
+  parameters: z.ZodTypeAny;
+  output: z.ZodTypeAny;
+} {
+  return (
+    homeToolContract(name) ?? {
+      parameters: z.record(z.string(), z.unknown()),
+      output: z.string(),
+    }
+  );
+}
 
 function messageToText(msg: Message): string {
   const parts: string[] = [];
@@ -464,12 +481,14 @@ export function buildHomeChildToolRegistry(
     if (!name.trim()) continue;
     const meta = defByName.get(name);
     const toolBudget = homeToolTimeoutMs(name);
-    const tool: Tool<typeof FlexibleArgs> = {
+    const contract = registeredHomeTool(name);
+    const tool: Tool<z.ZodTypeAny> = {
       name,
       description:
         meta?.description?.trim() ||
         `EnvoyHome sandboxed tool \`${name}\` (account jail).`,
-      parameters: FlexibleArgs,
+      parameters: contract.parameters,
+      output: contract.output,
       async execute(args) {
         try {
           const raw =
@@ -505,12 +524,14 @@ export function buildParentToolRegistry(
     if (!name.trim() || name === "task") continue;
     const meta = defByName.get(name);
     const toolBudget = homeToolTimeoutMs(name);
-    const tool: Tool<typeof FlexibleArgs> = {
+    const contract = registeredHomeTool(name);
+    const tool: Tool<z.ZodTypeAny> = {
       name,
       description:
         meta?.description?.trim() ||
         `EnvoyHome tool \`${name}\` (ApprovalSink + account jail).`,
-      parameters: FlexibleArgs,
+      parameters: contract.parameters,
+      output: contract.output,
       async execute(args) {
         try {
           const raw =

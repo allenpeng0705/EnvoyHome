@@ -86,3 +86,11 @@ export {
   type TurnDeps,
   type ToolInvokeStyle,
 } from "./turn.js";
+export {
+  acceptHomeToolOutput,
+  checkHomeToolArgs,
+  homeToolContract,
+  homeToolParameters,
+  zodToJsonSchema,
+  type HomeToolContract,
+} from "./tool-contracts.js";

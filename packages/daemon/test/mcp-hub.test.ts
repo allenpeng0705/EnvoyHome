@@ -323,3 +323,57 @@ test("V-MCP-2: config/secret change invalidates ready; enable requires re-test",
   await hub.setEnabled("demo", true);
   assert.ok((await hub.listReadyToolNames()).includes("mcp__demo__ping"));
 });
+
+test("MCP call checks input schema before the RPC and output shape after", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "eh-mcp-contract-"));
+  dirs.push(stateDir);
+  const paths = homePaths(stateDir);
+  let calls = 0;
+  const hub = new McpHub(paths, async (server) => ({
+    async listTools() {
+      return [
+        {
+          name: mcpCatalogueToolName(server.id, "echo"),
+          mcpName: "echo",
+          inputSchema: {
+            type: "object",
+            properties: { text: { type: "string" } },
+            required: ["text"],
+            additionalProperties: false,
+          },
+          outputSchema: {
+            type: "object",
+            properties: { text: { type: "string" } },
+            required: ["text"],
+          },
+        },
+      ];
+    },
+    async callTool(_name, args) {
+      calls += 1;
+      if (args.text === "bad-out") return JSON.stringify({ content: [{ type: "text" }] });
+      return JSON.stringify({
+        content: [{ type: "text", text: "ok" }],
+        structuredContent: { text: args.text },
+      });
+    },
+    async close() {},
+  }));
+  await hub.load();
+  await hub.upsert({ id: "demo", label: "Demo", transport: "stdio", command: "true" });
+  assert.equal((await hub.test("demo")).ok, true);
+  await hub.setEnabled("demo", true);
+
+  await assert.rejects(() => hub.callTool("mcp__demo__echo", {}), /bad_params/);
+  assert.equal(calls, 0);
+
+  const ok = await hub.callTool("mcp__demo__echo", { text: "hi" });
+  assert.match(ok, /hi/);
+  assert.equal(calls, 1);
+
+  await assert.rejects(
+    () => hub.callTool("mcp__demo__echo", { text: "bad-out" }),
+    /invalid output/,
+  );
+  assert.equal(calls, 2);
+});

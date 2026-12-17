@@ -15,6 +15,7 @@ import {
   type CompletionToolDef,
 } from "@envoyhome/providers";
 import { isRegisteredMcpTool, toolSpec } from "./policy.js";
+import { acceptHomeToolOutput, checkHomeToolArgs } from "./tool-contracts.js";
 import { applyEditFile, applyUnifiedPatch } from "./file-edit.js";
 import { validateIntent } from "./validator.js";
 
@@ -302,6 +303,16 @@ export async function dispatchTool(
       reason: "envoyhome.tool_unavailable: Schedules chat only runs the schedule tool",
     };
   }
+  const argsChecked = checkHomeToolArgs(req.tool, req.args ?? {});
+  if (!argsChecked.ok) return argsChecked;
+  req = { ...req, args: argsChecked.args };
+  const accept = (
+    output: string,
+  ): { ok: true; output: string } | { ok: false; reason: string } => {
+    const checked = acceptHomeToolOutput(req.tool, output);
+    if (!checked.ok) return checked;
+    return { ok: true, output: checked.output };
+  };
   let summary = req.summary;
   if (req.tool === "browser" && (!summary || !summary.trim())) {
     const a = (req.args ?? {}) as Record<string, unknown>;
@@ -459,7 +470,7 @@ export async function dispatchTool(
       await deps.fs.writeFile(args.path, typeof args.content === "string" ? args.content : "");
       // Echo normalized path so thin-client Open chips fire (Design §9.5d / V-OUT-3).
       const echo = normalizeSandboxEchoPath(args.path);
-      return { ok: true, output: `Written: \`${echo}\`` };
+      return accept(`Written: \`${echo}\``);
     }
     if (req.tool === "edit_file") {
       const args = req.args as Record<string, unknown>;
@@ -492,7 +503,7 @@ export async function dispatchTool(
       if (!edited.ok) throw new Error(edited.reason);
       await deps.fs.writeFile(path, edited.content);
       const echo = normalizeSandboxEchoPath(path);
-      return { ok: true, output: `Edited: \`${echo}\` (${edited.detail})` };
+      return accept(`Edited: \`${echo}\` (${edited.detail})`);
     }
     if (req.tool === "apply_patch") {
       const args = req.args as Record<string, unknown>;
@@ -532,20 +543,20 @@ export async function dispatchTool(
       if (!applied.ok) throw new Error(applied.reason);
       await deps.fs.writeFile(applied.path, applied.content);
       const echo = normalizeSandboxEchoPath(applied.path);
-      return { ok: true, output: `Patched: \`${echo}\` (${applied.detail})` };
+      return accept(`Patched: \`${echo}\` (${applied.detail})`);
     }
     if (req.tool === "read_file") {
       const args = req.args as { path?: string };
       if (typeof args.path !== "string") throw new Error("path required");
       const text = await deps.fs.readFile(args.path);
-      return { ok: true, output: text };
+      return accept(text);
     }
     if (req.tool === "list_dir") {
       const args = req.args as { path?: string };
       const list = deps.fs.listDir;
       if (!list) throw new Error("list_dir not available");
       const path = typeof args.path === "string" ? args.path : "";
-      return { ok: true, output: await list(path) };
+      return accept(await list(path));
     }
     if (req.tool === "search_files") {
       const args = req.args as { pattern?: string; path?: string; maxDepth?: number };
@@ -559,14 +570,20 @@ export async function dispatchTool(
       };
       if (typeof args.path === "string") opts.path = args.path;
       if (typeof args.maxDepth === "number") opts.maxDepth = args.maxDepth;
-      return { ok: true, output: await search(opts) };
+      return accept(await search(opts));
     }
     if (req.tool === "exec") {
-      const args = req.args as { cmd?: string };
-      if (typeof args.cmd !== "string") throw new Error("cmd required");
+      const args = req.args as { cmd?: string; command?: string };
+      const cmd =
+        typeof args.cmd === "string" && args.cmd.trim()
+          ? args.cmd
+          : typeof args.command === "string"
+            ? args.command
+            : "";
+      if (!cmd.trim()) throw new Error("cmd required");
       const run = deps.execImpl ?? (async () => "ok");
-      const out = await run(args.cmd);
-      return { ok: true, output: out };
+      const out = await run(cmd);
+      return accept(out);
     }
     if (req.tool === "http_fetch") {
       const args = req.args as { url?: string };
@@ -575,7 +592,7 @@ export async function dispatchTool(
       const res = await fetchFn(args.url, { method: "GET", redirect: "error" });
       if (!res.ok) throw new Error(`http_fetch → ${res.status}`);
       const text = await res.text();
-      return { ok: true, output: text.slice(0, 64_000) };
+      return accept(text.slice(0, 64_000));
     }
     if (req.tool === "ask_user") {
       if (!deps.askUserImpl) {
@@ -585,7 +602,7 @@ export async function dispatchTool(
         req.args && typeof req.args === "object" && !Array.isArray(req.args)
           ? (req.args as Record<string, unknown>)
           : {};
-      return { ok: true, output: await deps.askUserImpl(args) };
+      return accept(await deps.askUserImpl(args));
     }
     if (req.tool === "session_plan") {
       if (!deps.sessionPlanImpl) {
@@ -595,12 +612,12 @@ export async function dispatchTool(
         req.args && typeof req.args === "object" && !Array.isArray(req.args)
           ? (req.args as Record<string, unknown>)
           : {};
-      return { ok: true, output: await deps.sessionPlanImpl(args) };
+      return accept(await deps.sessionPlanImpl(args));
     }
     // export_document / skill: / ha_* / mqtt_* — daemon workflow dispatcher.
     if (deps.extraToolImpl) {
       const out = await deps.extraToolImpl(req.tool, (req.args as Record<string, unknown>) ?? {});
-      return { ok: true, output: out };
+      return accept(out);
     }
     if (
       req.tool === "export_document" ||

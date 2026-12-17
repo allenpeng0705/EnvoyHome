@@ -18,6 +18,7 @@
     "test": "tsc -p tsconfig.json && node --test test/*.test.ts"
   },
   "dependencies": {
+    "zod": "^3.23.8",
     "@envoyhome/protocol": "workspace:*",
     "@envoyhome/providers": "workspace:*",
     "@envoyhome/test-utils": "workspace:*"

@@ -936,7 +936,7 @@ test("V-HA-25: dispatchTool refuses actuation when homeActuationNative is off", 
       provider: new ProviderHandle({ router: new MixRouter(undefined, undefined), mode: "local" }),
       approval,
       fs: { writeFile: async () => undefined, readFile: async () => "" },
-      extraToolImpl: async () => "state=on",
+      extraToolImpl: async () => JSON.stringify({ state: "on" }),
     };
     const read = await dispatchTool(deps, {
       tool: "ha_get_state",
@@ -983,12 +983,24 @@ test("V-HA-21: dispatchTool allows ha_* when homeSurface is true (read path)", a
         provider: new ProviderHandle({ router: new MixRouter(undefined, undefined), mode: "local" }),
         approval,
         fs: { writeFile: async () => undefined, readFile: async () => "" },
-        extraToolImpl: async () => "state=on",
+        extraToolImpl: async () => JSON.stringify({ state: "on" }),
+      },
+      { tool: "ha_get_state", args: { objectId: "homeassistant:light.x" } },
+    );
+    assert.equal(allowed.ok, true);
+    if (allowed.ok) assert.equal(allowed.output, JSON.stringify({ state: "on" }));
+    const raw = await dispatchTool(
+      {
+        ctx,
+        provider: new ProviderHandle({ router: new MixRouter(undefined, undefined), mode: "local" }),
+        approval,
+        fs: { writeFile: async () => undefined, readFile: async () => "" },
+        extraToolImpl: async () => JSON.stringify({ state: "on" }),
       },
       { tool: "ha_get_state", args: { entity_id: "light.x" } },
     );
-    assert.equal(allowed.ok, true);
-    if (allowed.ok) assert.equal(allowed.output, "state=on");
+    assert.equal(raw.ok, false);
+    if (!raw.ok) assert.match(raw.reason, /objectId/);
   } finally {
     clearExtraToolSpecsForTests();
     await rm(root, { recursive: true, force: true });

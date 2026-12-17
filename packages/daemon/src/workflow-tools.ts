@@ -139,6 +139,11 @@ export interface WorkflowToolInfo {
   summary: string;
   sampleArgs?: Record<string, unknown>;
   /**
+   * JSON Schema advertised to the model. MCP tools carry the server's
+   * inputSchema; builtins are filled from the harness-host contract.
+   */
+  parameters?: Record<string, unknown>;
+  /**
    * Known discrete values for an arg key → Settings uses a dropdown.
    * For values that depend on another arg (e.g. service ← domain), see `argChoiceGroups`.
    */
@@ -820,6 +825,7 @@ export async function listWorkflowTools(input: {
           ? `MCP · ${label} · ${short} — ${desc.slice(0, 120)}`
           : `MCP · ${label} · ${short}`,
         sampleArgs: {},
+        ...(t.inputSchema ? { parameters: t.inputSchema } : {}),
         available: true,
       });
     }

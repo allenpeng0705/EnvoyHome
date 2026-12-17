@@ -5,6 +5,7 @@
 
 import type { CompletionToolDef } from "@envoyhome/providers";
 import {
+  homeToolParameters,
   parseAssistantToolCalls,
   type ParseToolCallsOptions,
   type TurnContext,
@@ -39,15 +40,6 @@ const HARNESS_NATIVE_EXCLUDE = new Set(["suggest_follow_ups"]);
 /** Parent Agent / chat — web_search + browser cover network; exec/http_fetch confuse locals and need opaque approvals. */
 const PARENT_CHAT_NATIVE_EXCLUDE = new Set(["exec", "http_fetch"]);
 
-const HIGH_RISK_NATIVE = new Set([
-  "ha_call_service",
-  "mqtt_publish",
-  "schedule",
-  "browser",
-  "task",
-  "spawn_helper",
-]);
-
 export type BuildTurnToolCatalogInput = {
   sessionPurpose: SessionPurpose;
   homeSurface: boolean;
@@ -81,20 +73,9 @@ function workflowInfoToDef(info: WorkflowToolInfo): CompletionToolDef {
     description = `${description} Example args: ${JSON.stringify(info.sampleArgs)}`;
   }
   const parameters: Record<string, unknown> =
-    HIGH_RISK_NATIVE.has(info.name) && info.sampleArgs
-      ? {
-          type: "object",
-          properties: Object.fromEntries(
-            Object.entries(info.sampleArgs).map(([k, v]) => [
-              k,
-              {
-                description: `See example (${typeof v})`,
-              },
-            ]),
-          ),
-          additionalProperties: true,
-        }
-      : { type: "object", additionalProperties: true };
+    info.parameters ??
+    homeToolParameters(info.name) ??
+    { type: "object", additionalProperties: true };
   return { name: info.name, description, parameters };
 }
 
