@@ -1100,8 +1100,55 @@ test("V-CRON-9: schedule confirm asks on attended; propose alone does not arm", 
       args: { action: "confirm", proposalId: "prop-1" },
     });
     assert.equal(confirm.ok, true);
-    assert.ok(asked >= 1, "schedule confirm should ask");
+    assert.ok(asked >= 1, "schedule confirm should ask when not pre-armed");
     assert.equal(calls[1]!.args.action, "confirm");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("V-CRON-9b: schedule confirm skips ask when session marks proposal armed", async () => {
+  const root = await mkdtemp(join(tmpdir(), "eh-sched-armed-"));
+  try {
+    const store = new ApprovalStore((id) => join(root, id));
+    const ctx: TurnContext = {
+      account_id: "alice",
+      agent_id: "default",
+      session_id: "s1",
+      turn_id: "t-sched-armed",
+      sandbox_root: join(root, "alice", "files"),
+      origin: "attended",
+      policy_snapshot: { origin: "attended", tool_policy: "standard", model_mode: "cloud" },
+    };
+    let asked = 0;
+    const approval = new ApprovalSink({
+      store,
+      policy: ctx.policy_snapshot,
+      toolPolicy: "standard",
+      onApprovalNeeded: () => {
+        asked += 1;
+      },
+      waitForAnswer: async () => "allow",
+      scheduleConfirmSkipAsk: async (proposalId) => proposalId === "prop-1",
+    });
+    const deps = {
+      ctx,
+      provider: new ProviderHandle({ router: new MixRouter(undefined, undefined), mode: "cloud" }),
+      approval,
+      fs: { writeFile: async () => undefined, readFile: async () => "" },
+      extraToolImpl: async (tool: string, args: Record<string, unknown>) => {
+        if (tool === "schedule" && args.action === "confirm") {
+          return JSON.stringify({ armed: true, alreadyConfirmed: true, job: { id: "job-1" } });
+        }
+        throw new Error(`unexpected ${tool}`);
+      },
+    };
+    const confirm = await dispatchTool(deps, {
+      tool: "schedule",
+      args: { action: "confirm", proposalId: "prop-1" },
+    });
+    assert.equal(confirm.ok, true);
+    assert.equal(asked, 0);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

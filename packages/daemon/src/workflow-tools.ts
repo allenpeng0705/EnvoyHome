@@ -1324,6 +1324,7 @@ export async function runExtendedWorkflowTool(input: {
       ...(input.workflows !== undefined ? { workflows: input.workflows } : {}),
       ...(input.clientContext !== undefined ? { clientContext: input.clientContext } : {}),
       ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
+      ...(input.sessions !== undefined ? { sessions: input.sessions } : {}),
       ...(input.webSearch !== undefined ? { webSearch: input.webSearch } : {}),
       ...(input.browserControl !== undefined
         ? { browserControl: input.browserControl }
@@ -2522,6 +2523,7 @@ async function runScheduleTool(input: {
   mcpHub?: McpHub | null;
   clientContext?: import("./client-context.js").ClientTurnContext;
   sessionId?: string;
+  sessions?: import("./sessions.js").SessionStore | null;
   onScheduleCandidates?: (info: {
     candidates: string[];
     detail: string;
@@ -2717,6 +2719,32 @@ async function runScheduleTool(input: {
     typeof input.args.proposalId === "string" ? input.args.proposalId.trim() : "";
   if (!proposalId) {
     throw new Error("envoyhome.bad_params: schedule confirm requires proposalId");
+  }
+  if (
+    input.schedules &&
+    !input.schedules.store.getProposal(proposalId) &&
+    input.sessions &&
+    input.sessionId &&
+    input.accountId
+  ) {
+    const meta = await input.sessions.get(input.accountId, input.sessionId);
+    const armed = meta?.scheduleArmedProposals?.[proposalId];
+    if (armed?.jobId) {
+      const jobs = await input.schedules.store.listJobs(input.accountId);
+      const job = jobs.find((j) => j.id === armed.jobId);
+      if (job) {
+        return JSON.stringify({
+          armed: true,
+          alreadyConfirmed: true,
+          job: {
+            id: job.id,
+            enabled: job.enabled,
+            nextRunAt: job.nextRunAt,
+            name: job.name,
+          },
+        });
+      }
+    }
   }
   const overrides: {
     name?: string;

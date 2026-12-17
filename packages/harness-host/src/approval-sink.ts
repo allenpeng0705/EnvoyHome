@@ -38,6 +38,16 @@ export interface ApprovalSinkDeps {
   onApprovalNeeded?: (row: PendingApproval) => void;
   /** Attended: resolve when home.answerApproval completes. */
   waitForAnswer?: (approvalId: string) => Promise<"allow" | "deny">;
+  /**
+   * Design §7.4 — proposal already armed in this chat session (auto-arm / card / NL yes).
+   */
+  scheduleConfirmSkipAsk?: (proposalId: string) => boolean | Promise<boolean>;
+  /**
+   * Design §7.4 — NL mutation just ran; matching `schedule` tool args skip ask briefly.
+   */
+  scheduleMutationSkipAsk?: (
+    args: Record<string, unknown>,
+  ) => boolean | Promise<boolean>;
 }
 
 export class ApprovalSink {
@@ -91,11 +101,25 @@ export class ApprovalSink {
         typeof (req.args as Record<string, unknown>).action === "string"
           ? String((req.args as Record<string, unknown>).action).trim().toLowerCase()
           : "";
-      needAsk =
-        action === "confirm" ||
-        action === "remove" ||
-        action === "enable" ||
-        action === "rename";
+      const argsObj =
+        req.args && typeof req.args === "object" && !Array.isArray(req.args)
+          ? (req.args as Record<string, unknown>)
+          : {};
+      if (action === "confirm") {
+        const proposalId =
+          typeof argsObj.proposalId === "string" ? argsObj.proposalId.trim() : "";
+        if (!proposalId) {
+          needAsk = true;
+        } else {
+          const skip = await this.deps.scheduleConfirmSkipAsk?.(proposalId);
+          needAsk = !(skip ?? false);
+        }
+      } else if (action === "remove" || action === "enable" || action === "rename") {
+        const skip = await this.deps.scheduleMutationSkipAsk?.(argsObj);
+        needAsk = !(skip ?? false);
+      } else {
+        needAsk = false;
+      }
     }
 
     if (!needAsk) {

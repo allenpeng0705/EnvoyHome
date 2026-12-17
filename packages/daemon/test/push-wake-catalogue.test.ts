@@ -9,7 +9,13 @@ import { DaemonLogger } from "../dist/logger.js";
 import { homePaths } from "../dist/home-paths.js";
 import { PushTokenStore } from "../dist/push-tokens.js";
 import { PushDispatcher } from "../dist/push-dispatch.js";
-import { LiveDevicePresence, PUSH_LIVE_IDLE_MS } from "../dist/push-live.js";
+import {
+  LiveDevicePresence,
+  LoopbackAttention,
+  PUSH_LIVE_IDLE_MS,
+  TURN_PUSH_LONG_MS,
+  shouldSkipDesktopMirroredTurnPush,
+} from "../dist/push-live.js";
 import {
   dispatchForTest,
   loopbackSession,
@@ -237,6 +243,110 @@ test("turn-finished prefers originating deviceId fan-out", async () => {
   }
 });
 
+test("V-UX-16 shouldSkipDesktopMirroredTurnPush policy", () => {
+  const loopback = new LoopbackAttention();
+  const t0 = 1_000_000;
+  loopback.touch("alice", t0);
+  assert.equal(
+    shouldSkipDesktopMirroredTurnPush(
+      { accountId: "alice", callerKind: "loopback-owner", durationMs: 10_000 },
+      loopback,
+      t0 + 5_000,
+    ),
+    true,
+  );
+  assert.equal(
+    shouldSkipDesktopMirroredTurnPush(
+      { accountId: "alice", callerKind: "loopback-owner", durationMs: TURN_PUSH_LONG_MS },
+      loopback,
+      t0 + 5_000,
+    ),
+    false,
+    "long desktop turn still wakes mobile",
+  );
+  assert.equal(
+    shouldSkipDesktopMirroredTurnPush(
+      {
+        accountId: "alice",
+        callerKind: "loopback-owner",
+        durationMs: 10_000,
+        deviceId: "phone-1",
+      },
+      loopback,
+      t0 + 5_000,
+    ),
+    false,
+    "phone-originated ignores mirror skip",
+  );
+  assert.equal(
+    shouldSkipDesktopMirroredTurnPush(
+      { accountId: "alice", callerKind: "schedule", durationMs: 10_000 },
+      loopback,
+      t0 + 5_000,
+    ),
+    false,
+  );
+  loopback.clear("alice");
+  assert.equal(
+    shouldSkipDesktopMirroredTurnPush(
+      { accountId: "alice", callerKind: "loopback-owner", durationMs: 10_000 },
+      loopback,
+      t0 + 5_000,
+    ),
+    false,
+    "cold desktop attention wakes mobile",
+  );
+});
+
+test("V-UX-16 desktop short turn skips mobile turn push when loopback warm", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "eh-push-desktop-mirror-"));
+  try {
+    const store = new PushTokenStore(homePaths(stateDir));
+    await store.register({
+      deviceId: "phone-1",
+      platform: "ios",
+      token: "deadbeef",
+      accountIds: ["alice"],
+    });
+    const loopback = new LoopbackAttention();
+    loopback.touch("alice");
+    let sent = 0;
+    const push = new PushDispatcher(
+      store,
+      stateDir,
+      new DaemonLogger(),
+      undefined,
+      async () => {
+        sent += 1;
+        return 200;
+      },
+      loopback,
+    );
+    await push.init();
+    await push.onProductEvent("home:turn-finished", {
+      accountId: "alice",
+      sessionId: "s1",
+      turnId: "t1",
+      status: "ok",
+      callerKind: "loopback-owner",
+      durationMs: 8_000,
+    });
+    assert.equal(sent, 0);
+
+    await push.onProductEvent("home:turn-finished", {
+      accountId: "alice",
+      sessionId: "s1",
+      turnId: "t2",
+      status: "ok",
+      callerKind: "loopback-owner",
+      durationMs: TURN_PUSH_LONG_MS,
+    });
+    assert.equal(sent, 1);
+  } finally {
+    await rm(stateDir, { recursive: true, force: true });
+  }
+});
+
 test("notifyAccount fails closed when token has empty accountIds", async () => {
   const stateDir = await mkdtemp(join(tmpdir(), "eh-push-fanout-"));
   try {
@@ -318,6 +428,7 @@ test("revoke clears push token via onRevokeLive", async () => {
       pushTokens: daemon.pushTokens,
       push: daemon.push,
       liveDevices: daemon.liveDevices,
+      loopbackAttention: daemon.loopbackAttention,
       localEngine: daemon.localEngine,
       meshStatus: () => ({ kind: "no-node" as const }),
     };
@@ -390,6 +501,7 @@ test("home.sendTestPush allowed for exclusive-Owner device (not loopback-only)",
       pushTokens: daemon.pushTokens,
       push: daemon.push,
       liveDevices: daemon.liveDevices,
+      loopbackAttention: daemon.loopbackAttention,
       localEngine: daemon.localEngine,
       meshStatus: () => ({ kind: "no-node" as const }),
     };

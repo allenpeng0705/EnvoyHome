@@ -41,7 +41,7 @@ import { PRODUCT_VERSION } from "./product-version.js";
 import { ActuationService } from "./actuation-service.js";
 import { PushTokenStore } from "./push-tokens.js";
 import { PushDispatcher } from "./push-dispatch.js";
-import { LiveDevicePresence } from "./push-live.js";
+import { LiveDevicePresence, LoopbackAttention } from "./push-live.js";
 import { WorkflowStore } from "./workflows.js";
 import { WorkflowStepTemplateStore } from "./workflow-step-templates.js";
 import { SkillService, createSkillServiceL7Adapter } from "./skills.js";
@@ -87,6 +87,7 @@ export interface RunningDaemon {
   pushTokens: PushTokenStore;
   push: PushDispatcher;
   liveDevices: LiveDevicePresence;
+  loopbackAttention: LoopbackAttention;
   localEngine: LocalEngineService;
   strata: StrataService;
   embedEngine: import("./local-engine/embed-engine.js").EmbedEngineService;
@@ -254,10 +255,21 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       return rec?.locale;
     },
     emit: (event, data) => events.emit(event, data),
+    onProposalConfirmed: ({ proposal, job }) => {
+      void turns.recordScheduleArmFromProposal(proposal, job);
+    },
   });
   turns.setSchedules(schedules);
   const liveDevices = new LiveDevicePresence();
-  const push = new PushDispatcher(pushTokens, config.stateDir, logger, liveDevices);
+  const loopbackAttention = new LoopbackAttention();
+  const push = new PushDispatcher(
+    pushTokens,
+    config.stateDir,
+    logger,
+    liveDevices,
+    undefined,
+    loopbackAttention,
+  );
   await push.init();
   // Notify → EnvoyMesh super channel: live WS (`home:schedule-fired`) + APNs/FCM always.
   schedules.setFireHandler(async (job) => {
@@ -558,6 +570,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       pushTokens,
       push,
       liveDevices,
+      loopbackAttention,
       localEngine,
       strata,
       embedEngine,
@@ -768,6 +781,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     pushTokens,
     push,
     liveDevices,
+    loopbackAttention,
     localEngine,
     strata,
     embedEngine,

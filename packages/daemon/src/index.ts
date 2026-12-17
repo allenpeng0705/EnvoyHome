@@ -87,7 +87,16 @@ export {
   type PushSendFn,
 } from "./push-dispatch.js";
 
-export { LiveDevicePresence, PUSH_LIVE_IDLE_MS } from "./push-live.js";
+export {
+  LiveDevicePresence,
+  LoopbackAttention,
+  PUSH_LIVE_IDLE_MS,
+  LOOPBACK_ATTENTION_MS,
+  TURN_PUSH_LONG_MS,
+  shouldSkipDesktopMirroredTurnPush,
+  accountIdForLoopbackAttention,
+  LOOPBACK_ATTENTION_RPC,
+} from "./push-live.js";
 
 export { startWsHost, type HostHandle } from "./host.js";
 

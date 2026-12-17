@@ -57,7 +57,7 @@ test("propose failure keeps candidates, and a skipped propose still offers", () 
     locale: "en",
   });
   const offer = formatScheduleIntentOffer(resolved, "Remind me tomorrow at 9:00");
-  assert.match(offer ?? "", /not armed yet/);
+  assert.match(offer ?? "", /Setting a reminder for/i);
   const quiet = formatScheduleIntentOffer(
     { ok: false, reason: "not_schedule" },
     "what is the weather",

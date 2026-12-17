@@ -5,7 +5,7 @@
 | **Document** | Single all-in-one design for EnvoyHome |
 | **Role** | Ground truth for **implementation** and **verification** |
 | **Status** | Living draft — refine in place; bump changelog |
-| **Last updated** | 2026-12-15 (product 0.7.0 / P2-E3 native tools) |
+| **Last updated** | 2026-12-17 (product 0.7.1 / schedule approval UX) |
 | **Not** | A port of HomeClaw; a clone of Hermes / OpenClaw / OpenHuman |
 
 **How to use this doc**
@@ -22,6 +22,9 @@
 
 | Date | Change |
 |------|--------|
+| 2026-12-17 | **Ship (product 0.7.1 / §7.4 approval UX):** Attended schedule **confirm** skips `ApprovalSink` when the proposal is already armed in-session (`scheduleArmedProposals`); duplicate `schedule` **confirm** tools idempotently return the job. Stale pending-offer chat “yes” no longer queues confirm + false success. **remove / enable / rename**: attended NL with a single matching job runs directly (no tool approval); brief `scheduleMutationConsent` skips a duplicate tool ask. Unattended + model-initiated mutations unchanged. No `protocolApiVersion` bump. Desktop **0.7.1**. |
+| 2026-12-17 | **Normative (§7.4 schedule UX):** Attended chat with a **clear WHEN** auto-arms after propose (`confirmProposal`) — no second Confirm/Cancel card and no `schedule` **confirm** approval. `schedule_candidates` pick still arms on selection; ambiguous times still choose-first. Card + approval remain **fail-closed fallback** only if auto-arm fails (e.g. expired). No wire bump. |
+| 2026-12-17 | **Normative (§11.3.1 desktop→mobile turn push):** `home:turn-finished` carries `callerKind` + `durationMs`. Loopback-owner chat skips APNs/FCM when desktop **attention** (per-account, user-visible RPCs) is warm **and** turn duration &lt; **60s**; long runs still wake mobile; phone-originated turns unchanged (`deviceId` prefer + suppressIfLive). Schedule `notify` / approval / choice unchanged. **V-UX-16**. No wire bump. |
 | 2026-12-15p | **UX (§7.2.3):** Session `lastWorkflowMaterialize` fallback when in-memory archive evicted; optional `sessionId` on `putWorkflowFromTurn`; desktop/mobile save confirm + `suggestKeyword` checkbox + **Open in Workflows** toast/snackbar; **V-DAG-11** unattended explicit save refused. No `protocolApiVersion` bump. |
 | 2026-12-15o | **Add-on (§7.2.3):** `home.putWorkflowFromTurn` (explicit materialize, min 1 tool, archived trace); dedupe **replace** on same `agent_trace_<hash>`; improved `args_from` + strip redundant args; optional `suggestKeyword`; chat menu + auto-save toast; event `source` auto\|explicit. §7.2.2 unchanged. No `protocolApiVersion` bump. |
 | 2026-12-15n | **Ship (§7.2.2):** Attended Agent **auto `putWorkflow`** when `workflowAutoSaveFromAgent` is on (policy / `home.setMemorySettings` + Settings Memory checkbox); parent-Agent tool deltas + `plannedTools` backfill; `workflowSavedId` / `home:workflow-auto-saved`; desktop **data pipeline** workflow how-to card; agent scenario `stubTurn`. V-DAG-10. No `protocolApiVersion` bump. |
@@ -3113,6 +3116,29 @@ Push wakes a human who is **away**, not a second chat mirror. Live `home.*` fram
 | Never | `home:turn-delta` (streaming chunks) | No | — | — | — |
 | Never | `home:turn-finished` cancelled/error; `HEARTBEAT_OK` silent; schedule workflow/tool/agentTurn/system alone; approval/choice-resolved | No | — | — | — |
 
+#### 11.3.1 Desktop-originated turn push (Normative — `2026-12-17`)
+
+Phones are not a second chat mirror while the owner is actively using the **desktop loopback** session for the same account. Push still wakes the phone when the human is likely away or the turn ran long.
+
+**Signals (daemon-internal, not a new wire field required on clients):**
+
+| Signal | Source |
+|--------|--------|
+| **Origination** | `callerKind` on the active turn: `loopback-owner` (desktop owner window) vs paired `device` + `deviceId` (phone) vs `schedule` / channel / unattended |
+| **Desktop attention** | Per `accountId`, refreshed on loopback **user-visible** RPCs: `home.sendMessage`, `home.proposeSchedule`, and `home.answerApproval` (after binding). **Not** refreshed by `home.subscribe` / `home.hello` / `home.health` / transcript polling. Default window **90s**. |
+| **Turn duration** | Wall ms from turn start to `home:turn-finished` (`durationMs` on the product event). |
+| **Phone live** | Unchanged §11.3 `suppressIfLive` per paired `deviceId` (20s RPC window). |
+
+**`home:turn-finished` (`status: ok`) mobile APNs/FCM:**
+
+1. **Phone-originated** (`deviceId` present on the event) — unchanged: prefer originating device; `suppressIfLive` on each token; generic lock-screen body only.
+2. **Desktop-originated** (`callerKind === loopback-owner`, no `deviceId`) — **skip all mobile turn push** when **both** desktop attention is warm for that `accountId` **and** `durationMs < 60_000`. Otherwise fan-out to account-bound tokens (still `suppressIfLive` per phone).
+3. **Other origins** (`schedule`, channel plugin, unattended, …) — do **not** apply rule 2; use the §11.3 table (schedule `notify` / standing-order notify remain **always** wake).
+
+Approvals / choices / schedule `notify` are **not** gated by rule 2.
+
+**Verification:** **V-UX-16** (daemon unit catalogue).
+
 **Token lifecycle:** Soft Disconnect (keep pairing) MUST NOT `unregisterPushToken`. Forget pairing / revoke MUST unregister.
 
 **`home.sendTestPush`:** Owner-scope (§4.1.1) — exclusive-Owner device or loopback; not loopback-only.
@@ -4064,7 +4090,7 @@ Returns the household object registry for callers on this EnvoyHome (Design `202
 
 **`home.listChoices`** params `{ "accountId", "sessionId?" }` → `{ "choices": [{ "id", "accountId", "sessionId", "question", "options": [{ "id", "label", "destructive?" }], "selection": "one"|"many"|"text"|"form", "purpose", "fields?", "snapshotId?", "targetId?", "profile?", "submitRef?", "url?", "openUrl?", "steps?", "title?", "createdAt", "expiresAt", … }] }` — pending chat choice cards (V-UX-14); `selection: "form"` + `purpose: "browser_form"` carry §9.5g.3 field schemas (no secret values in list); `purpose: "outbound_handoff"` carries https `openUrl` + optional `steps[]` (§9.5i)
 
-**`home.answerChoice`** params `{ "accountId", "id", "optionId?", "optionIds?", "text?", "fieldValues?", "cancel?" }` → `{ "ok": true, "labels?", "optionIds?", "text?", "followUp?", "canceled?", "proposed?", "formApplied?" }` — TTL expiry and `cancel: true` fail closed (no selection). `ask_user` resumes the parked tool; `schedule_candidates` MAY `proposeFromText` from the pick; `home_disambiguation` / `general` MAY send labels as a follow-up user message; `browser_form` applies `fieldValues` through browser fill (§9.5g.3) then redacts.
+**`home.answerChoice`** params `{ "accountId", "id", "optionId?", "optionIds?", "text?", "fieldValues?", "cancel?" }` → `{ "ok": true, "labels?", "optionIds?", "text?", "followUp?", "canceled?", "proposed?", "armed?", "jobId?", "resolvedLocal?", "formApplied?" }` — TTL expiry and `cancel: true` fail closed (no selection). `ask_user` resumes the parked tool; `schedule_candidates` proposes from the pick then **arms** (`confirmProposal`) — the pick is the single confirm (`2026-12-17`); `home_disambiguation` / `general` MAY send labels as a follow-up user message; `browser_form` applies `fieldValues` through browser fill (§9.5g.3) then redacts.
 
 - **`argsDigest` is REQUIRED and MUST equal the digest the caller was shown** (A.5 above). A mismatch is rejected with `envoyhome.approval_mismatch: …` — approval is bound to the arguments the human actually saw, not to whatever the pending row holds at answer time (V-HA-20).
 - `scope: "always"` returns the created `grantId` (§4.4). For an `admin`/`sensitive` tool the grant is stored with the **full** digest; a request that would produce a broad grant is refused with `envoyhome.grant_too_broad: …`.

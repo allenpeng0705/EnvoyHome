@@ -24,17 +24,13 @@ export function formatScheduleIntentOffer(
 }
 
 const OK_OFFER: Record<OfferLocale, (when: string) => string> = {
-  en: (when) =>
-    `This can be scheduled as ${when}. It is not armed yet — say yes if you want it set.`,
-  zh: (when) => `可以排成 ${when}。还没有启用 — 如果要设置，请说确认。`,
-  de: (when) =>
-    `Das kann als ${when} geplant werden. Noch nicht aktiv — sag ja, wenn es gesetzt werden soll.`,
-  fr: (when) =>
-    `Cela peut être planifié pour ${when}. Ce n'est pas encore armé — dis oui pour le régler.`,
-  it: (when) =>
-    `Si può pianificare come ${when}. Non è ancora attivo — di' sì se vuoi impostarlo.`,
-  ja: (when) => `${when} に予定できます。まだ有効ではありません。設定するなら「はい」と言ってください。`,
-  ko: (when) => `${when}(으)로 예약할 수 있습니다. 아직 켜지지 않았습니다. 설정하려면 예라고 말하세요.`,
+  en: (when) => `Setting a reminder for ${when}.`,
+  zh: (when) => `将设置提醒：${when}。`,
+  de: (when) => `Erinnerung wird gesetzt: ${when}.`,
+  fr: (when) => `Rappel en cours de programmation : ${when}.`,
+  it: (when) => `Impostazione promemoria: ${when}.`,
+  ja: (when) => `${when} のリマインダーを設定します。`,
+  ko: (when) => `${when}(으)로 알림을 설정합니다.`,
 };
 
 const ASK_OFFER: Record<OfferLocale, (extra: string) => string> = {

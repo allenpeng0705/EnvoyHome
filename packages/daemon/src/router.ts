@@ -19,6 +19,7 @@ import type { DaemonConfig } from "./config.js";
 import type { HomeCaller, HomeSession } from "./auth.js";
 import type { SubscriptionRegistry } from "./events.js";
 import type { DaemonLogger } from "./logger.js";
+import { accountIdForLoopbackAttention } from "./push-live.js";
 import { AccountError, type AccountStore } from "./accounts.js";
 import { BindingError, type BindingStore } from "./bindings.js";
 import {
@@ -152,6 +153,8 @@ export interface RouterDeps {
   push: PushDispatcher;
   /** Per-device recent RPC for interactive push suppress (`2026-10-22f`). */
   liveDevices?: import("./push-live.js").LiveDevicePresence;
+  /** Per-account loopback attention for desktop→mobile turn push (`§11.3.1`). */
+  loopbackAttention?: import("./push-live.js").LoopbackAttention;
   /** EnvoyHome Local / Ollama engine (Design §8.5). */
   localEngine: import("./local-engine/service.js").LocalEngineService;
   /** EnvoyHome Local Strata :18794 (Design §8.5.2). */
@@ -457,6 +460,10 @@ export function createDispatcher(deps: RouterDeps) {
       method !== "home.health"
     ) {
       deps.liveDevices?.touch(session.deviceId);
+    }
+    if (session?.caller.kind === "loopback-owner" && deps.loopbackAttention) {
+      const attentionAccount = accountIdForLoopbackAttention(method, params);
+      if (attentionAccount) deps.loopbackAttention.touch(attentionAccount);
     }
 
     const zeroErr = assertZeroBindingAllow(method, session);
@@ -1838,6 +1845,9 @@ export function createDispatcher(deps: RouterDeps) {
           const pending = await deps.turns.approvals.findApprovalById(params.id as string);
           if (pending) {
             requireBoundAccount(method, caller, { accountId: pending.accountId });
+            if (caller.kind === "loopback-owner") {
+              deps.loopbackAttention?.touch(pending.accountId);
+            }
           }
           const scope =
             params.scope === "once" || params.scope === "session" || params.scope === "always"

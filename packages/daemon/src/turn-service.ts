@@ -159,6 +159,10 @@ export interface TurnCompleteInfo {
   origin: TurnOrigin;
   /** Paired device that sent home.sendMessage — turn-finished push prefers it. */
   deviceId?: string;
+  /** home.sendMessage / channel caller — desktop mirror push gate (§11.3.1). */
+  callerKind?: string;
+  /** Wall time from turn start to finish — push long-run heuristic. */
+  durationMs?: number;
   /** Thin-client UI locale for generic turn-push body (preferred over account). */
   locale?: string;
   /** KnowYou write gate (V-KY-3) — owner/agent only; untrusted → no ADD. */
@@ -178,6 +182,30 @@ interface ActiveTurn {
   choiceWaiters: Map<string, (a: ChoiceAnswer | null | "expired") => void>;
   /** Process-global `active` is shared across daemon instances in tests — scope drains. */
   turnService: TurnService;
+  startedAtMs: number;
+  callerKind: string;
+  deviceId?: string;
+}
+
+function newActiveTurnShell(input: {
+  accountId: string;
+  sessionId: string;
+  abort: AbortController;
+  turnService: TurnService;
+  callerKind: string;
+  deviceId?: string;
+}): ActiveTurn {
+  return {
+    accountId: input.accountId,
+    sessionId: input.sessionId,
+    abort: input.abort,
+    approvalWaiters: new Map(),
+    choiceWaiters: new Map(),
+    turnService: input.turnService,
+    startedAtMs: Date.now(),
+    callerKind: input.callerKind,
+    ...(input.deviceId ? { deviceId: input.deviceId } : {}),
+  };
 }
 
 const active = new Map<string, ActiveTurn>();
@@ -542,6 +570,21 @@ export class TurnService {
 
   setSchedules(svc: ScheduleService): void {
     this.schedules = svc;
+  }
+
+  /** Wired from ScheduleService `onProposalConfirmed` (session arm ledger). */
+  async recordScheduleArmFromProposal(
+    proposal: import("./schedule/types.js").ScheduleProposal,
+    job: import("./schedule/types.js").ScheduleJob,
+  ): Promise<void> {
+    const { recordScheduleArm } = await import("./schedule/session-arm.js");
+    await recordScheduleArm(
+      this.sessions,
+      proposal.accountId,
+      proposal.sessionId,
+      proposal.proposalId,
+      job.id,
+    );
   }
 
   async getTranscript(accountId: string, sessionId: string): Promise<Record<string, unknown>[]> {
@@ -1075,14 +1118,17 @@ export class TurnService {
     );
     const route = matched ? ("workflow" as const) : ("harness" as const);
     const abort = new AbortController();
-    active.set(turnId, {
-      accountId: input.accountId,
-      sessionId: input.sessionId,
-      abort,
-      approvalWaiters: new Map(),
-      choiceWaiters: new Map(),
-      turnService: this,
-    });
+    active.set(
+      turnId,
+      newActiveTurnShell({
+        accountId: input.accountId,
+        sessionId: input.sessionId,
+        abort,
+        turnService: this,
+        callerKind: input.callerKind,
+        ...(input.deviceId ? { deviceId: input.deviceId } : {}),
+      }),
+    );
 
     const at = new Date().toISOString();
     this.emit("home:turn-started", {
@@ -1197,14 +1243,16 @@ export class TurnService {
     });
     const turnId = newTurnId();
     const abort = new AbortController();
-    active.set(turnId, {
-      accountId,
-      sessionId: session.sessionId,
-      abort,
-      approvalWaiters: new Map(),
-      choiceWaiters: new Map(),
-      turnService: this,
-    });
+    active.set(
+      turnId,
+      newActiveTurnShell({
+        accountId,
+        sessionId: session.sessionId,
+        abort,
+        turnService: this,
+        callerKind: "schedule",
+      }),
+    );
     this.emit("home:turn-started", {
       turnId,
       sessionId: session.sessionId,
@@ -1253,14 +1301,16 @@ export class TurnService {
     });
     const turnId = newTurnId();
     const abort = new AbortController();
-    active.set(turnId, {
-      accountId,
-      sessionId: session.sessionId,
-      abort,
-      approvalWaiters: new Map(),
-      choiceWaiters: new Map(),
-      turnService: this,
-    });
+    active.set(
+      turnId,
+      newActiveTurnShell({
+        accountId,
+        sessionId: session.sessionId,
+        abort,
+        turnService: this,
+        callerKind: "schedule",
+      }),
+    );
     this.emit("home:turn-started", {
       turnId,
       sessionId: session.sessionId,
@@ -1372,14 +1422,16 @@ export class TurnService {
     void opts.fromSessionId; // recorded by the tool layer / transcript provenance when inject-only
     const turnId = newTurnId();
     const abort = new AbortController();
-    active.set(turnId, {
-      accountId: opts.accountId,
-      sessionId: opts.sessionId,
-      abort,
-      approvalWaiters: new Map(),
-      choiceWaiters: new Map(),
-      turnService: this,
-    });
+    active.set(
+      turnId,
+      newActiveTurnShell({
+        accountId: opts.accountId,
+        sessionId: opts.sessionId,
+        abort,
+        turnService: this,
+        callerKind: "sessions_send",
+      }),
+    );
     this.emit("home:turn-started", {
       turnId,
       sessionId: opts.sessionId,
@@ -1457,14 +1509,16 @@ export class TurnService {
     });
     const turnId = newTurnId();
     const abort = new AbortController();
-    active.set(turnId, {
-      accountId,
-      sessionId: session.sessionId,
-      abort,
-      approvalWaiters: new Map(),
-      choiceWaiters: new Map(),
-      turnService: this,
-    });
+    active.set(
+      turnId,
+      newActiveTurnShell({
+        accountId,
+        sessionId: session.sessionId,
+        abort,
+        turnService: this,
+        callerKind: "schedule",
+      }),
+    );
     this.emit("home:turn-started", {
       turnId,
       sessionId: session.sessionId,
@@ -1530,14 +1584,16 @@ export class TurnService {
     });
     const turnId = newTurnId();
     const abort = new AbortController();
-    active.set(turnId, {
-      accountId,
-      sessionId: session.sessionId,
-      abort,
-      approvalWaiters: new Map(),
-      choiceWaiters: new Map(),
-      turnService: this,
-    });
+    active.set(
+      turnId,
+      newActiveTurnShell({
+        accountId,
+        sessionId: session.sessionId,
+        abort,
+        turnService: this,
+        callerKind: "schedule",
+      }),
+    );
     this.emit("home:turn-started", {
       turnId,
       sessionId: session.sessionId,
@@ -2540,6 +2596,11 @@ ${lines.join("\n")}
       return;
     }
     finished.add(info.turnId);
+    const activeRow = active.get(info.turnId);
+    const callerKind = info.callerKind ?? activeRow?.callerKind;
+    const durationMs =
+      info.durationMs ??
+      (activeRow != null ? Date.now() - activeRow.startedAtMs : undefined);
     // Logical liveness for the desktop supervisor (process-alive ≠ turn-path healthy).
     try {
       turnLiveness.record(
@@ -2589,6 +2650,8 @@ ${lines.join("\n")}
       at: new Date().toISOString(),
       ...(preview ? { preview } : {}),
       ...(info.deviceId ? { deviceId: info.deviceId } : {}),
+      ...(callerKind ? { callerKind } : {}),
+      ...(durationMs !== undefined ? { durationMs } : {}),
       ...(locale ? { locale } : {}),
       ...(info.workflowSavedId ? { workflowSavedId: info.workflowSavedId } : {}),
       ...(info.webGrounding !== undefined ? { webGrounding: info.webGrounding } : {}),
@@ -2720,14 +2783,16 @@ ${lines.join("\n")}
     });
     const turnId = newTurnId();
     const abort = new AbortController();
-    active.set(turnId, {
-      accountId: input.accountId,
-      sessionId: session.sessionId,
-      abort,
-      approvalWaiters: new Map(),
-      choiceWaiters: new Map(),
-      turnService: this,
-    });
+    active.set(
+      turnId,
+      newActiveTurnShell({
+        accountId: input.accountId,
+        sessionId: session.sessionId,
+        abort,
+        turnService: this,
+        callerKind: "loopback-owner",
+      }),
+    );
 
     const forceLocal = await this.resolveForceLocal(
       input.accountId,
@@ -3331,6 +3396,7 @@ ${lines.join("\n")}
         }
       | undefined;
     let scheduleOfferShown = false;
+    let scheduleCandidatesChoiceEmitted = false;
     if (this.schedules && plannedTools === undefined) {
       await reconcilePendingScheduleConfirm(
         this.sessions,
@@ -3356,18 +3422,25 @@ ${lines.join("\n")}
         completionText =
           completionText ?? (replyZh ? "好的，已取消这个提醒。" : "Okay — cancelled that reminder.");
       } else if (pending && isScheduleAffirmation(input.text)) {
-        plannedTools = [
-          {
-            tool: "schedule",
-            args: { action: "confirm", proposalId: pending.proposalId },
-            summary: `Arm schedule at ${pending.resolvedLocal}`,
-          },
-        ];
-        completionText =
-          completionText ??
-          (replyZh
-            ? `已设置：${pending.resolvedLocal}。`
-            : `Set: ${pending.resolvedLocal}.`);
+        try {
+          await this.schedules.confirmProposal(input.accountId, pending.proposalId);
+          await this.sessions.patchMeta(input.accountId, input.sessionId, {
+            pendingScheduleConfirm: null,
+          });
+          plannedTools = [];
+          completionText =
+            completionText ??
+            (replyZh
+              ? `已设置：${pending.resolvedLocal}。`
+              : `Set: ${pending.resolvedLocal}.`);
+        } catch {
+          plannedTools = [];
+          completionText =
+            completionText ??
+            (replyZh
+              ? "这个提醒已过期或无法设置，请重新说一次时间。"
+              : "That reminder offer expired or could not be set — please say the time again.");
+        }
       } else if (pending) {
         // Stale offer in a mixed-topic session (e.g. scheduler chat then "search movies").
         const offerTz = await this.schedules.resolveTimeZone(
@@ -3396,6 +3469,64 @@ ${lines.join("\n")}
         }
       }
     }
+    if (
+      this.schedules &&
+      plannedTools === undefined &&
+      origin === "attended" &&
+      !isScheduleAffirmation(input.text)
+    ) {
+      const metaForMutation = await this.sessions.get(input.accountId, input.sessionId);
+      if (!metaForMutation?.pendingScheduleConfirm) {
+        const {
+          planScheduleMutation,
+          mutationConsentFromPlan,
+        } = await import("./schedule/mutation-intent.js");
+        const jobs = await this.schedules.store.listJobs(input.accountId);
+        const mutationPlan = planScheduleMutation(input.text, jobs);
+        if (mutationPlan) {
+          const replyZh = /[\u4e00-\u9fff]/.test(input.text);
+          try {
+            if (mutationPlan.kind === "remove") {
+              await this.schedules.removeJob(input.accountId, mutationPlan.jobId);
+              completionText =
+                completionText ??
+                (replyZh
+                  ? `已删除：${mutationPlan.display}。`
+                  : `Removed: ${mutationPlan.display}.`);
+            } else if (mutationPlan.kind === "enable") {
+              await this.schedules.updateJob(input.accountId, mutationPlan.jobId, {
+                enabled: mutationPlan.enabled,
+              });
+              completionText =
+                completionText ??
+                (replyZh
+                  ? mutationPlan.enabled
+                    ? `已恢复：${mutationPlan.display}。`
+                    : `已暂停：${mutationPlan.display}。`
+                  : mutationPlan.enabled
+                    ? `Resumed: ${mutationPlan.display}.`
+                    : `Paused: ${mutationPlan.display}.`);
+            } else {
+              await this.schedules.updateJob(input.accountId, mutationPlan.jobId, {
+                name: mutationPlan.newName,
+              });
+              completionText =
+                completionText ??
+                (replyZh
+                  ? `已改名为「${mutationPlan.newName}」。`
+                  : `Renamed to “${mutationPlan.newName}”.`);
+            }
+            plannedTools = [];
+            await this.sessions.patchMeta(input.accountId, input.sessionId, {
+              scheduleMutationConsent: mutationConsentFromPlan(mutationPlan),
+            });
+          } catch {
+            /* workflow-synced / refused — let the model + tool path handle */
+          }
+        }
+      }
+    }
+
     if (this.schedules && plannedTools === undefined && !isScheduleAffirmation(input.text)) {
       const preTz = await this.schedules.resolveTimeZone(
         input.accountId,
@@ -3488,6 +3619,22 @@ ${lines.join("\n")}
         this.emit("home:approval-needed", wireApproval(row));
       },
       waitForAnswer: (approvalId) => this.waitForApprovalAnswer(record, approvalId),
+      ...(this.schedules
+        ? {
+            scheduleConfirmSkipAsk: async (proposalId) => {
+              const meta = await this.sessions.get(input.accountId, input.sessionId);
+              const { isScheduleProposalArmed } = await import("./schedule/session-arm.js");
+              return isScheduleProposalArmed(meta, proposalId);
+            },
+            scheduleMutationSkipAsk: async (args) => {
+              const meta = await this.sessions.get(input.accountId, input.sessionId);
+              const { scheduleMutationConsented } = await import(
+                "./schedule/mutation-intent.js"
+              );
+              return scheduleMutationConsented(meta, args);
+            },
+          }
+        : {}),
     });
 
     const sessionDir = this.sessions.sessionDir(input.accountId, input.sessionId);
@@ -3564,6 +3711,7 @@ ${lines.join("\n")}
                     resolved.candidates?.length
                   ) {
                     const replyZh = /[\u4e00-\u9fff]/.test(`${userText}\n${offerLocale ?? ""}`);
+                    scheduleCandidatesChoiceEmitted = true;
                     void this.createChoiceAndEmit({
                       accountId: input.accountId,
                       sessionId: input.sessionId,
@@ -4002,18 +4150,37 @@ ${lines.join("\n")}
           await this.sessions.patchMeta(input.accountId, input.sessionId, {
             pendingScheduleConfirm: null,
           });
-        } else if (capturedSchedule) {
-          await this.sessions.patchMeta(input.accountId, input.sessionId, {
-            pendingScheduleConfirm: capturedSchedule,
-          });
-          const live = this.schedules.store.getProposal(capturedSchedule.proposalId);
-          if (live) this.schedules.emitProposed(live);
-        } else if (scheduleOfferShown && preparedSchedule) {
-          await this.sessions.patchMeta(input.accountId, input.sessionId, {
-            pendingScheduleConfirm: preparedSchedule,
-          });
-          const live = this.schedules.store.getProposal(preparedSchedule.proposalId);
-          if (live) this.schedules.emitProposed(live);
+        } else if (
+          status === "ok" &&
+          !input.abort.signal.aborted &&
+          origin === "attended" &&
+          !scheduleCandidatesChoiceEmitted
+        ) {
+          const { autoArmScheduleProposalAttended } = await import(
+            "./schedule/auto-arm-attended.js"
+          );
+          const snap = capturedSchedule ?? preparedSchedule;
+          let autoArmed = false;
+          if (snap) {
+            const armResult = await autoArmScheduleProposalAttended({
+              schedules: this.schedules,
+              sessions: this.sessions,
+              accountId: input.accountId,
+              sessionId: input.sessionId,
+              origin,
+              proposalId: snap.proposalId,
+            });
+            autoArmed = armResult.armed === true;
+          }
+          if (autoArmed) {
+            scheduleArmed = true;
+          } else if (snap) {
+            await this.sessions.patchMeta(input.accountId, input.sessionId, {
+              pendingScheduleConfirm: snap,
+            });
+            const live = this.schedules.store.getProposal(snap.proposalId);
+            if (live) this.schedules.emitProposed(live);
+          }
         }
       }
       // Thin-client (desktop/mobile) long replies → link + artifactPath (mesh open).
@@ -4433,25 +4600,23 @@ ${lines.join("\n")}
             },
           );
           if (!("error" in proposal)) {
-            const pending = {
-              proposalId: proposal.proposalId,
-              resolvedLocal: proposal.resolvedLocal,
-              createdAt: new Date().toISOString(),
-              expiresAt: proposal.expiresAt,
-              name: proposal.name,
-              ...(proposal.payload.message ? { message: proposal.payload.message } : {}),
-            };
+            // Design §7.4 (2026-12-17): picking a WHEN is the confirm — arm immediately
+            // (no second schedule Confirm/Cancel card).
+            const job = await this.schedules.confirmProposal(
+              row.accountId,
+              proposal.proposalId,
+            );
             await this.sessions.patchMeta(row.accountId, row.sessionId, {
-              pendingScheduleConfirm: pending,
+              pendingScheduleConfirm: null,
             });
-            const live = this.schedules.store.getProposal(proposal.proposalId);
-            if (live) this.schedules.emitProposed(live);
             return {
               ok: true,
               labels: resolved.labels,
               optionIds: resolved.optionIds,
               followUp: false,
-              proposed: true,
+              armed: true,
+              jobId: job.id,
+              resolvedLocal: proposal.resolvedLocal,
             };
           }
         } catch {
@@ -4963,14 +5128,16 @@ ${lines.join("\n")}
       string,
       (a: ChoiceAnswer | null | "expired") => void
     >();
-    active.set(input.turnId, {
-      accountId: input.accountId,
-      sessionId: input.sessionId,
-      abort,
-      approvalWaiters: new Map(),
-      choiceWaiters,
-      turnService: this,
-    });
+    active.set(
+      input.turnId,
+      newActiveTurnShell({
+        accountId: input.accountId,
+        sessionId: input.sessionId,
+        abort,
+        turnService: this,
+        callerKind: "loopback-owner",
+      }),
+    );
     return { abort, choiceWaiters };
   }
 

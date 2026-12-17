@@ -757,6 +757,7 @@ Every verification ID from Design §3.6, §3.7, §4.5, §5.6, **§5.7.6**, §6.4
 | V-UX-11 | **B12** | reusable LLM step templates list/put/remove; Add step ▾ + Save as step; runtime kinds stay closed |
 | V-UX-12 | **B12** | Schedules authoring: Reminder/Workflow/Tool; list payloadKind + Workflow badge; putSchedule / confirm payload override |
 | V-UX-15 | **P2-AUTO** | Skills → Scenes → `scene:*` standing orders; presence templates require Privacy Mode egress block |
+| V-UX-16 | **B2** | Desktop loopback chat: short turn + warm attention skips mobile `turn` push; long turn or cold attention still wakes; phone-originated unchanged; schedule notify / approval unchanged |
 | V-UX-MEM-1 | **B12** | Memory screen: view, pending, caps, compact, flush/review toggles, active backend |
 | V-P2-MESH-1 | **B4** | phone path works with hosting only (no Social, attach not required) |
 | V-P2-MESH-2 | **B4** | if attach is enabled, the dial target stays the hosting peer; dual-mode ports/mDNS do not collide |
@@ -1055,6 +1056,7 @@ If you need to change the answer to "in what order we build," edit this doc and 
 | 2026-12-15p | **B9 §7.2.3 UX:** session meta fallback, open-in-workflows toast/snackbar, V-DAG-11. Aligns Design `2026-12-15p`. |
 | 2026-12-15o | **B9 §7.2.3:** `home.putWorkflowFromTurn`, trace archive, materialize add-ons (UI toast/chat menu). Aligns Design `2026-12-15o`. |
 | 2026-12-15n | **B9 §7.2.2:** attended workflow auto-save from tool trace (`workflowAutoSaveFromAgent` via `home.setMemorySettings`); V-DAG-10. Aligns Design `2026-12-15n`. |
+| 2026-12-17 | **Product 0.7.1:** schedule approval UX — session armed ledger, NL mutation short-circuit, affirm fail-closed copy. Aligns Design `2026-12-17` (0.7.1 row). |
 | 2026-12-15f | **Product 0.7.0:** ship P2-E3 native tools + per-turn catalogue + hygiene (mix-router `auto_switch`, schedule `stop` drain, MCP wire registration). Aligns Design `2026-12-15f`. |
 | 2026-12-15e | **Product priority:** agent + workflows over HA on default turns; §1.3 execution stack. Aligns Design `2026-12-15e`. |
 | 2026-12-15d | **P2-E3 refine:** per-turn native catalogue from workflow metadata; HA read/actuation native gate; `runTurn` limits (`task` optional, no `suggest_follow_ups`, no multi-hop fallback). V-P2-AGENT-10, V-HA-25. Aligns Design `2026-12-15d`. |

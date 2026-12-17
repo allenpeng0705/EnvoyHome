@@ -43,6 +43,11 @@ export interface ScheduleServiceOptions {
   /** Used when the client omits locale (channels, older clients). */
   accountLocale?: (accountId: string) => Promise<string | undefined>;
   emit?: (event: string, data: Record<string, unknown>) => void;
+  /** After a proposal is confirmed → job (session arm record, etc.). */
+  onProposalConfirmed?: (input: {
+    proposal: ScheduleProposal;
+    job: ScheduleJob;
+  }) => void;
 }
 
 /** Next fire instant after `after` (or null when one-shot is exhausted). */
@@ -96,6 +101,9 @@ export class ScheduleService {
     | ((accountId: string) => Promise<string | undefined>)
     | undefined;
   private emit: ((event: string, data: Record<string, unknown>) => void) | undefined;
+  private onProposalConfirmed:
+    | ((input: { proposal: ScheduleProposal; job: ScheduleJob }) => void)
+    | undefined;
   /** Accounts whose jobs are loaded. */
   private watched = new Set<string>();
 
@@ -109,6 +117,7 @@ export class ScheduleService {
     this.accountTimeZone = opts.accountTimeZone;
     this.accountLocale = opts.accountLocale;
     this.emit = opts.emit;
+    this.onProposalConfirmed = opts.onProposalConfirmed;
   }
 
   /** Client locale, else the account locale. Empty when neither is set. */
@@ -681,6 +690,7 @@ export class ScheduleService {
       jobId: job.id,
       ...(p.sessionId ? { sessionId: p.sessionId } : {}),
     });
+    this.onProposalConfirmed?.({ proposal: p, job });
     return job;
   }
 

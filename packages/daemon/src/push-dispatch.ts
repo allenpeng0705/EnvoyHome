@@ -9,7 +9,11 @@ import { connect as http2Connect, type ClientHttp2Session } from "node:http2";
 import { request as httpsRequest } from "node:https";
 import { dirname, isAbsolute, join } from "node:path";
 import type { DaemonLogger } from "./logger.js";
-import type { LiveDevicePresence } from "./push-live.js";
+import {
+  shouldSkipDesktopMirroredTurnPush,
+  type LiveDevicePresence,
+  type LoopbackAttention,
+} from "./push-live.js";
 import type { PushTokenRecord, PushTokenStore } from "./push-tokens.js";
 import {
   normalizeProductLocale,
@@ -117,6 +121,8 @@ export class PushDispatcher {
     private readonly live?: LiveDevicePresence,
     /** When set, skips real APNs/FCM (unit tests). */
     private readonly sendOverride?: PushSendFn,
+    /** Desktop owner-window attention — §11.3.1 mirror suppress. */
+    private readonly loopbackAttention?: LoopbackAttention,
   ) {}
 
   async init(): Promise<void> {
@@ -197,6 +203,8 @@ export class PushDispatcher {
         status?: string;
         /** Originating paired device (thin-client sendMessage). Prefer fan-out. */
         deviceId?: string;
+        callerKind?: string;
+        durationMs?: number;
         /** Account / client locale for the generic lock-screen body. */
         locale?: string;
         /** Optional transcript snippet — never put on the lock-screen body. */
@@ -205,6 +213,22 @@ export class PushDispatcher {
       if (!row?.accountId) return;
       // Cancelled / error: no banner (user left or saw the failure path live).
       if (row.status !== "ok") return;
+      if (
+        shouldSkipDesktopMirroredTurnPush(
+          {
+            accountId: row.accountId,
+            ...(row.deviceId ? { deviceId: row.deviceId } : {}),
+            ...(row.callerKind ? { callerKind: row.callerKind } : {}),
+            ...(row.durationMs !== undefined ? { durationMs: row.durationMs } : {}),
+          },
+          this.loopbackAttention,
+        )
+      ) {
+        this.logger.info(
+          `push turn-finished skipped desktop-mirror account=${row.accountId} durationMs=${row.durationMs ?? 0}`,
+        );
+        return;
+      }
       // Lock-screen privacy: generic body only (Design `2026-10-24b`). Preview stays
       // on the event for in-app clients; APNs/FCM must not leak assistant text.
       const preferDeviceId =

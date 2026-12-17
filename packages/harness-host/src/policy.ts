@@ -91,7 +91,7 @@ export const BUILTIN_TOOLS: Readonly<Record<string, ToolSpec>> = {
     grantable: true,
     attendedAllow: true,
   },
-  /** Design §7.4 V-CRON-9 — chat-native propose → confirm (ask on confirm; no silent arm). */
+  /** Design §7.4 — chat-native propose → confirm (auto-arm / card / NL yes; ask only on unarmed confirm). */
   schedule: {
     name: "schedule",
     risk: "write",

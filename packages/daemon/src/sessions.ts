@@ -63,6 +63,18 @@ export interface SessionMeta {
     name?: string;
   };
   /**
+   * proposalId → jobId after confirmProposal (skip duplicate confirm approvals).
+   */
+  scheduleArmedProposals?: Record<string, { jobId: string; at: string }>;
+  /** Short-lived consent after NL schedule mutation (skip matching tool approval). */
+  scheduleMutationConsent?: {
+    action: "remove" | "enable" | "rename";
+    jobId: string;
+    enabled?: boolean;
+    name?: string;
+    at: string;
+  };
+  /**
    * Attended turn hit Agent maxIterations — explicit "continue" or one auto-hop
    * may resume (Design §19.13 long-task continue). Unattended never auto-continues.
    */
@@ -181,6 +193,8 @@ export class SessionStore {
       sessionPlan?: SessionPlan | null;
       /** Pass `null` to clear last workflow materialize hint. */
       lastWorkflowMaterialize?: LastWorkflowMaterializeHint | null;
+      scheduleArmedProposals?: SessionMeta["scheduleArmedProposals"] | null;
+      scheduleMutationConsent?: SessionMeta["scheduleMutationConsent"] | null;
     },
   ): Promise<SessionMeta | undefined> {
     const meta = await this.get(accountId, sessionId);
@@ -238,6 +252,22 @@ export class SessionStore {
         delete meta.lastWorkflowMaterialize;
       } else {
         meta.lastWorkflowMaterialize = next;
+      }
+    }
+    if ("scheduleArmedProposals" in patch) {
+      const next = patch.scheduleArmedProposals;
+      if (next === undefined || next === null) {
+        delete meta.scheduleArmedProposals;
+      } else {
+        meta.scheduleArmedProposals = next;
+      }
+    }
+    if ("scheduleMutationConsent" in patch) {
+      const next = patch.scheduleMutationConsent;
+      if (next === undefined || next === null) {
+        delete meta.scheduleMutationConsent;
+      } else {
+        meta.scheduleMutationConsent = next;
       }
     }
     meta.updatedAt = new Date().toISOString();
