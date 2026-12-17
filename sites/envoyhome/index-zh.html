@@ -529,7 +529,7 @@
   <section class="hero">
     <div class="container hero-content">
       <img src="screens/envoyhome-logo.png" alt="EnvoyHome 标志" class="hero-logo">
-      <div><span class="preview-badge">0.2.0 预览</span></div>
+      <div><span class="preview-badge">预览</span></div>
       <h1>一个住在你电脑里的家庭智能体</h1>
       <p>EnvoyHome 是一个自托管、安全优先的家庭智能体：对话、记忆、文档知识库、静态工作流、审批，以及可选的智能家居控制——全部运行在你自己的机器上。桌面和手机只是望向它的窗口。</p>
       <div class="agent-chips" aria-label="EnvoyHome 自带的能力">
@@ -725,7 +725,7 @@
         </div>
       </div>
       <div class="callout">
-        <strong>预览版轻客户端（0.2.0）。</strong>需要可访问的 EnvoyHome 守护进程；手机应用不是独立的云端聊天机器人。只有配置并启用 Home Assistant 后才会显示可选的 Home 标签。APNs / FCM 推送为可选项（审批与计划任务提醒），在守护进程上配置。下方提供下载链接与二维码；商店可用性因地区而异。
+        <strong>预览版轻客户端。</strong>需要可访问的 EnvoyHome 守护进程；手机应用不是独立的云端聊天机器人。只有配置并启用 Home Assistant 后才会显示可选的 Home 标签。APNs / FCM 推送为可选项（审批与计划任务提醒），在守护进程上配置。下方提供下载链接与二维码；商店可用性因地区而异。
       </div>
       <p class="figure-caption">截图取自 iOS 模拟器中运行的真实 Flutter 应用。点击任意手机截图可放大。</p>
     </div>
@@ -1011,7 +1011,7 @@ env -u CI pnpm install
 pnpm -r build
 pnpm desktop:dev        <span class="cmt"># 缺少守护进程构建时先构建，然后启动 Tauri dev</span></pre>
         <p><code>desktop:dev</code> 会执行 <code>./scripts/desktop-dev.sh</code>：仅在缺少该文件时构建 <code>packages/daemon/dist/bin/envoyhome-daemon.js</code>，然后启动 <code>tauri:dev</code>；二进制存在后由 Tauri 托管守护进程。启动前不需要准备 provider 配置文件——首次打开的设置页会要求创建档案并选择模型提供方（云端预设 + 密钥，或本地模型 / Strata / Ollama），再设置路由。</p>
-        <p>发布安装包：<code>./scripts/build-desktop.sh macos</code> → <code>release/envoyhome-desktop-0.2.0-macos-*.dmg</code>（需要 Developer ID 签名与公证；默认暂存推送凭据，可用 <code>REQUIRE_PUSH_CREDENTIALS=0</code> 跳过）。Windows：在 Windows 主机上运行 <code>.\scripts\build-desktop.ps1</code>。</p>
+        <p>发布安装包：<code>./scripts/build-desktop.sh macos</code> → <code>release/envoyhome-desktop.dmg</code>（带版本号的文件同在 <code>release/</code>，版本来自仓库根目录 <code>VERSION</code>）。需要 Developer ID 签名与公证；默认暂存推送凭据，可用 <code>REQUIRE_PUSH_CREDENTIALS=0</code> 跳过。Windows：在 Windows 主机上运行 <code>.\scripts\build-desktop.ps1</code>。</p>
       </div>
     </div>
   </section>
