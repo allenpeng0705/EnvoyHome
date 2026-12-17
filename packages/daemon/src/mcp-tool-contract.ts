@@ -21,8 +21,52 @@ function containsRef(value: unknown): boolean {
   return Object.values(value as Record<string, unknown>).some(containsRef);
 }
 
+function schemaAcceptsNull(schema: JsonSchema): boolean {
+  if (schema.const === null) return true;
+  if (schema.enum?.some((item) => item === null)) return true;
+  const types = schema.type === undefined ? [] : Array.isArray(schema.type) ? schema.type : [schema.type];
+  if (types.includes("null")) return true;
+  if (schema.anyOf?.some(schemaAcceptsNull)) return true;
+  if (schema.oneOf?.some(schemaAcceptsNull)) return true;
+  return false;
+}
+
+/**
+ * Optional properties are often sent as null. Drop those before the
+ * schema check. A required null stays, and a schema that allows null stays.
+ */
+function omitOptionalNulls(schema: JsonSchema, value: unknown): unknown {
+  const options = schema.anyOf ?? schema.oneOf;
+  if (options && options.length > 0) {
+    for (const option of options) {
+      const relaxed = omitOptionalNulls(option, value);
+      if (validate(option, relaxed).length === 0) return relaxed;
+    }
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return schema.items ? value.map((item) => omitOptionalNulls(schema.items!, item)) : value;
+  }
+  if (!isRecord(value) || !schema.properties) return value;
+  const required = new Set(schema.required ?? []);
+  const out: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(value)) {
+    const childSchema = schema.properties[key];
+    if (
+      child === null &&
+      childSchema &&
+      !required.has(key) &&
+      !schemaAcceptsNull(childSchema)
+    ) {
+      continue;
+    }
+    out[key] = childSchema && child !== null ? omitOptionalNulls(childSchema, child) : child;
+  }
+  return out;
+}
+
 function issueText(schema: JsonSchema, value: unknown): string | undefined {
-  const issues = validate(schema, value);
+  const issues = validate(schema, omitOptionalNulls(schema, value));
   if (issues.length === 0) return undefined;
   return issues.map((issue) => `${issue.path} ${issue.message}`).join("; ");
 }

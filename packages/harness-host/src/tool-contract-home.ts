@@ -119,7 +119,13 @@ export const HOME_CONTRACTS: Record<string, HomeToolContract> = {
     ),
   },
   view_image: {
-    parameters: obj({ path: z.string().min(1) }),
+    parameters: obj({
+      path: z.string().optional(),
+      uri: z.string().optional(),
+    }).refine(
+      (args) => hasText(args.path) || hasText(args.uri),
+      "view_image requires path",
+    ),
     output: jsonShape(
       obj({
         path: z.string(),

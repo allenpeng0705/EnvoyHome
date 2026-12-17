@@ -838,6 +838,8 @@ test("V-HA-21: dispatchTool refuses ha_*/mqtt_* when homeSurface is off", async 
     });
     assert.equal(ha.ok, false);
     assert.match(ha.reason, /home tools not enabled/);
+    assert.equal(ha.code, "execution");
+    assert.equal(ha.ran, false);
 
     const mqtt = await dispatchTool(deps, {
       tool: "mqtt_publish",
@@ -1645,6 +1647,14 @@ test("humanizeSandboxToolError: row cap + load-first", () => {
   assert.match(
     humanizeSandboxToolError("sql_load", "envoyhome.localsql_not_ready")!,
     /DuckDB is not ready/,
+  );
+  assert.equal(
+    humanizeSandboxToolError("write_file", "Error: invalid arguments: path: Required"),
+    "path: Required",
+  );
+  assert.equal(
+    humanizeSandboxToolError("export_document", "Error: invalid output from export_document: uri: Required"),
+    "That action finished, but the result could not be shown.",
   );
 });
 

@@ -91,6 +91,10 @@ export {
   checkHomeToolArgs,
   homeToolContract,
   homeToolParameters,
+  throwToolRefusal,
   zodToJsonSchema,
+  ToolRefusal,
   type HomeToolContract,
+  type HomeToolFailureCode,
+  type HomeToolRefusal,
 } from "./tool-contracts.js";

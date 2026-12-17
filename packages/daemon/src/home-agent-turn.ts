@@ -17,6 +17,7 @@ import {
   claimsActuationWithoutTools,
   dispatchTool,
   humanizeSandboxToolError,
+  throwToolRefusal,
   isHomeOfferQuestion,
   BUILTIN_TOOLS,
   type HistoryMessage,
@@ -484,7 +485,7 @@ export async function* runAgentTurn(
     const normalized =
       tool === "task" ? (homeTaskArgsToHarness(args) as Record<string, unknown>) : args;
     const result = await dispatchTool(deps, { tool, args: normalized });
-    if (!result.ok) throw new Error(result.reason);
+    if (!result.ok) throwToolRefusal(result);
     return result.output;
   },
     catalogDefs,
@@ -526,7 +527,7 @@ export async function* runAgentTurn(
           throw new Error(`envoyhome.tool_unavailable: helper allow-list excludes ${tool}`);
         }
         const result = await dispatchTool(deps, { tool, args });
-        if (!result.ok) throw new Error(result.reason);
+        if (!result.ok) throwToolRefusal(result);
         return result.output;
       },
     });

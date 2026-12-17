@@ -18,9 +18,44 @@ import {
   empty,
   jsonObjectOut,
   textOut,
+  relaxOptionalNulls,
 } from "./tool-contract-shape.js";
 
 export type { HomeToolContract };
+
+/** Same three classes the harness records on `meta.failure`. */
+export type HomeToolFailureCode = "invalid_arguments" | "invalid_output" | "execution";
+
+export type HomeToolRefusal = {
+  ok: false;
+  reason: string;
+  code: HomeToolFailureCode;
+  ran: boolean;
+};
+
+/**
+ * A dispatch failure the agent loop can hand to the model. Workflows
+ * stop on `invalid_arguments` and do not repeat `invalid_output`.
+ */
+export class ToolRefusal extends Error {
+  readonly code?: HomeToolFailureCode;
+  readonly ran: boolean;
+
+  constructor(reason: string, code?: HomeToolFailureCode, ran = false) {
+    super(reason);
+    this.name = "ToolRefusal";
+    this.ran = ran;
+    if (code !== undefined) this.code = code;
+  }
+}
+
+export function throwToolRefusal(result: {
+  reason: string;
+  code?: HomeToolFailureCode;
+  ran?: boolean;
+}): never {
+  throw new ToolRefusal(result.reason, result.code, result.ran === true);
+}
 
 const skillPack: HomeToolContract = { parameters: empty, output: textOut };
 const mcpLoose: HomeToolContract = {
@@ -42,14 +77,19 @@ export function homeToolContract(name: string): HomeToolContract | undefined {
 export function checkHomeToolArgs(
   name: string,
   args: unknown,
-): { ok: true; args: Record<string, unknown> } | { ok: false; reason: string } {
-  const value = args === undefined ? {} : args;
+): { ok: true; args: Record<string, unknown> } | HomeToolRefusal {
   const contract = homeToolContract(name);
+  const value =
+    args === undefined
+      ? {}
+      : contract
+        ? relaxOptionalNulls(args, contract.parameters)
+        : args;
   if (!contract) {
     if (value && typeof value === "object" && !Array.isArray(value)) {
       return { ok: true, args: value as Record<string, unknown> };
     }
-    return { ok: false, reason: `envoyhome.bad_params: ${name} args must be an object` };
+    return refuse(`${name} args must be an object`);
   }
   const parsed = contract.parameters.safeParse(value);
   if (!parsed.success) {
@@ -59,25 +99,39 @@ export function checkHomeToolArgs(
         return path ? `${path}: ${issue.message}` : issue.message;
       })
       .join("; ");
-    return { ok: false, reason: `envoyhome.bad_params: ${message}` };
+    return refuse(message);
   }
   const data = parsed.data;
   if (!data || typeof data !== "object" || Array.isArray(data)) {
-    return { ok: false, reason: `envoyhome.bad_params: ${name} args must be an object` };
+    return refuse(`${name} args must be an object`);
   }
   return { ok: true, args: data as Record<string, unknown> };
+}
+
+function refuse(message: string): HomeToolRefusal {
+  return {
+    ok: false,
+    reason: `envoyhome.bad_params: ${message}`,
+    code: "invalid_arguments",
+    ran: false,
+  };
 }
 
 export function acceptHomeToolOutput(
   name: string,
   output: string,
-): { ok: true; output: string } | { ok: false; reason: string } {
+): { ok: true; output: string } | HomeToolRefusal {
   const contract = homeToolContract(name);
   const schema = contract?.output ?? textOut;
   const parsed = schema.safeParse(output);
   if (parsed.success) return { ok: true, output };
   const message = parsed.error.issues.map((issue) => issue.message).join("; ");
-  return { ok: false, reason: `invalid output from ${name}: ${message}` };
+  return {
+    ok: false,
+    reason: `invalid output from ${name}: ${message}`,
+    code: "invalid_output",
+    ran: true,
+  };
 }
 
 function unwrap(schema: z.ZodTypeAny): z.ZodTypeAny {

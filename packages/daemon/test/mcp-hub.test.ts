@@ -377,3 +377,85 @@ test("MCP call checks input schema before the RPC and output shape after", async
   );
   assert.equal(calls, 2);
 });
+
+test("MCP error results skip the success schema, and $ref schemas stay open", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "eh-mcp-contract-ref-"));
+  dirs.push(stateDir);
+  const paths = homePaths(stateDir);
+  let calls = 0;
+  const hub = new McpHub(paths, async (server) => ({
+    async listTools() {
+      return [
+        {
+          name: mcpCatalogueToolName(server.id, "echo"),
+          mcpName: "echo",
+          inputSchema: {
+            $ref: "#/$defs/echo",
+            type: "object",
+            properties: { text: { type: "string" } },
+            required: ["text"],
+          },
+          outputSchema: {
+            type: "object",
+            properties: { text: { type: "string" } },
+            required: ["text"],
+          },
+        },
+        {
+          name: mcpCatalogueToolName(server.id, "loose"),
+          mcpName: "loose",
+          inputSchema: { type: "object" },
+          outputSchema: {
+            $ref: "#/$defs/out",
+            type: "object",
+            properties: { text: { type: "string" } },
+            required: ["text"],
+          },
+        },
+      ];
+    },
+    async callTool(name, args) {
+      calls += 1;
+      if (name === "loose") {
+        return JSON.stringify({
+          content: [{ type: "text", text: "kept" }],
+          structuredContent: { unexpected: true },
+        });
+      }
+      if (args.mode === "bad-content") {
+        return JSON.stringify({
+          isError: true,
+          content: [{ type: "text" }],
+          structuredContent: { error: "overflow" },
+        });
+      }
+      return JSON.stringify({
+        isError: true,
+        content: [{ type: "text", text: "overflow" }],
+        structuredContent: { error: "overflow" },
+      });
+    },
+    async close() {},
+  }));
+  await hub.load();
+  await hub.upsert({ id: "demo", label: "Demo", transport: "stdio", command: "true" });
+  assert.equal((await hub.test("demo")).ok, true);
+  await hub.setEnabled("demo", true);
+
+  await assert.rejects(() => hub.callTool("mcp__demo__echo", []), /args must be an object/);
+  assert.equal(calls, 0);
+
+  const errored = await hub.callTool("mcp__demo__echo", {});
+  assert.match(errored, /overflow/);
+  assert.equal(calls, 1);
+
+  await assert.rejects(
+    () => hub.callTool("mcp__demo__echo", { mode: "bad-content" }),
+    /text block requires text/,
+  );
+  assert.equal(calls, 2);
+
+  const loose = await hub.callTool("mcp__demo__loose", {});
+  assert.match(loose, /kept/);
+  assert.equal(calls, 3);
+});

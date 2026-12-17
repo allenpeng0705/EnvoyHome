@@ -25,6 +25,7 @@ import {
 import {
   homeToolContract,
   parseAssistantToolCalls,
+  ToolRefusal,
   type ProviderHandle,
 } from "@envoyhome/harness-host";
 import type {
@@ -463,6 +464,22 @@ export class HomeModelAdapter implements ModelAdapter {
   }
 }
 
+function refusedToolResult(err: unknown): {
+  content: string;
+  isError: true;
+  meta?: { failure: { code: "invalid_arguments" | "invalid_output" | "execution"; ran: boolean } };
+} {
+  const message = err instanceof Error ? err.message : String(err);
+  if (err instanceof ToolRefusal && err.code) {
+    return {
+      content: message,
+      isError: true,
+      meta: { failure: { code: err.code, ran: err.ran } },
+    };
+  }
+  return { content: message, isError: true };
+}
+
 export type HomeChildDispatch = (
   tool: string,
   args: Record<string, unknown>,
@@ -498,8 +515,7 @@ export function buildHomeChildToolRegistry(
           const output = await dispatch(name, raw);
           return { content: output };
         } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          return { content: message, isError: true };
+          return refusedToolResult(err);
         }
       },
       ...(toolBudget !== undefined ? { timeoutMs: toolBudget } : {}),
@@ -541,8 +557,7 @@ export function buildParentToolRegistry(
           const output = await dispatch(name, raw);
           return { content: output };
         } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          return { content: message, isError: true };
+          return refusedToolResult(err);
         }
       },
       ...(toolBudget !== undefined ? { timeoutMs: toolBudget } : {}),

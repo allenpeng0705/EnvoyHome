@@ -92,6 +92,110 @@ export interface HomeToolContract {
 
 export const textOut = z.string();
 
+function coreSchema(schema: z.ZodTypeAny): z.ZodTypeAny {
+  let current = schema;
+  for (;;) {
+    if (
+      current instanceof z.ZodOptional ||
+      current instanceof z.ZodDefault ||
+      current instanceof z.ZodNullable
+    ) {
+      current = current._def.innerType;
+      continue;
+    }
+    if (current instanceof z.ZodEffects) {
+      current = current._def.schema;
+      continue;
+    }
+    return current;
+  }
+}
+
+function acceptsNull(schema: z.ZodTypeAny): boolean {
+  let current = schema;
+  for (;;) {
+    if (current instanceof z.ZodNullable || current instanceof z.ZodNull) return true;
+    if (current instanceof z.ZodAny || current instanceof z.ZodUnknown) return true;
+    if (current instanceof z.ZodLiteral) return current.value === null;
+    if (current instanceof z.ZodOptional || current instanceof z.ZodDefault) {
+      current = current._def.innerType;
+      continue;
+    }
+    if (current instanceof z.ZodEffects) {
+      current = current._def.schema;
+      continue;
+    }
+    if (current instanceof z.ZodUnion || current instanceof z.ZodDiscriminatedUnion) {
+      return current.options.some((option: z.ZodTypeAny) => acceptsNull(option));
+    }
+    return false;
+  }
+}
+
+/** Optional null means "unset". Nullable null is a value and stays. */
+function nullIsOmission(schema: z.ZodTypeAny): boolean {
+  let optional = false;
+  let current = schema;
+  for (;;) {
+    if (current instanceof z.ZodOptional || current instanceof z.ZodDefault) {
+      optional = true;
+      current = current._def.innerType;
+      continue;
+    }
+    if (current instanceof z.ZodEffects) {
+      current = current._def.schema;
+      continue;
+    }
+    return optional && !acceptsNull(current);
+  }
+}
+
+/**
+ * Same rule as the harness: a model often sends null for an optional
+ * argument. Drop those keys before parse so the tool sees them as missing.
+ * The original output string is kept when an output check passes.
+ */
+export function relaxOptionalNulls(value: unknown, schema: z.ZodTypeAny): unknown {
+  if (value === null || value === undefined) return value;
+  const core = coreSchema(schema);
+  if (core instanceof z.ZodUnion || core instanceof z.ZodDiscriminatedUnion) {
+    if (typeof value === "object") {
+      for (const option of core.options as z.ZodTypeAny[]) {
+        const relaxed = relaxOptionalNulls(value, option);
+        if (option.safeParse(relaxed).success) return relaxed;
+      }
+    }
+    return value;
+  }
+  if (Array.isArray(value) && core instanceof z.ZodArray) {
+    return value.map((item) => relaxOptionalNulls(item, core.element));
+  }
+  if (value !== null && typeof value === "object" && !Array.isArray(value) && core instanceof z.ZodObject) {
+    const shape = core.shape as Record<string, z.ZodTypeAny>;
+    const out: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      const field = shape[key];
+      if (!field) {
+        out[key] = child;
+        continue;
+      }
+      if (child === null && nullIsOmission(field)) continue;
+      out[key] = relaxOptionalNulls(child, field);
+    }
+    return out;
+  }
+  if (value !== null && typeof value === "object" && !Array.isArray(value) && core instanceof z.ZodRecord) {
+    const valueType = core._def.valueType as z.ZodTypeAny;
+    const out: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      if (child === null && nullIsOmission(valueType)) continue;
+      out[key] = relaxOptionalNulls(child, valueType);
+    }
+    return out;
+  }
+  return value;
+}
+
 export const jsonValueOut = z.string().superRefine((value, ctx) => {
   try {
     JSON.parse(value);
@@ -109,7 +213,7 @@ export function jsonShape(shape: z.ZodTypeAny): z.ZodType<string> {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "output is not JSON" });
       return;
     }
-    const result = shape.safeParse(parsed);
+    const result = shape.safeParse(relaxOptionalNulls(parsed, shape));
     if (!result.success) {
       for (const issue of result.error.issues) {
         const path = issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";

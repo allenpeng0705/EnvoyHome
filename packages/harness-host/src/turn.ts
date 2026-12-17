@@ -15,7 +15,11 @@ import {
   type CompletionToolDef,
 } from "@envoyhome/providers";
 import { isRegisteredMcpTool, toolSpec } from "./policy.js";
-import { acceptHomeToolOutput, checkHomeToolArgs } from "./tool-contracts.js";
+import {
+  acceptHomeToolOutput,
+  checkHomeToolArgs,
+  type HomeToolFailureCode,
+} from "./tool-contracts.js";
 import { applyEditFile, applyUnifiedPatch } from "./file-edit.js";
 import { validateIntent } from "./validator.js";
 
@@ -275,13 +279,18 @@ export type ParseToolCallsOptions = {
 export async function dispatchTool(
   deps: TurnDeps,
   req: Omit<ToolDispatchRequest, "accountId" | "agentId" | "turnId">,
-): Promise<{ ok: true; output: string } | { ok: false; reason: string }> {
+): Promise<
+  | { ok: true; output: string }
+  | { ok: false; reason: string; code?: HomeToolFailureCode; ran?: boolean }
+> {
   if (isSmartHomeActuationToolName(req.tool)) {
     if (deps.ctx.policy_snapshot.homeActuationNative !== true) {
       return {
         ok: false,
         reason:
           "envoyhome.tool_unavailable: home actuation not enabled for this turn",
+        code: "execution",
+        ran: false,
       };
     }
   } else if (isSmartHomeReadToolName(req.tool)) {
@@ -289,18 +298,24 @@ export async function dispatchTool(
       return {
         ok: false,
         reason: "envoyhome.tool_unavailable: home tools not enabled for this turn",
+        code: "execution",
+        ran: false,
       };
     }
   } else if (isSmartHomeToolName(req.tool)) {
     return {
       ok: false,
       reason: "envoyhome.tool_unavailable: unknown smart-home tool",
+      code: "execution",
+      ran: false,
     };
   }
   if (deps.ctx.policy_snapshot.schedulesSurface === true && req.tool !== "schedule") {
     return {
       ok: false,
       reason: "envoyhome.tool_unavailable: Schedules chat only runs the schedule tool",
+      code: "execution",
+      ran: false,
     };
   }
   const argsChecked = checkHomeToolArgs(req.tool, req.args ?? {});
@@ -308,7 +323,9 @@ export async function dispatchTool(
   req = { ...req, args: argsChecked.args };
   const accept = (
     output: string,
-  ): { ok: true; output: string } | { ok: false; reason: string } => {
+  ):
+    | { ok: true; output: string }
+    | { ok: false; reason: string; code?: HomeToolFailureCode; ran?: boolean } => {
     const checked = acceptHomeToolOutput(req.tool, output);
     if (!checked.ok) return checked;
     return { ok: true, output: checked.output };
@@ -454,14 +471,21 @@ export async function dispatchTool(
   };
   const decision = await deps.approval.authorize(full);
   if (decision === "denied") {
-    return { ok: false, reason: "envoyhome.approval_denied" };
+    return { ok: false, reason: "envoyhome.approval_denied", code: "execution", ran: false };
   }
   if (decision === "pending") {
-    return { ok: false, reason: "envoyhome.approval_pending" };
+    return { ok: false, reason: "envoyhome.approval_pending", code: "execution", ran: false };
   }
 
   const spec = toolSpec(req.tool);
-  if (!spec) return { ok: false, reason: "envoyhome.bad_params: unknown tool" };
+  if (!spec) {
+    return {
+      ok: false,
+      reason: "envoyhome.bad_params: unknown tool",
+      code: "invalid_arguments",
+      ran: false,
+    };
+  }
 
   try {
     if (req.tool === "write_file") {
@@ -636,12 +660,29 @@ export async function dispatchTool(
       return {
         ok: false,
         reason: `tool not implemented: ${req.tool} (daemon required)`,
+        code: "execution",
+        ran: false,
       };
     }
-    return { ok: false, reason: `tool not implemented: ${req.tool}` };
+    return { ok: false, reason: `tool not implemented: ${req.tool}`, code: "execution", ran: false };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    return { ok: false, reason: message };
+    if (/invalid output from /i.test(message)) {
+      return { ok: false, reason: message, code: "invalid_output", ran: true };
+    }
+    if (
+      /envoyhome\.(bad_params|tool_unavailable|auth|privacy_mode|rate_limited|approval_)/i.test(
+        message,
+      )
+    ) {
+      return {
+        ok: false,
+        reason: message,
+        code: /bad_params/i.test(message) ? "invalid_arguments" : "execution",
+        ran: false,
+      };
+    }
+    return { ok: false, reason: message, code: "execution", ran: true };
   }
 }
 
@@ -1085,6 +1126,13 @@ export function humanizeSandboxToolError(
   }
   if (/attach|copy\s|http:\/\/|https:\/\/|read_csv|read_parquet/i.test(msg) && tool.startsWith("sql")) {
     return "That SQL statement is refused (no ATTACH/COPY/remote URLs) — keep queries on loaded jail tables.";
+  }
+  if (/invalid output from /i.test(msg)) {
+    return "That action finished, but the result could not be shown.";
+  }
+  if (/invalid arguments:/i.test(msg)) {
+    const rest = msg.replace(/^[\s\S]*invalid arguments:\s*/i, "").trim();
+    return rest ? rest.slice(0, 240) : "That request was missing a required detail.";
   }
   if (/envoyhome\.bad_params:/i.test(msg)) {
     const rest = msg.replace(/^[\s\S]*envoyhome\.bad_params:\s*/i, "").trim();
