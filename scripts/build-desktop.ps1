@@ -106,10 +106,24 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "[2/4] Staging Node runtime + packaged daemon + Obscura..."
+# Tool contracts (and other new package.json deps) need a fresh link after pull.
+# A Mac→Windows copy of node_modules often misses those links (e.g. zod on harness-host).
+Write-Host "  pnpm install (workspace links)..."
+Push-Location $Root
+try {
+  pnpm install
+  if ($LASTEXITCODE -ne 0) {
+    Write-Error "pnpm install failed. From the EnvoyHome root fix the error above, then re-run .\scripts\build-desktop.ps1"
+    exit $LASTEXITCODE
+  }
+} finally {
+  Pop-Location
+}
 node (Join-Path $Root "scripts\stage-desktop-bundle.mjs")
 if ($LASTEXITCODE -ne 0) {
   Write-Error @"
 stage-desktop-bundle.mjs failed (see messages above).
+  If harness-host cannot find 'zod': pnpm install
   Obscura retry: pnpm obscura:fetch
   Obscura skip (debug only): `$env:ENVOYHOME_SKIP_OBSCURA='1'
 "@

@@ -293,8 +293,15 @@ if ! node "$ROOT/scripts/peers-check.mjs"; then
 fi
 
 echo "[2/4] Staging Node runtime + packaged daemon + Obscura…"
+# Tool contracts (and other new package.json deps) need a fresh link after pull.
+echo "  pnpm install (workspace links)…"
+if ! (cd "$ROOT" && pnpm install); then
+  echo "error: pnpm install failed. From the EnvoyHome root fix the error above, then re-run." >&2
+  exit 1
+fi
 if ! node "$ROOT/scripts/stage-desktop-bundle.mjs"; then
   echo "error: stage-desktop-bundle.mjs failed (see messages above)." >&2
+  echo "  If harness-host cannot find 'zod': pnpm install" >&2
   echo "  Obscura retry: pnpm obscura:fetch" >&2
   echo "  Obscura skip (debug only): ENVOYHOME_SKIP_OBSCURA=1" >&2
   exit 1
