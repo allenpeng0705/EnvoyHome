@@ -1,6 +1,6 @@
 {
   "name": "@envoyhome/desktop",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "private": true,
   "description": "Tauri thin UI; hosts/supervises the EnvoyHome daemon (B12 / §21 bar 7).",
   "type": "module",

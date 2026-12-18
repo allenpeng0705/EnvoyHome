@@ -5,7 +5,7 @@
 | **Document** | Single all-in-one design for EnvoyHome |
 | **Role** | Ground truth for **implementation** and **verification** |
 | **Status** | Living draft — refine in place; bump changelog |
-| **Last updated** | 2026-12-17 (product 0.7.1 / schedule approval UX) |
+| **Last updated** | 2026-12-18 (product 0.7.2 / tool contract + harness pin) |
 | **Not** | A port of HomeClaw; a clone of Hermes / OpenClaw / OpenHuman |
 
 **How to use this doc**
@@ -22,6 +22,7 @@
 
 | Date | Change |
 |------|--------|
+| 2026-12-18 | **Ship (product 0.7.2):** Home tool **input/output contracts** on `dispatchTool` (chat, workflows, schedules); classify refusals as `invalid_arguments` / `invalid_output` / `execution` with ran flag; optional JSON null treated as omitted; MCP args omit optional nulls on the validation copy. Pin `@envoymesh/envoy-harness` to tool-timeout grace + execution-failure stamping. No `protocolApiVersion` bump. Desktop **0.7.2**. |
 | 2026-12-17 | **Hygiene (§7.4):** `ScheduleService.confirmProposal` **awaits** `onProposalConfirmed` so session `scheduleArmedProposals` is persisted before RPC/tool return (race with duplicate confirm skip). No wire bump. |
 | 2026-12-17 | **Ship (product 0.7.1 / §7.4 approval UX):** Attended schedule **confirm** skips `ApprovalSink` when the proposal is already armed in-session (`scheduleArmedProposals`); duplicate `schedule` **confirm** tools idempotently return the job. Stale pending-offer chat “yes” no longer queues confirm + false success. **remove / enable / rename**: attended NL with a single matching job runs directly (no tool approval); brief `scheduleMutationConsent` skips a duplicate tool ask. Unattended + model-initiated mutations unchanged. No `protocolApiVersion` bump. Desktop **0.7.1**. |
 | 2026-12-17 | **Normative (§7.4 schedule UX):** Attended chat with a **clear WHEN** auto-arms after propose (`confirmProposal`) — no second Confirm/Cancel card and no `schedule` **confirm** approval. `schedule_candidates` pick still arms on selection; ambiguous times still choose-first. Card + approval remain **fail-closed fallback** only if auto-arm fails (e.g. expired). No wire bump. |

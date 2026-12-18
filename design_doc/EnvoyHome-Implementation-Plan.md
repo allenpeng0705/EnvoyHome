@@ -1056,6 +1056,7 @@ If you need to change the answer to "in what order we build," edit this doc and 
 | 2026-12-15p | **B9 §7.2.3 UX:** session meta fallback, open-in-workflows toast/snackbar, V-DAG-11. Aligns Design `2026-12-15p`. |
 | 2026-12-15o | **B9 §7.2.3:** `home.putWorkflowFromTurn`, trace archive, materialize add-ons (UI toast/chat menu). Aligns Design `2026-12-15o`. |
 | 2026-12-15n | **B9 §7.2.2:** attended workflow auto-save from tool trace (`workflowAutoSaveFromAgent` via `home.setMemorySettings`); V-DAG-10. Aligns Design `2026-12-15n`. |
+| 2026-12-18 | **Product 0.7.2:** Home tool input/output contracts + failure classes; optional null omitted; pin envoy-harness. Aligns Design `2026-12-18` (0.7.2 row). |
 | 2026-12-17 | **Product 0.7.1:** schedule approval UX — session armed ledger, NL mutation short-circuit, affirm fail-closed copy. Aligns Design `2026-12-17` (0.7.1 row). |
 | 2026-12-15f | **Product 0.7.0:** ship P2-E3 native tools + per-turn catalogue + hygiene (mix-router `auto_switch`, schedule `stop` drain, MCP wire registration). Aligns Design `2026-12-15f`. |
 | 2026-12-15e | **Product priority:** agent + workflows over HA on default turns; §1.3 execution stack. Aligns Design `2026-12-15e`. |
