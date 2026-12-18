@@ -472,7 +472,7 @@ export async function runViewImageTool(input: {
     (typeof input.args.uri === "string" && input.args.uri.trim()) ||
     "";
   if (!path) {
-    throw new Error("envoyhome.bad_params: view_image requires path");
+    throw new Error("envoyhome.bad_params: view_image requires path or uri");
   }
   if (/^file:/i.test(path) || path.startsWith("http://")) {
     throw new Error("envoyhome.bad_params: view_image refuses file:// and non-TLS http");

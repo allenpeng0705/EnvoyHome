@@ -124,7 +124,7 @@ export const HOME_CONTRACTS: Record<string, HomeToolContract> = {
       uri: z.string().optional(),
     }).refine(
       (args) => hasText(args.path) || hasText(args.uri),
-      "view_image requires path",
+      "view_image requires path or uri",
     ),
     output: jsonShape(
       obj({
