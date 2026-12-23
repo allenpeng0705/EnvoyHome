@@ -1,5 +1,7 @@
 # Analysis: OpenClaw
 
+> Historical research snapshot. Engine names retired by the 2026-12-23 Oasis migration may appear; current behavior is defined by the Design and `docs/oasis-browser.md`.
+
 **Status:** Draft — learn / summarize.  
 **Sources:** [docs.openclaw.ai](https://docs.openclaw.ai/), sibling `../openclaw` (`VISION.md`, channel/plugin SDK).
 

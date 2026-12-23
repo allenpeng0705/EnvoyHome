@@ -3,7 +3,7 @@
 #
 # Pattern: ../EnvoyCoder (EnvoyDev) + ../EnvoyMesh sign-macos-staged-resources.sh.
 # Tauri codesigns EnvoyHome.app but does not deep-sign natives under
-# resources/{daemon,node-runtime,obscura,…}/ (Node itself, .node addons, Obscura, …).
+# resources/{daemon,node-runtime,…}/ (Node itself, .node addons, Oasis native addons, …).
 # Apple notarization rejects the bundle until every nested Mach-O has a
 # Developer ID signature with hardened runtime and a secure timestamp.
 #
@@ -57,7 +57,7 @@ NODE_ENTITLEMENTS="${SCRIPT_DIR}/macos-node.entitlements"
 candidate_paths() {
   find "$RESOURCES" -depth -type f \( \
     -name '*.node' -o -name '*.dylib' -o -name 'spawn-helper' \
-    -o -name 'node' -o -name 'obscura' -o -name 'obscura-worker' \
+    -o -name 'node' -o -name 'oasis-*' \
     -o -path '*/bin/fd' -o -path '*/bin/rg' \
   \) 2>/dev/null
 }

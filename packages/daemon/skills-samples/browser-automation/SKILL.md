@@ -9,10 +9,10 @@ Use the builtin tool `browser` (Design §9.5g / §9.5g.1 / §9.5g.2 / §9.5g.3 /
 
 ## Profiles
 
-- Default: household `defaultProfile` (usually `managed` — isolated Chromium).
+- Default: household `defaultProfile` (usually `managed` — isolated Oasis).
 - Pass `"profile":"personal"` when the Owner enabled personal CDP **and** you need their already-logged-in Chrome (bank, airline, shop session) — Owner account turns only; never unattended.
 - Pass `"profile":"remote"` for the Owner’s remote CDP host.
-- On `blocked: "login_wall"`: prefer personal/remote if ready; else hand off / `propose_form` — do not thrash managed Chromium against SSO forever.
+- On `blocked: "login_wall"`: prefer personal/remote if ready; else hand off / `propose_form` — do not thrash managed Oasis against SSO forever.
 - Never invent a CDP URL — endpoints come from Settings only.
 
 ## Loop (observe → act → verify)

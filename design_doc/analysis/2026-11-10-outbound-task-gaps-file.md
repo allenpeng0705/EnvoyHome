@@ -1,5 +1,7 @@
 # Outbound task gaps — file upload (P2-J)
 
+> Historical research snapshot. Engine names retired by the 2026-12-23 Oasis migration may appear; current behavior is defined by the Design and `docs/oasis-browser.md`.
+
 | Area | Was | Now |
 |------|-----|-----|
 | Form `input[type=file]` | Partial / Miss (Defer) | **Hit** — `kind: file` + Choose file / jail browse |

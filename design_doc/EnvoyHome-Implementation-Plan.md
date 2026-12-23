@@ -1,6 +1,10 @@
 # EnvoyHome Implementation Plan
 
-Living plan for **active** EnvoyHome build work. Style aligned with EnvoyMesh [`docs/implementation-plan.md`](../../EnvoyMesh/docs/implementation-plan.md): status legend, Current Milestone, checkbox boards; stage **narratives** stay in [§3](#3-build-stages-b0b14).
+> **Engine status (2026-12-23):** browser/SERP/extract now use Oasis only (see Design
+> changelog 2026-12-23 and `docs/oasis-browser.md`). Older verification rows and prose below
+> that mention Chromium/Obscura/Playwright are dated history.
+
+Living plan for **active** EnvoyHome build work. Style aligned with EnvoyMesh [`docs/implementation-plan.md`](../../EnvoyMesh/docs/implementation-plan.md): status legend, Current Milestone, checkbox boards; stage **narratives** stay in [Design §3](#3-build-stages-b0b14).
 
 | Field | Value |
 |-------|-------|
@@ -29,12 +33,12 @@ Maintenance: flip checkboxes when shipping; refresh **Current Milestone**; keep 
 - [Key Decisions](#key-decisions)
 - [Current Milestone](#current-milestone)
 - [Build stage board (B0–B14)](#build-stage-board-b0b14)
-- [Release bar (§8 / Design §21)](#release-bar-8--design-21)
+- [Release bar (Design §8 / Design §21)](#release-bar-8--design-21)
 - [Post-v1 product epics](#post-v1-product-epics)
 - [Phase 2 agent capabilities (P2-A…G)](#phase-2-agent-capabilities-p2-ae)
-- [§2 Repo layout](#2-repo-layout-target)
-- [§3 Build Stages (detail)](#3-build-stages-b0b14)
-- [§4 Verification ID index](#4-verification-id-index)
+- [Design §2 Repo layout](#2-repo-layout-target)
+- [Design §3 Build Stages (detail)](#3-build-stages-b0b14)
+- [Design §4 Verification ID index](#4-verification-id-index)
 - [Changelog](#changelog-this-document)
 
 ## Current direction
@@ -93,7 +97,7 @@ EnvoyHome is a self-hosted **home agent control plane** (Design §1). Spine **B0
 0. **Operator live HA** `[>]` — fill `docs/smart-home-live-checklist.md` when hub creds available (or keep narrow claim).  
 1. **Mobile thin client** `[~]` — Store/TestFlight polish when phone is a launch surface.  
 2. **First-party IM live** `[ ]` — Telegram first, then five bots; only then widen claims.  
-3. **Automation authoring UX** `[x]` — §19.8 Scenes (`2026-11-10k`).  
+3. **Automation authoring UX** `[x]` — Design §19.8 Scenes (`2026-11-10k`).
 4. **Mobile live-verify PASS** `[x]` — [`docs/mobile-live-verify.md`](../docs/mobile-live-verify.md) (`2026-11-10`).  
 5. **Tag `v1.0.0`** `[ ]` — when release bar (1)–(8) honestly `[x]`.  
 6. **First-party IM live** `[ ]` — Telegram first (deferred from marketing).
@@ -121,16 +125,16 @@ Honest: `[x]` = stage acceptance met for **scaffold + CI-owned IDs**; `[~]` = co
 | **B13** Doctor + HomeClaw migrate | `[x]` | fresh + fixture dry-run green |
 | **B14** Smart home | `[~]` | Library + C.4 + RPC `[x]`; live sign-off via [`docs/smart-home-live-checklist.md`](../docs/smart-home-live-checklist.md) `[>]` |
 
-Detail for each stage: [§3](#3-build-stages-b0b14).
+Detail for each stage: [Design §3](#3-build-stages-b0b14).
 
-## Release bar (§8 / Design §21)
+## Release bar (Design §8 / Design §21)
 
 | # | Bar | Status |
 |---|-----|--------|
 | 1 | B0–B14 closed | `[~]` code `[x]`; full every-ID e2e not claimed |
 | 2 | Normative IDs green (cadence) | `[~]` every-PR suites green; nightly/manual partial |
 | 3 | `pnpm test` + fake HA/broker | `[x]` CI; e2e-mesh/smarthome nightly backlog |
-| 4 | Manual §10.2 eight flows | `[x]` `smoke-v1` 8/8 automated; live device deferred |
+| 4 | Manual Design §10.2 eight flows | `[x]` `smoke-v1` 8/8 automated; live device deferred |
 | 5 | Doctor fresh install | `[x]` |
 | 6 | HomeClaw migrate dry-run | `[x]` fixture; real `~/.homeclaw` operator |
 | 7 | Tauri macOS build | `[x]` |
@@ -142,15 +146,15 @@ Tag `v1.0.0` when (1)–(8) are honestly `[x]` including bar 1’s e2e bar you c
 
 | Epic | Status | Design |
 |------|--------|--------|
-| Desktop quality (beyond B12 scaffold) | `[~]` | §10.1 nav + V-UX-6 UI; live HA inventory operator |
-| EnvoyMesh mobile thin client | `[x]` | §19.2 — live-verify PASS `2026-11-10` |
+| Desktop quality (beyond B12 scaffold) | `[~]` | Design §10.1 nav + V-UX-6 UI; live HA inventory operator |
+| EnvoyMesh mobile thin client | `[x]` | Design §19.2 — live-verify PASS `2026-11-10` |
 | Profile workspace folders (host mounts outside sandbox) | `[~]` | Design §4.2.1 — up to 16 named mounts; Owner sets (incl. `/`); `workspace/<id>/…` jail; V-SEC-13/14/20 |
 | Household Owner account | `[x]` | Design §4.1.1 — exclusive Owner bind; R1/R4 deferred; seat-or-Owner grants; V-SEC-15…21 |
-| Privacy Mode RPC (+ smart-home egress) | `[x]` | §19.4, V-P2-PRIV-1/2 — shipped `2026-11-10j` |
-| Automation authoring UX | `[x]` | §19.8 Scenes tab → standing orders; V-UX-15 (`2026-11-10k`) |
+| Privacy Mode RPC (+ smart-home egress) | `[x]` | Design §19.4, V-P2-PRIV-1/2 — shipped `2026-11-10j` |
+| Automation authoring UX | `[x]` | Design §19.8 Scenes tab → standing orders; V-UX-15 (`2026-11-10k`) |
 | First-party IM set (Telegram + Discord + Slack + Feishu + DingTalk + WeCom) | `[ ]` | Design §5.0 `2026-10-16c` — after mobile solid |
 | **P2-A…E agent capabilities** | `[x]` | Accepted 2026-10-20; A–E + D2 shipped (`2026-10-20o`) |
-| Memory Tree / fleets / TokenJuice | `[>]` | §19.7 — not core |
+| Memory Tree / fleets / TokenJuice | `[>]` | Design §19.7 — not core |
 | **Knowledge + RAG / KnowYou (KB-P1…P5)** | `[x]` | Knowledge-RAG Design — see board below |
 | **KB-P6 KnowYou multi-arm Adapt** | `[x]` | Knowledge-RAG §4.7 — hybrid; keepers; reject flat-JSONL-sole |
 
@@ -186,71 +190,71 @@ Ground truth: [`EnvoyHome-Knowledge-RAG-Design.md`](EnvoyHome-Knowledge-RAG-Desi
 
 ## Phase 2 agent capabilities (P2-A…E)
 
-Design ground truth: **§19.9–§19.13** (**Accepted 2026-10-20**); **P2-F** §9.5h; **P2-G** §9.5g.2; **P2-H** §9.5g.3; **P2-I** §9.5i (Ship `2026-11-04d`). Ship after Current Milestone IM/mobile unless Owner reorders. Wire: additive catalogue / methods only.
+Design ground truth: **Design §19.9–Design §19.13** (**Accepted 2026-10-20**); **P2-F** Design §9.5h; **P2-G** Design §9.5g.2; **P2-H** Design §9.5g.3; **P2-I** Design §9.5i (Ship `2026-11-04d`). Ship after Current Milestone IM/mobile unless Owner reorders. Wire: additive catalogue / methods only.
 
 | Epic | Status | Design | Depends on | Deliverable (when coding) | Verify IDs |
 |------|--------|--------|------------|---------------------------|------------|
-| **P2-A** File edit | `[x]` | §19.9 | Path jail (B3) done | `edit_file` / `apply_patch` in harness-host; V-P2-EDIT tests green (`2026-10-20i`) | V-P2-EDIT-1, V-P2-EDIT-2 |
-| **P2-B** Ambient | `[x]` | §19.10 | ScheduleService + agentTurn (B9.1) | Heartbeat + standing orders + Doctor warn (`2026-10-20j`) | V-P2-AMB-1, V-P2-AMB-2, V-P2-AMB-3 |
-| **P2-C** Messaging | `[x]` | §19.11 | Prefer IM live-verify | `message` edit/delete/pin + `sessions_send` run+wait (`2026-10-20k`/`n`/`p`) | V-P2-MSG-1, V-P2-MSG-2, V-P2-MSG-3 |
-| **P2-D1** Media understand | `[x]` | §19.12 D1 | Artifacts (B11) | `view_image` jail + https SSRF + vision + PDF page-range (`2026-10-20l`/`n`/`p`) | V-P2-MEDIA-1 |
-| **P2-E** Helpers | `[x]` | §19.13 | Stable allow-lists from A–C | `spawn_helper` child tool loop; depth 1; Q10 (`2026-10-20m`/`n`) | V-P2-AGENT-1, V-P2-AGENT-2 |
-| **P2-D2** Media generate | `[x]` | §19.12 D2 | Privacy Mode (§19.4) | OpenAI Images + async job / `wait:true` + Owner/Privacy/cap (`2026-10-20o`/`p`) | V-P2-MEDIA-2, V-P2-MEDIA-3 |
-| **P2-E2** Harness sub-agents | `[x]` | §19.13 E2 | P2-E `[x]` | `LocalMeshSubmitter`+`Agent` children; `task` caps; `spawn_helper` via task (`2026-10-20s`) | V-P2-AGENT-3 |
-| **P2-E3** Parent Agent | `[x]` | §19.13 E3 | P2-E2 `[x]` | Parent `Agent.run`; Home Session + full ToolRegistry; `runTurn` fallback (`2026-10-20t`) | V-P2-AGENT-4 |
-| **P2-E4** Plan→execute | `[x]` | §19.13 E4 | P2-E3 `[x]` | Attended complex plan checklist + soft write/admin confirm + hop budget; simple/medium unchanged (`2026-11-03`) | V-P2-AGENT-6, V-P2-AGENT-7, V-P2-AGENT-8 |
-| **P2-F** MCP servers | `[x]` | §9.5h | Design `2026-11-03b` | `McpHub` + Owner RPCs + turn catalogue `mcp__*` + mobile Connections → MCP + compose scenario; V-MCP tests (`2026-11-03b`) | V-MCP-1…V-MCP-6 |
-| **P2-G** Browser observe→act→verify | `[x]` | §9.5g.2 | Design `2026-11-04` | `snapshotId` freshness; `act.verify`; `wait`/`press`; richer snapshot; structured `blocked`; V-OUT-11…15 (`2026-11-04`) | V-OUT-11…V-OUT-15 |
-| **P2-H** Browser form assist | `[x]` | §9.5g.3 | Design `2026-11-04b` **Accepted** / Ship `2026-11-04c`; P2-G `[x]` | Dynamic form card from snapshot (`selection: form`); mobile/desktop fill; one Allow apply; secret one-shot | V-OUT-16…V-OUT-19 |
-| **P2-I** Daily Outbound Assist | `[x]` | §9.5i | Design Ship `2026-11-04d`; P2-H + P2-F `[x]` | Hard stop pay/OTP/CAPTCHA; MCP prefer; `blocked: payment`; `outbound_handoff` https Open card; skills + live scenarios | V-OUT-20…V-OUT-24 |
-| **P2-J** Browser form file upload | `[x]` | §9.5g.3 | Design Ship `2026-11-10`; P2-H `[x]` | `kind: file` + Choose file → jail path; `setInputFiles`; ≤8 MiB mime allow-list; unattended refuse file; mobile/desktop picker | V-OUT-25…V-OUT-27 |
-| **P2-K0** Office Design umbrella | `[x]` | §9.5j | Design `2026-11-10c` | Format matrix + V-OFFICE IDs; MD pivot | V-OFFICE-* (index) |
-| **P2-K1** Generate pptx | `[x]` | §9.5b/j | K0 | `export_document` `pptx` via pptxgenjs | V-OFFICE-1 |
-| **P2-K2** Harden docx/xlsx + md | `[x]` | §9.5b/j | K1 | tables / multi-sheet; `format: md` | V-OFFICE-2, V-OFFICE-3 |
-| **P2-K3** Understand depth | `[x]` | §9.5c/j | K2 | `sheetName` / `slideIndex` / page slice; office skill | V-OFFICE-4, V-OFFICE-5 |
-| **P2-K4** More generate formats | `[x]` | §9.5b/j | K2 | `html` \| `rtf` (odt/epub stay Deferred) | V-OFFICE-2 |
-| **P2-K5** Product + Doc KB bridge | `[x]` | §9.5j | K3 | chips + `promote_knowledge` / `home.promoteKnowledgeFile` | V-OFFICE-6…V-OFFICE-8 |
-| **P2-K6** ODT/ODS/EPUB generate | `[x]` | §9.5b/j | K4 | `export_document` `odt`/`ods`/`epub` (pdf already shipped) | V-OFFICE-9 |
-| **P2-K7** LibreOffice export quality | `[x]` | §9.5b | K6 | Optional local `soffice` convert; JS fallback; Doctor; `engine` arg | V-OFFICE-10 |
-| **P2-K8** Managed LO auto-install | `[x]` | §9.5b | K7 | Silent first-boot download; one-click fallback; Setup/Files why-copy | V-OFFICE-12…14 |
-| **P2-L0** §9.5k Design umbrella | `[x]` | §9.5k | Design `2026-11-12b` | PPT + thin compute Normative; V-OFFICE-15…21 | V-OFFICE-15…21 (index) |
-| **P2-L1** Slide layouts | `[x]` | §9.5k | L0 | Closed layout directives in `exportPptx` | V-OFFICE-15 |
-| **P2-L2** Jail images in pptx | `[x]` | §9.5k | L1 | GFM images via `safeJoin`; caps | V-OFFICE-16 |
-| **P2-L3** Owner template packs | `[x]` | §9.5k | L2 | `templateId` / theme JSON under `templates/office/` | V-OFFICE-17 |
-| **P2-L4** Skill / howto / engine note | `[x]` | §9.5k | L3 | Deck-from-outline; auto→JS when layouts/images | V-OFFICE-18 |
-| **P2-M1** `table_transform` | `[x]` | §9.5k | L4 | Closed ops; `output/tables/`; caps | V-OFFICE-19 |
-| **P2-M2** `chart_table` | `[x]` | §9.5k | M1 | bar\|line\|pie → `output/charts/*.png` | V-OFFICE-20 |
-| **P2-M3** Catalogue + MCP guidance | `[x]` | §9.5k | M2 | Workflow tools + skill/howto MCP-prefer | V-OFFICE-21 |
-| **P2-N0** §9.5k polish Design | `[x]` | §9.5k | Design `2026-11-12d` + dogfood open | quote/comparison + notes + master Normative; V-OFFICE-22…25 | V-OFFICE-22…25 (index) |
-| **P2-N1** Extra layouts | `[x]` | §9.5k | N0 | `quote` \| `comparison` in `exportPptx` | V-OFFICE-22 |
-| **P2-N2** Speaker notes | `[x]` | §9.5k | N0 | `<!-- slide notes: … -->` → `addNotes`; auto→JS | V-OFFICE-23 |
-| **P2-N3** Theme slide master | `[x]` | §9.5k | N0 | `defineSlideMaster` from theme; optional `master.pptx` note | V-OFFICE-24 |
-| **P2-N4** Tests / skill / live-verify | `[x]` | §9.5k | N1–N3 | corpus + skill/howto + `office:live-verify` | V-OFFICE-25 |
-| **P2-O0** Visual fidelity Design | `[x]` | §9.5k | Design `2026-11-12e` | Parse + visual Normative; V-OFFICE-26…29 | V-OFFICE-26…29 (index) |
-| **P2-O1** Quote/comparison parse | `[x]` | §9.5k | O0 | Attribution + header split | V-OFFICE-26, V-OFFICE-27 |
-| **P2-O2** Visual system | `[x]` | §9.5k | O0 | 16:9 type/spacing; section/quote/comparison/chart; presets | V-OFFICE-28 |
-| **P2-O3** Skill / howto / live-verify | `[x]` | §9.5k | O1–O2 | recipes + asserts; regen dogfood deck | V-OFFICE-29 |
-| **P2-O4** Tests | `[x]` | §9.5k | O1–O3 | V-OFFICE-26…29 green | V-OFFICE-26…29 |
-| **P2-P0** Diagram PNG Design | `[x]` | §9.5k | Design `2026-11-12f` | Mermaid/table→PNG Normative; V-OFFICE-30…33 | V-OFFICE-30…33 (index) |
-| **P2-P1** `render_diagram` | `[x]` | §9.5k | P0 | Closed Mermaid → `output/diagrams/*.png` | V-OFFICE-30 |
-| **P2-P2** `render_table` | `[x]` | §9.5k | P0 | Styled GFM table → PNG | V-OFFICE-31 |
-| **P2-P3** Catalogue / skill / live-verify | `[x]` | §9.5k | P1–P2 | fence + howto + embed asserts | V-OFFICE-32, V-OFFICE-33 |
-| **P2-P4** Tests | `[x]` | §9.5k | P1–P3 | V-OFFICE-30…33 green | V-OFFICE-30…33 |
-| **P2-R0** Thin prep Design | `[x]` | §9.5k | Design `2026-11-12g` | Prep ops + pipeline + MCP prefer; V-OFFICE-34…38 | V-OFFICE-34…38 (index) |
-| **P2-R1** Prep ops + CSV | `[x]` | §9.5k | R0 | normalize/filter+/dedupe/rename/top_n/head/tail; quoted CSV newlines | V-OFFICE-34, V-OFFICE-35, V-OFFICE-37 |
-| **P2-R2** `pipeline` | `[x]` | §9.5k | R1 | ordered steps ≤16; no nest | V-OFFICE-36 |
-| **P2-R3** Skill / howto / MCP honesty | `[x]` | §9.5k | R1–R2 | prep recipe + MUST prefer MCP when over core | V-OFFICE-38 |
-| **P2-R4** Tests | `[x]` | §9.5k | R1–R3 | V-OFFICE-34…38 green | V-OFFICE-34…38 |
-| **P2-S0** Local SQL Design detail | `[x]` | §9.5k | Design `2026-11-12i` | Statement allow/deny + paths + RPCs | V-OFFICE-39 (policy) |
-| **P2-S1** Managed DuckDB install | `[x]` | §9.5k | S0 | Owner explicit install; no silent boot; status RPC; Files UI | V-OFFICE-39 |
-| **P2-S2** `sql_load` / `sql_query` + jail | `[x]` | §9.5k | S1 | Caps; path refuse corpus | V-OFFICE-40, V-OFFICE-41 |
-| **P2-S3** Catalogue / prefer order / Privacy | `[x]` | §9.5k | S2 | tools absent until ready; agent order core→SQL→MCP | V-OFFICE-42 |
-| **P2-S4** Skill / Settings / tests | `[x]` | §9.5k | S1–S3 | Doctor + remaining V-IDs | V-OFFICE-43 |
-| **P2-T0** Local Strata Design | `[x]` | §8.5.2 | Design `2026-12-12` | Ports `:18794`; Normative + V-STRATA-* | V-STRATA-* (index) |
-| **P2-T1** strata-control install + CLI | `[x]` | §8.5.2 | T0 | Manifest pin + sha256; JSON CLI adapter; fake-binary tests | V-STRATA-1, V-STRATA-2 |
-| **P2-T2** Catalog + serve + provider | `[x]` | §8.5.2 | T1 | Families; download/start/stop/boot; `envoyhome-strata`; single-local | V-STRATA-3…5, V-STRATA-7 |
-| **P2-T3** Desktop Local Model card | `[x]` | §8.5.2 | T2 | Strata card + i18n + v-ux | V-STRATA-6 |
-| **P2-T4** Doctor + optional live E2E | `[x]` | §8.5.2 | T2–T3 | `STRATA_E2E=1`; embed untouched | V-STRATA-7, V-STRATA-8 |
+| **P2-A** File edit | `[x]` | Design §19.9 | Path jail (B3) done | `edit_file` / `apply_patch` in harness-host; V-P2-EDIT tests green (`2026-10-20i`) | V-P2-EDIT-1, V-P2-EDIT-2 |
+| **P2-B** Ambient | `[x]` | Design §19.10 | ScheduleService + agentTurn (B9.1) | Heartbeat + standing orders + Doctor warn (`2026-10-20j`) | V-P2-AMB-1, V-P2-AMB-2, V-P2-AMB-3 |
+| **P2-C** Messaging | `[x]` | Design §19.11 | Prefer IM live-verify | `message` edit/delete/pin + `sessions_send` run+wait (`2026-10-20k`/`n`/`p`) | V-P2-MSG-1, V-P2-MSG-2, V-P2-MSG-3 |
+| **P2-D1** Media understand | `[x]` | Design §19.12 D1 | Artifacts (B11) | `view_image` jail + https SSRF + vision + PDF page-range (`2026-10-20l`/`n`/`p`) | V-P2-MEDIA-1 |
+| **P2-E** Helpers | `[x]` | Design §19.13 | Stable allow-lists from A–C | `spawn_helper` child tool loop; depth 1; Q10 (`2026-10-20m`/`n`) | V-P2-AGENT-1, V-P2-AGENT-2 |
+| **P2-D2** Media generate | `[x]` | Design §19.12 D2 | Privacy Mode (Design §19.4) | OpenAI Images + async job / `wait:true` + Owner/Privacy/cap (`2026-10-20o`/`p`) | V-P2-MEDIA-2, V-P2-MEDIA-3 |
+| **P2-E2** Harness sub-agents | `[x]` | Design §19.13 E2 | P2-E `[x]` | `LocalMeshSubmitter`+`Agent` children; `task` caps; `spawn_helper` via task (`2026-10-20s`) | V-P2-AGENT-3 |
+| **P2-E3** Parent Agent | `[x]` | Design §19.13 E3 | P2-E2 `[x]` | Parent `Agent.run`; Home Session + full ToolRegistry; `runTurn` fallback (`2026-10-20t`) | V-P2-AGENT-4 |
+| **P2-E4** Plan→execute | `[x]` | Design §19.13 E4 | P2-E3 `[x]` | Attended complex plan checklist + soft write/admin confirm + hop budget; simple/medium unchanged (`2026-11-03`) | V-P2-AGENT-6, V-P2-AGENT-7, V-P2-AGENT-8 |
+| **P2-F** MCP servers | `[x]` | Design §9.5h | Design `2026-11-03b` | `McpHub` + Owner RPCs + turn catalogue `mcp__*` + mobile Connections → MCP + compose scenario; V-MCP tests (`2026-11-03b`) | V-MCP-1…V-MCP-6 |
+| **P2-G** Browser observe→act→verify | `[x]` | Design §9.5g.2 | Design `2026-11-04` | `snapshotId` freshness; `act.verify`; `wait`/`press`; richer snapshot; structured `blocked`; V-OUT-11…15 (`2026-11-04`) | V-OUT-11…V-OUT-15 |
+| **P2-H** Browser form assist | `[x]` | Design §9.5g.3 | Design `2026-11-04b` **Accepted** / Ship `2026-11-04c`; P2-G `[x]` | Dynamic form card from snapshot (`selection: form`); mobile/desktop fill; one Allow apply; secret one-shot | V-OUT-16…V-OUT-19 |
+| **P2-I** Daily Outbound Assist | `[x]` | Design §9.5i | Design Ship `2026-11-04d`; P2-H + P2-F `[x]` | Hard stop pay/OTP/CAPTCHA; MCP prefer; `blocked: payment`; `outbound_handoff` https Open card; skills + live scenarios | V-OUT-20…V-OUT-24 |
+| **P2-J** Browser form file upload | `[x]` | Design §9.5g.3 | Design Ship `2026-11-10`; P2-H `[x]` | `kind: file` + Choose file → jail path; `setInputFiles`; ≤8 MiB mime allow-list; unattended refuse file; mobile/desktop picker | V-OUT-25…V-OUT-27 |
+| **P2-K0** Office Design umbrella | `[x]` | Design §9.5j | Design `2026-11-10c` | Format matrix + V-OFFICE IDs; MD pivot | V-OFFICE-* (index) |
+| **P2-K1** Generate pptx | `[x]` | Design §9.5b/j | K0 | `export_document` `pptx` via pptxgenjs | V-OFFICE-1 |
+| **P2-K2** Harden docx/xlsx + md | `[x]` | Design §9.5b/j | K1 | tables / multi-sheet; `format: md` | V-OFFICE-2, V-OFFICE-3 |
+| **P2-K3** Understand depth | `[x]` | Design §9.5c/j | K2 | `sheetName` / `slideIndex` / page slice; office skill | V-OFFICE-4, V-OFFICE-5 |
+| **P2-K4** More generate formats | `[x]` | Design §9.5b/j | K2 | `html` \| `rtf` (odt/epub stay Deferred) | V-OFFICE-2 |
+| **P2-K5** Product + Doc KB bridge | `[x]` | Design §9.5j | K3 | chips + `promote_knowledge` / `home.promoteKnowledgeFile` | V-OFFICE-6…V-OFFICE-8 |
+| **P2-K6** ODT/ODS/EPUB generate | `[x]` | Design §9.5b/j | K4 | `export_document` `odt`/`ods`/`epub` (pdf already shipped) | V-OFFICE-9 |
+| **P2-K7** LibreOffice export quality | `[x]` | Design §9.5b | K6 | Optional local `soffice` convert; JS fallback; Doctor; `engine` arg | V-OFFICE-10 |
+| **P2-K8** Managed LO auto-install | `[x]` | Design §9.5b | K7 | Silent first-boot download; one-click fallback; Setup/Files why-copy | V-OFFICE-12…14 |
+| **P2-L0** Design §9.5k Design umbrella | `[x]` | Design §9.5k | Design `2026-11-12b` | PPT + thin compute Normative; V-OFFICE-15…21 | V-OFFICE-15…21 (index) |
+| **P2-L1** Slide layouts | `[x]` | Design §9.5k | L0 | Closed layout directives in `exportPptx` | V-OFFICE-15 |
+| **P2-L2** Jail images in pptx | `[x]` | Design §9.5k | L1 | GFM images via `safeJoin`; caps | V-OFFICE-16 |
+| **P2-L3** Owner template packs | `[x]` | Design §9.5k | L2 | `templateId` / theme JSON under `templates/office/` | V-OFFICE-17 |
+| **P2-L4** Skill / howto / engine note | `[x]` | Design §9.5k | L3 | Deck-from-outline; auto→JS when layouts/images | V-OFFICE-18 |
+| **P2-M1** `table_transform` | `[x]` | Design §9.5k | L4 | Closed ops; `output/tables/`; caps | V-OFFICE-19 |
+| **P2-M2** `chart_table` | `[x]` | Design §9.5k | M1 | bar\|line\|pie → `output/charts/*.png` | V-OFFICE-20 |
+| **P2-M3** Catalogue + MCP guidance | `[x]` | Design §9.5k | M2 | Workflow tools + skill/howto MCP-prefer | V-OFFICE-21 |
+| **P2-N0** Design §9.5k polish Design | `[x]` | Design §9.5k | Design `2026-11-12d` + dogfood open | quote/comparison + notes + master Normative; V-OFFICE-22…25 | V-OFFICE-22…25 (index) |
+| **P2-N1** Extra layouts | `[x]` | Design §9.5k | N0 | `quote` \| `comparison` in `exportPptx` | V-OFFICE-22 |
+| **P2-N2** Speaker notes | `[x]` | Design §9.5k | N0 | `<!-- slide notes: … -->` → `addNotes`; auto→JS | V-OFFICE-23 |
+| **P2-N3** Theme slide master | `[x]` | Design §9.5k | N0 | `defineSlideMaster` from theme; optional `master.pptx` note | V-OFFICE-24 |
+| **P2-N4** Tests / skill / live-verify | `[x]` | Design §9.5k | N1–N3 | corpus + skill/howto + `office:live-verify` | V-OFFICE-25 |
+| **P2-O0** Visual fidelity Design | `[x]` | Design §9.5k | Design `2026-11-12e` | Parse + visual Normative; V-OFFICE-26…29 | V-OFFICE-26…29 (index) |
+| **P2-O1** Quote/comparison parse | `[x]` | Design §9.5k | O0 | Attribution + header split | V-OFFICE-26, V-OFFICE-27 |
+| **P2-O2** Visual system | `[x]` | Design §9.5k | O0 | 16:9 type/spacing; section/quote/comparison/chart; presets | V-OFFICE-28 |
+| **P2-O3** Skill / howto / live-verify | `[x]` | Design §9.5k | O1–O2 | recipes + asserts; regen dogfood deck | V-OFFICE-29 |
+| **P2-O4** Tests | `[x]` | Design §9.5k | O1–O3 | V-OFFICE-26…29 green | V-OFFICE-26…29 |
+| **P2-P0** Diagram PNG Design | `[x]` | Design §9.5k | Design `2026-11-12f` | Mermaid/table→PNG Normative; V-OFFICE-30…33 | V-OFFICE-30…33 (index) |
+| **P2-P1** `render_diagram` | `[x]` | Design §9.5k | P0 | Closed Mermaid → `output/diagrams/*.png` | V-OFFICE-30 |
+| **P2-P2** `render_table` | `[x]` | Design §9.5k | P0 | Styled GFM table → PNG | V-OFFICE-31 |
+| **P2-P3** Catalogue / skill / live-verify | `[x]` | Design §9.5k | P1–P2 | fence + howto + embed asserts | V-OFFICE-32, V-OFFICE-33 |
+| **P2-P4** Tests | `[x]` | Design §9.5k | P1–P3 | V-OFFICE-30…33 green | V-OFFICE-30…33 |
+| **P2-R0** Thin prep Design | `[x]` | Design §9.5k | Design `2026-11-12g` | Prep ops + pipeline + MCP prefer; V-OFFICE-34…38 | V-OFFICE-34…38 (index) |
+| **P2-R1** Prep ops + CSV | `[x]` | Design §9.5k | R0 | normalize/filter+/dedupe/rename/top_n/head/tail; quoted CSV newlines | V-OFFICE-34, V-OFFICE-35, V-OFFICE-37 |
+| **P2-R2** `pipeline` | `[x]` | Design §9.5k | R1 | ordered steps ≤16; no nest | V-OFFICE-36 |
+| **P2-R3** Skill / howto / MCP honesty | `[x]` | Design §9.5k | R1–R2 | prep recipe + MUST prefer MCP when over core | V-OFFICE-38 |
+| **P2-R4** Tests | `[x]` | Design §9.5k | R1–R3 | V-OFFICE-34…38 green | V-OFFICE-34…38 |
+| **P2-S0** Local SQL Design detail | `[x]` | Design §9.5k | Design `2026-11-12i` | Statement allow/deny + paths + RPCs | V-OFFICE-39 (policy) |
+| **P2-S1** Managed DuckDB install | `[x]` | Design §9.5k | S0 | Owner explicit install; no silent boot; status RPC; Files UI | V-OFFICE-39 |
+| **P2-S2** `sql_load` / `sql_query` + jail | `[x]` | Design §9.5k | S1 | Caps; path refuse corpus | V-OFFICE-40, V-OFFICE-41 |
+| **P2-S3** Catalogue / prefer order / Privacy | `[x]` | Design §9.5k | S2 | tools absent until ready; agent order core→SQL→MCP | V-OFFICE-42 |
+| **P2-S4** Skill / Settings / tests | `[x]` | Design §9.5k | S1–S3 | Doctor + remaining V-IDs | V-OFFICE-43 |
+| **P2-T0** Local Strata Design | `[x]` | Design §8.5.2 | Design `2026-12-12` | Ports `:18794`; Normative + V-STRATA-* | V-STRATA-* (index) |
+| **P2-T1** strata-control install + CLI | `[x]` | Design §8.5.2 | T0 | Manifest pin + sha256; JSON CLI adapter; fake-binary tests | V-STRATA-1, V-STRATA-2 |
+| **P2-T2** Catalog + serve + provider | `[x]` | Design §8.5.2 | T1 | Families; download/start/stop/boot; `envoyhome-strata`; single-local | V-STRATA-3…5, V-STRATA-7 |
+| **P2-T3** Desktop Local Model card | `[x]` | Design §8.5.2 | T2 | Strata card + i18n + v-ux | V-STRATA-6 |
+| **P2-T4** Doctor + optional live E2E | `[x]` | Design §8.5.2 | T2–T3 | `STRATA_E2E=1`; embed untouched | V-STRATA-7, V-STRATA-8 |
 
 **Ship order:** P2-A → … → P2-R → **P2-S0…S4** (C1 docs with Accept; C3 Deferred) → **P2-T0…T4** (Local Strata).
 
@@ -432,7 +436,7 @@ Stages are roughly sequential. Where two stages can run in parallel, it's marked
 | Deliverable | `packages/memory/src/{standing-store,memory-facade,profile,notes,writer-lock,recall-fts,external-reload,bootstrap-inject}.ts`; `home.getProfile`, `home.updateProfile` (Appendix A.9 supersede-by-key); `home.recall` (keyword/FTS over L2+L3, account-scoped, **CJK-capable tokenizer**); `home.forget`; tools `profile_get`, `profile_update`, `remember`, `recall`, `forget`. Bootstrap inject enforces the **exact** caps of Memory Design §4.2 (L1 4000 / L2 20 000 / L3 20 000 chars — OpenClaw-aligned) and adds the **fixed duty line** when any standing inject is truncated. **Per-account writer lock** at `accounts/<id>/memory/.lock` (or an in-process mutex) — not a `memories/` directory, which does not exist in Design §4.2. **External edit reload** by mtime/hash before inject and before write. |
 | Acceptance | Cross-account recall/forget denied; refresh-after-write works in same session; **V-MEM-11's interleaving test lives here** (concurrent flush + remember cannot corrupt MEMORY.md); truncation flag visible in `home.listMemory` (`truncated: true`); a **Chinese query matches Chinese note content** (V-MEM-13); a rotated `memory/compact/*.md` diary is **not** returned by `recall` as an L3 daily note. |
 | Verification IDs | V-MEM-1, V-MEM-3, V-MEM-4, V-MEM-5, V-MEM-7, V-MEM-10, V-MEM-11, V-MEM-13, V-MEM-17, V-MEM-18. |
-| Risk | Soft loss if model skips `recall` — settings UI must show pending LearnQueue so user can spot it. StandingStore vs L5 backend ownership boundary — keep profile.json **and L2/L3** core-owned; a backend may *read* L2/L3 but must not become their writer (Memory Design §3/§5.3 conflict, resolved in §5.3). **`recall` is FTS-only in v1**, and SQLite FTS5's default tokenizer does not segment CJK — use the `trigram` tokenizer (Hermes precedent: `messages_fts_trigram`) because `preferred_language: zh` is a first-class locale in Design A.9. |
+| Risk | Soft loss if model skips `recall` — settings UI must show pending LearnQueue so user can spot it. StandingStore vs L5 backend ownership boundary — keep profile.json **and L2/L3** core-owned; a backend may *read* L2/L3 but must not become their writer (Memory Design §3/Design §5.3 conflict, resolved in Design §5.3). **`recall` is FTS-only in v1**, and SQLite FTS5's default tokenizer does not segment CJK — use the `trigram` tokenizer (Hermes precedent: `messages_fts_trigram`) because `preferred_language: zh` is a first-class locale in Design A.9. |
 | Depends on | B3 (needs accounts dir layout) |
 
 ### B6 — Providers, harness, chat turn, approvals `[x]` **[parallel-eligible with B7]**
@@ -468,7 +472,7 @@ Stages are roughly sequential. Where two stages can run in parallel, it's marked
 | Deliverable | `packages/memory/src/{session-index,learn-queue,flush,consolidate,compact-diary,taint,provenance}.ts`; tool `session_search`; `home.compactMemory`, `home.listPendingLearns`, `home.acceptLearn`, `home.rejectLearn`; events `home:learn-proposed`, `home:memory-compacted`. Session FTS rows live/die with session retention (same-job purge). Background review defers when local main model is busy (no GPU fight). **Flush per Memory Design §8.1:** L3 allowed only when `trust ∈ {owner,agent}` AND under cap; L2 only if `trust ∈ {owner,agent}` AND under cap; L1 and L7 always → PendingLearn; `untrusted` (incl. every `event-source` turn) → PendingLearn or drop. COMPACT.md rotates (keep last **20 entries or 20 000 chars**, whichever first; older under `memory/compact/`). Provenance on every flush/consolidate/learn write. **PendingLearn cap: 50 per account, expire after 30 days** (Memory Design §4.2). |
 | Acceptance | Cross-account deny; flush runs before compact when enabled, skip does not block; one LearnQueue per account; accept refreshes all sessions; external MEMORY.md edit reloads before inject (no silent clobber); skill unchanged until `acceptLearn`; background review defers when local model busy; rotated `memory/compact/` archives are excluded from the L3 recall corpus. |
 | Verification IDs | V-MEM-2, V-MEM-6, V-MEM-8, V-MEM-9, V-MEM-12, V-MEM-14, V-MEM-15, V-MEM-16, V-MEM-19, V-MEM-20, V-MEM-21, V-LEARN-1, V-LEARN-2, V-LEARN-3. (`V-UX-MEM-1` is a Settings screen → B12.) |
-| Risk | **Concurrent flush + remember must not corrupt MEMORY.md** — single writer lock per account is the contract; test interleavings explicitly (the lock lands in B5, the flush/consolidate writers here). **Pending learn fatigue** — coalesce near-duplicates (same kind + similar diff hash) while queued. **Tainted/untrusted channel content → pending only**; never auto-promote to L1/L2. **A backend must not append to L2/L3** (Memory Design §3 vs §5.3): the core owns those paths; a backend may read them. |
+| Risk | **Concurrent flush + remember must not corrupt MEMORY.md** — single writer lock per account is the contract; test interleavings explicitly (the lock lands in B5, the flush/consolidate writers here). **Pending learn fatigue** — coalesce near-duplicates (same kind + similar diff hash) while queued. **Tainted/untrusted channel content → pending only**; never auto-promote to L1/L2. **A backend must not append to L2/L3** (Memory Design §3 vs Design §5.3): the core owns those paths; a backend may read them. |
 | Depends on | B5 |
 
 ### B9 — Static workflows (matcher + DAG executor) `[x]` **[parallel-eligible with B10]** · V-DAG-4 live model `[ ]`
@@ -478,7 +482,7 @@ Stages are roughly sequential. Where two stages can run in parallel, it's marked
 | Item | Detail |
 |------|--------|
 | Deliverable | `packages/workflows/src/{loader,executor,matcher}.ts` (+ step helpers); `home.listWorkflows`, `home.getWorkflow`, `home.reloadWorkflows`, `home.putWorkflow`, `home.removeWorkflow`, `home.setWorkflowEnabled`, `home.validateWorkflow`, `home.runWorkflow`. Load order: global `workflows/*.yml` first, then `accounts/<id>/workflows/*.yml` overlays (same `id` replaces global). Graph: `nodes`+`edges`+optional `when`/`join`; cycles fail `workflow.cycle`. `llm_fill` / `llm_summarize` are narrow calls — not open tool loops — and go through the **same `provider_handle` + `approval_sink`** as a harness turn (Design §6.1), so a workflow's `tool` node is subject to Design §4.3 risk tiers exactly like a harness tool call. |
-| Acceptance | Keyword match → workflow (no free tool loop); unmatched → harness; tool nodes sandboxed+§4.4; cycle reject; conditional branch; `join: all`; linear YAML still loads; put/validate/test-run from Settings. |
+| Acceptance | Keyword match → workflow (no free tool loop); unmatched → harness; tool nodes sandboxed+Design §4.4; cycle reject; conditional branch; `join: all`; linear YAML still loads; put/validate/test-run from Settings. |
 | Verification IDs | V-DAG-1, V-DAG-2, V-DAG-3, V-DAG-4, V-DAG-5, V-DAG-6, V-DAG-7, V-DAG-8, V-DAG-9, V-DAG-10. |
 | Risk | **The scheduler is new here.** `match.schedule` runs unattended with no turn text, so it must not depend on keywords; `match.event` fires on a **registered** object (Design §5.7.3) and its rendered text is untrusted. **There is still no intent classifier in v1** (Design §8.3, Q3 closed), so `match.keywords` remains the only text trigger — do not write a matcher that requires `match.intents` to be produced by a model, or V-DAG-1/2/4 are unreachable. Keep the matcher conservative: a positive match wins, otherwise the harness. Conditions are static expressions only — never a model-picked next node. |
 | Depends on | B3 (sandbox), B5 (memory reads), B6 (turn pipeline routes here; `provider_handle` + `approval_sink`) |
@@ -533,12 +537,12 @@ Stages are roughly sequential. Where two stages can run in parallel, it's marked
 
 ### B14 — Smart home (MQTT + Home Assistant) `[~]` **[parallel-eligible with B9; after B12 shell]** · live household `[ ]`
 
-**Scope:** Design §5.7. The smart-home surface: a tool bundle, two `kind: "event-source"` channel plugins, example workflows, and §5.7.8 NL control (home-intent routing, bound-only inject, Home chat). **No core device model** (Design §5.7.1). Additive optional `purpose` on existing `home.openSession` only — no new method names. This stage exists because "home agent" without the home is a misnomer (Design §1.1, Design §1.3).
+**Scope:** Design §5.7. The smart-home surface: a tool bundle, two `kind: "event-source"` channel plugins, example workflows, and Design §5.7.8 NL control (home-intent routing, bound-only inject, Home chat). **No core device model** (Design §5.7.1). Additive optional `purpose` on existing `home.openSession` only — no new method names. This stage exists because "home agent" without the home is a misnomer (Design §1.1, Design §1.3).
 
 | Item | Detail |
 |------|--------|
 | Deliverable | `packages/smarthome/src/{ha-client,mqtt-client,object-resolver,safety-class,tools/{ha,mqtt},actuation-journal}.ts` — the `ha_*` (`ha_list_entities`, `ha_get_state`, `ha_list_services`, `ha_call_service`) and `mqtt_*` (`mqtt_subscribe`, `mqtt_read`, `mqtt_publish`) tools, each declaring its Design §4.3.2 tier **and** `idempotent`, and each taking a **resolved object handle** from `object-resolver` (never a raw `entity_id`/topic). `safety-class` implements Design §5.7.2 as data (object class + service deny list + script/scene/button indirection + MQTT allow-list + `neverUnattended`), defaulting unknown to safety-class. `actuation-journal` writes the intent record **before** dispatch and reconciles on restart (Design §5.7.7). `plugins/channel-mqtt/` + `plugins/channel-homeassistant/` as `kind: "event-source"` plugins with **read-only credentials**, `registerSources` inventory, and notification-only `outbound`. `home.listSources`, `home.setSourceBinding`, `home.removeSourceBinding`, `home.listActuations` (Design §3.4, A.3, A.5); `objects.json` registry; **`apps/desktop/src/views/smarthome.tsx`** — the object registry, unbound list, sharing/`neverUnattended` flags, actuation journal and credential warning, added to B12's nav shell (Design §10.1). Doctor hooks for `objects.json` drift, unregistered sources, stale actuation rows and the write-credential warning. Example workflows: morning brief (**`schedule` trigger**) and motion → notify (**`event` trigger**). |
-| Acceptance | **V-HA-1..24** pass (V-CH-8/V-CH-9 belong to B7). Specifically: a topic/state event opens a turn **only** for the bound account and **only** for a source registered by that plugin instance; an unbound object opens none; **every** object access — reads included — goes through `resolveObject`, and a foreign object fails `envoyhome.object_not_bound`; attended standard actuation uses **`attendedAllow`** (no card; Design `2026-12-15s`); **`restricted` denies** actuation; exec/network tools still block on unattended without grant; unattended actuation without a grant fails closed (`envoyhome.actuation_not_granted`); a broad grant is refused (`envoyhome.grant_too_broad`); the safety class is refused at creation **and** dispatch (`envoyhome.actuation_never_unattended`) and the whole Appendix C.4 corpus is denied; non-idempotent services are refused unattended; the journal has an intent record for every dispatch and reconciles `pending` records after a crash without re-issuing; Connections → Home Assistant or MQTT binds an unbound object, refuses `shared` on a presence class, and toggles `neverUnattended` without editing files (V-UX-6), and when approval is required an actuation renders its **target summary** (V-UX-7); **§5.7.8** home-intent routing keeps `ha_*`/`mqtt_*` off general Chat unless home-related (V-HA-21), bound-only inject is capped (V-HA-22), Home chat (`purpose: "home"`) works (V-HA-23, V-UX-8), and ambiguous intent does not actuate (V-HA-24); object state reaches no store outside Design §5.7.4; tokens never surface in reads or logs; with the broker down a local turn still works and actuation fails closed with a classified error. |
+| Acceptance | **V-HA-1..24** pass (V-CH-8/V-CH-9 belong to B7). Specifically: a topic/state event opens a turn **only** for the bound account and **only** for a source registered by that plugin instance; an unbound object opens none; **every** object access — reads included — goes through `resolveObject`, and a foreign object fails `envoyhome.object_not_bound`; attended standard actuation uses **`attendedAllow`** (no card; Design `2026-12-15s`); **`restricted` denies** actuation; exec/network tools still block on unattended without grant; unattended actuation without a grant fails closed (`envoyhome.actuation_not_granted`); a broad grant is refused (`envoyhome.grant_too_broad`); the safety class is refused at creation **and** dispatch (`envoyhome.actuation_never_unattended`) and the whole Appendix C.4 corpus is denied; non-idempotent services are refused unattended; the journal has an intent record for every dispatch and reconciles `pending` records after a crash without re-issuing; Connections → Home Assistant or MQTT binds an unbound object, refuses `shared` on a presence class, and toggles `neverUnattended` without editing files (V-UX-6), and when approval is required an actuation renders its **target summary** (V-UX-7); **Design §5.7.8** home-intent routing keeps `ha_*`/`mqtt_*` off general Chat unless home-related (V-HA-21), bound-only inject is capped (V-HA-22), Home chat (`purpose: "home"`) works (V-HA-23, V-UX-8), and ambiguous intent does not actuate (V-HA-24); object state reaches no store outside Design §5.7.4; tokens never surface in reads or logs; with the broker down a local turn still works and actuation fails closed with a classified error. |
 | Verification IDs | V-HA-1 … V-HA-24, V-SEC-11, **V-UX-6, V-UX-7, V-UX-8** (smart-home screen, actuation Approvals, Home chat — owned here). |
 | Risk | **Actuation is the highest-consequence tool call in the product.** Hence R13, the `admin` tier, the data-driven safety **class** (Design §5.7.2 — a regex was tried and withdrawn: it missed `alarm_control_panel.alarm_disarm`, garage/`cover.*`, `lock.open`, all MQTT, and every script/scene/button indirection), the resolver chokepoint for reads as well as writes, and the actuation journal. **Second: presence leakage** — motion/lock/camera state reveals whether anyone is home; Design §5.7.4 names every store, event turns are privacy-tagged local, and event bodies are untrusted input to the *tool gate* too. **Third: the plugin holds credentials** — an `event-source` plugin gets a **read-only** credential and its `outbound` is notification-only, because a plugin that can publish bypasses the gate entirely. **Fourth: scope creep into a hub** — do not grow a device model, a broker, or radio support in v1 (Design §5.7.1, Design §19.8). |
 | Depends on | B3 (bindings, layout), B6 (tool catalogue + approvals/grants + risk tiers), B7 (Channel SDK + loader + `setChannelConfig`), B9 (workflows for automations), B12 (`smarthome` Settings screen) |
@@ -547,7 +551,7 @@ Stages are roughly sequential. Where two stages can run in parallel, it's marked
 
 ## 4. Verification ID index
 
-Every verification ID from Design §3.6, §3.7, §4.5, §5.6, **§5.7.6**, §6.4, §7.3, §8.4, §9.6, §10.3, §19.6 and Memory Design §16, mapped to **exactly one** owning stage. One ID → one stage is the rule: if an ID needs work from two subsystems, the *later* stage owns it and the earlier one is listed as a dependency, not a co-owner.
+Every verification ID from Design §3.6, Design §3.7, Design §4.5, Design §5.6, **Design §5.7.6**, Design §6.4, Design §7.3, Design §8.4, Design §9.6, Design §10.3, Design §19.6 and Memory Design §16, mapped to **exactly one** owning stage. One ID → one stage is the rule: if an ID needs work from two subsystems, the *later* stage owns it and the earlier one is listed as a dependency, not a co-owner.
 
 | ID | Owning stage | Test fixture (initial) |
 |----|--------------|------------------------|
@@ -569,15 +573,15 @@ Every verification ID from Design §3.6, §3.7, §4.5, §5.6, **§5.7.6**, §6.4
 | V-SEC-6 | **B12** | Settings creates account + binding with no raw config edit |
 | V-SEC-11 | **B14** | an account-scoped caller cannot read another account's object names (`home.listSources`, `getChannelStatus.unboundSources`) |
 | V-SEC-12 | **B2** | the HTTP hatch resolves the account from a binding; a client-supplied `accountId` cannot open a turn for an unbound account |
-| V-SEC-13 | **B12** (workspace; Design §4.2.1) | workspace path jail: no escape from `hostPath`; raw absolutes refused; unset ⇒ `workspace/…` fails |
-| V-SEC-14 | **B12** (workspace) | workspace set/clear refused for non-Owner devices; household Owner (or loopback) may set any profile |
-| V-SEC-15 | **B4** (Household Owner §4.1.1) | exactly one `ownerAccountId`; first account = Owner; delete Owner without transfer fails; transfer leaves one Owner |
+| V-SEC-13 | **B12** | workspace path jail: no escape from `hostPath`; raw absolutes refused; unset ⇒ `workspace/…` fails |
+| V-SEC-14 | **B12** | workspace set/clear refused for non-Owner devices; household Owner (or loopback) may set any profile |
+| V-SEC-15 | **B4** | exactly one `ownerAccountId`; first account = Owner; delete Owner without transfer fails; transfer leaves one Owner |
 | V-SEC-16 | **B4** | non-Owner device cannot Owner-scope; Owner-bound device can over mesh; `ownerTrusted` alone insufficient |
 | V-SEC-17 | **B4** | member list/revoke own grants only; Owner may revoke any seat’s grant |
 | V-SEC-18 | **B4** | member `updateAccount` own displayName/locale OK; `toolPolicy` Owner-only |
 | V-SEC-19 | **B4** | Owner dual-bind refused (`owner_bind_exclusive`) |
 | V-SEC-20 | **B12** | filesystem-root workspace only for Owner seat |
-| V-SEC-21 | **B4** / **B5** | member paired memory `untrusted`; Owner-seat paired `owner` |
+| V-SEC-21 | **B4** | member paired memory `untrusted`; Owner-seat paired `owner` |
 | V-CH-1 | **B7** | Telegram demo + HTTP hatch share one inbound/outbound contract |
 | V-CH-2 | **B7** | unknown sender denied/paired |
 | V-CH-3 | **B7** | outbound cannot target another account's thread via `rawRef` spoofing |
@@ -799,10 +803,27 @@ Every verification ID from Design §3.6, §3.7, §4.5, §5.6, **§5.7.6**, §6.4
 | V-P2-AGENT-4 | **P2-E3** | parent Agent path; tools via ApprovalSink; transcript durable; task depth-1; native `tool_calls`/`tool_use` (Design §19.13 E3 / `2026-12-15`) |
 | V-P2-AGENT-9 | **P2-E3** | `runTurn` native tools + Anthropic wire; `toolInvokeStyle` on turn deltas; Doctor `agent.tool_wire` (Design §19.13 E3 `2026-12-15`) |
 | V-P2-AGENT-10 | **P2-E3** | native catalogue from `home.listWorkflowTools` metadata; fence/native same allow-list; token/MCP budget (Design §19.13 `2026-12-15d`) |
-| V-HA-25 | **P2-E3** (with §5.7.8) | native wire HA read vs actuation gate; general-Chat home turns omit actuation unless `toolLoop` / `plannedTools` (Design `2026-12-15d`) |
+| V-HA-25 | **P2-E3** | native wire HA read vs actuation gate; general-Chat home turns omit actuation unless `toolLoop` / `plannedTools` (Design `2026-12-15d`) |
 | V-P2-AGENT-5 | **P2-E3** | long-task: parent default iterations; attended silent `maxContinuationPhases` (default 2); schedule `maxToolRounds` enforced + phases `0`; attended continue cue + one auto-hop (Design §19.13 / `2026-10-27` / `2026-11-23`) |
 | V-P2-AGENT-6, V-P2-AGENT-7, V-P2-AGENT-8 | **P2-E4** | plan-execute: simple/medium corpus; write/admin confirm; attended hop budget / unattended no-op (Design §19.13 E4 / `2026-11-03`) |
 | Design Appendix C.2 (pre-MVP floor) | **B0–B14 (gate)** | every C.2 row green, including the smart-home safety IDs (V-HA-4/5/7/8/11/13/14/19) in the every-PR `smarthome` suite |
+
+| V-CRON-1 | **B9** | fake clock: due job fires; one-shot disables after fire |
+| V-CRON-2 | **B9** | multi-locale paraphrase corpus → identical whenInstant |
+| V-CRON-3 | **B9** | propose without confirm does not fire |
+| V-CRON-4 | **B9** | missed admin/workflow job with missPolicy=skip does not catch-up-actuate |
+| V-CRON-5 | **B9** | IANA TZ + DST next cron after spring-forward |
+| V-CRON-6 | **B9** | home:schedule-fired emitted with jobId + status |
+| V-CRON-13 | **B9** | clientContext.clientNow within skew used for NL; beyond → host clock |
+| V-CRON-14 | **B9** | clientContext.location injects turn-only; never auto-writes standing memory |
+| V-LLM-5 | **B6** | with auto-switch off, turns use defaultProviderId |
+| V-LLM-6 | **B6** | home:route-decided emitted with providerId and reason |
+| V-UX-13 | **B12** | Schedules chat opens from shell; purpose=schedules; session per profile |
+| V-UX-14 | **B12** | Chat choice cards: selection one/many/text + choice RPCs/events |
+| V-KB-5 | **KB-P3** | hybrid / FTS degrade; embed off search still works |
+| V-KB-6 | **KB-P3** | auto-inject respects knowledgeInjectBudget and label |
+| V-KY-5 | **KB-P5** | budgeted episodic auto-inject; label present |
+| V-KY-7 | **KB-P4** | PendingLearn path when candidate conflicts with L1/L2 |
 
 **Not owned by any single v1 stage, on purpose:** `V-P2-MOB-1` and `V-P2-HA-*` remain Design §19.6 Phase 2 (unowned for v1). **V-P2-PRIV-*** owned by **P2-PRIV** (`2026-11-10j`). **P2-A…E** IDs are owned by the Phase 2 epics above — still **not** claimable for v1 / B0–B14.
 
@@ -912,15 +933,15 @@ The rest, with the source risk each closes:
 
 | Rule | Closes |
 |------|--------|
-| R4 watchdog signals OR | Watchdog signals ANDing (§5.2) |
-| R5 RPC timeout > retry budget | WS RPC timeout < retry budget (§5.1) |
-| R6 UI hints from classified errors | Error-string regex in the UI (§5.3) |
-| R7 Settings reads RESOLVED config | Persisted-config-only forms (§5.3) |
-| R8 drain helpers for fire-and-forget tests | Suite-only test failures (§5.2) |
-| R9 `CI=true` after pnpm, not before | pnpm strict-mode trap, plus the non-interactive purge deadlock (§5.7) |
-| R10 one compatibility mechanism, separate from on-disk migrations | The Q1-vs-`apiVersion` ambiguity (§5.6, Design §3.7) |
-| R11 one family envelope, defined in `@envoymesh/protocol` | Second-wrapper drift (§5.1, Design §3.1) |
-| R12 plugin lifecycle vs daemon restart | Orphaned/duplicated plugins on restart (§5.5) |
+| R4 watchdog signals OR | Watchdog signals ANDing (Design §5.2) |
+| R5 RPC timeout > retry budget | WS RPC timeout < retry budget (Design §5.1) |
+| R6 UI hints from classified errors | Error-string regex in the UI (Design §5.3) |
+| R7 Settings reads RESOLVED config | Persisted-config-only forms (Design §5.3) |
+| R8 drain helpers for fire-and-forget tests | Suite-only test failures (Design §5.2) |
+| R9 `CI=true` after pnpm, not before | pnpm strict-mode trap, plus the non-interactive purge deadlock (Design §5.7) |
+| R10 one compatibility mechanism, separate from on-disk migrations | The Q1-vs-`apiVersion` ambiguity (Design §5.6, Design §3.7) |
+| R11 one family envelope, defined in `@envoymesh/protocol` | Second-wrapper drift (Design §5.1, Design §3.1) |
+| R12 plugin lifecycle vs daemon restart | Orphaned/duplicated plugins on restart (Design §5.5) |
 | R13 physical actuation is `admin`, never implicitly granted | The smart-home surface: object state changes need an attended approval or a matching grant, and the safety class is never grant-satisfiable (Design §5.7.2, Design §5.7.7) |
 
 ---
@@ -940,13 +961,13 @@ A new engineer should be able to land a green PR on day one. Concrete path (post
    ```
    The reply is `{"id":"1","result":{…,"methods":[…]}}` (Design §3.1 envelope).
 6. Settings UI: `pnpm --filter @envoyhome/desktop tauri:dev` (daemon must already be running), or open the bundled static shell under `apps/desktop/ui-dist/` after `pnpm --filter @envoyhome/desktop build`.
-7. Before claiming a release bar: read **§1.1** and the checklist in [`tests/manual/v1-smoke.md`](../tests/manual/v1-smoke.md).
+7. Before claiming a release bar: read **Design §1.1** and the checklist in [`tests/manual/v1-smoke.md`](../tests/manual/v1-smoke.md).
 
 A new engineer should **not** need to read Design front-to-back. They should read:
 - README.md (top-level) — 30 sec.
-- **This doc §1.1** (status / next steps) — 5 min.
+- **This doc Design §1.1** (status / next steps) — 5 min.
 - Design §3 (`home.*` RPC envelope) — 5 min.
-- The area they're changing (§3 stage + §4 IDs) — 15 min.
+- The area they're changing (Design §3 stage + Design §4 IDs) — 15 min.
 
 If they're working on memory, additionally: Memory Design §4 (layers) + Memory Design §8 (flush) + Memory Design §10 (LearnQueue) — 15 min.
 
@@ -975,7 +996,7 @@ v1 MVP is "done" when **all** of the following hold (mirrors Design §21). Check
 1. `[~]` All Build Stages **B0–B14** closed (code `[x]`; full every-ID e2e optional until you require it for tag).
 2. `[~]` Normative verification IDs green for suite cadence; smart-home safety IDs every-PR (Appendix C.2/C.4).
 3. `[x]` `pnpm test` covers protocol, daemon, smarthome fake/fixture + C.4, security corpus; e2e-mesh/smarthome nightly backlog.
-4. `[x]` Manual §10.2 eight flows — `smoke-v1` 8/8; live Telegram/phone/MQTT deferred by product order ([`tests/manual/v1-smoke.md`](../tests/manual/v1-smoke.md)).
+4. `[x]` Manual Design §10.2 eight flows — `smoke-v1` 8/8; live Telegram/phone/MQTT deferred by product order ([`tests/manual/v1-smoke.md`](../tests/manual/v1-smoke.md)).
 5. `[x]` `home.doctor` fresh (`pnpm doctor:fresh`).
 6. `[x]` HomeClaw migrate dry-run on fixture (`pnpm doctor:homeclaw`); real `~/.homeclaw` operator-optional.
 7. `[x]` Tauri macOS build (`pnpm desktop:tauri:build`).
@@ -987,7 +1008,7 @@ When (1)–(8) are honestly `[x]`, tag `v1.0.0`. Post-tag product order: desktop
 
 ## 9. What this doc does **not** cover
 
-- Phase 2 Normative narrative — Design §19 owns this (including §19.9–§19.13). This Plan owns **epic order, verify-ID ownership, and soft-risk rows** for P2-A…E after Accept.
+- Phase 2 Normative narrative — Design §19 owns this (including Design §19.9–Design §19.13). This Plan owns **epic order, verify-ID ownership, and soft-risk rows** for P2-A…E after Accept.
 - Normative re-designs — Design owns this.
 - Memory layer depth beyond what B5/B8 implement — Memory Design owns this.
 - Peer-research fitness updates — `analysis/synthesis.md` and Design §13.1 own this.
@@ -1003,17 +1024,17 @@ If you need to change the answer to "in what order we build," edit this doc and 
 | Date | Change |
 |------|--------|
 | 2026-12-14 | **Strata UX (V-LLM-13):** Start-only select-as-local UI; `stopStrata` deselects provider; Stop when running+selected. Aligns Design `2026-12-14`. |
-| 2026-12-13r | **Protocol catalogue hygiene:** `home:strata-progress` + §4.3.1 for `repairStrataAccess` / `putUnattendedGrants`. Aligns Design `2026-12-13r`. |
+| 2026-12-13r | **Protocol catalogue hygiene:** `home:strata-progress` + Design §4.3.1 for `repairStrataAccess` / `putUnattendedGrants`. Aligns Design `2026-12-13r`. |
 | 2026-12-13q | **Mobile LLM Settings:** Models provider CRUD/keys + Strata Start/Use; Routing soft-fallback UX. Aligns Design `2026-12-13q`. |
 | 2026-12-13p | **V-LLM-12/13 hygiene:** sticky mid-turn fallback, route-decided on change, shared Local only, single leave RPC, Smart Routing health probe, Used badge, mobile offer. Aligns Design `2026-12-13p`. |
 | 2026-12-13o | **V-LLM-13:** Owner Strata Start selects as local + offers Local only. Aligns Design `2026-12-13o`. |
-| 2026-12-13m | **§8.5 / §8.2:** Desktop Local-only offer after select-as-local + **V-LLM-13** (B12). Aligns Design `2026-12-13m`. |
-| 2026-12-13k | **§8.2 preset catalog refresh** (MiniMax M4, OpenAI 6.3 Astra, GLM 5.4, Qwen4, Kimi K3.1 Pro, …). Aligns Design `2026-12-13k`. |
-| 2026-12-13j | **§8.3 / V-LLM-12 hygiene:** vision hard-filters always-on + explicit capability; Chat chip session/recovery; listProviders local health probe; Strata WS fallback. Aligns Design `2026-12-13j`. |
-| 2026-12-13i | **§8.2:** Local-only cloud soft-fallback (default on) + V-LLM-12. Aligns Design `2026-12-13i`. |
-| 2026-12-13h | **§8.5.2 Hygiene:** Strata pack source failover (cn ModelScope→hf-mirror→HF; global HF→hf-mirror→ModelScope). Aligns Design `2026-12-13h`. |
-| 2026-12-13c | **§8.5 llama Hygiene:** watchdog, detached enable, CUDA→CPU fallback, ModelScope curated URLs, engine-chat.lock. Aligns Design `2026-12-13c`. |
-| 2026-12-13b | **§8.5 llama Hygiene:** Mesh Phase 54 pins + CN mirrors + GGUF verify + borrowed `:18792` + size-scaled ready timeout. Aligns Design `2026-12-13b`. |
+| 2026-12-13m | **Design §8.5 / Design §8.2:** Desktop Local-only offer after select-as-local + **V-LLM-13** (B12). Aligns Design `2026-12-13m`. |
+| 2026-12-13k | **Design §8.2 preset catalog refresh** (MiniMax M4, OpenAI 6.3 Astra, GLM 5.4, Qwen4, Kimi K3.1 Pro, …). Aligns Design `2026-12-13k`. |
+| 2026-12-13j | **Design §8.3 / V-LLM-12 hygiene:** vision hard-filters always-on + explicit capability; Chat chip session/recovery; listProviders local health probe; Strata WS fallback. Aligns Design `2026-12-13j`. |
+| 2026-12-13i | **Design §8.2:** Local-only cloud soft-fallback (default on) + V-LLM-12. Aligns Design `2026-12-13i`. |
+| 2026-12-13h | **Design §8.5.2 Hygiene:** Strata pack source failover (cn ModelScope→hf-mirror→HF; global HF→hf-mirror→ModelScope). Aligns Design `2026-12-13h`. |
+| 2026-12-13c | **Design §8.5 llama Hygiene:** watchdog, detached enable, CUDA→CPU fallback, ModelScope curated URLs, engine-chat.lock. Aligns Design `2026-12-13c`. |
+| 2026-12-13b | **Design §8.5 llama Hygiene:** Mesh Phase 54 pins + CN mirrors + GGUF verify + borrowed `:18792` + size-scaled ready timeout. Aligns Design `2026-12-13b`. |
 | 2026-12-13a | **V-STRATA-1 Hygiene:** CDN control archives `cdn-trusted` (HTTPS+size; Adapt Mesh); GitHub/proxy remain sha256 fail-closed. Aligns Design `2026-12-13a`. |
 | 2026-12-13 | **Product 0.6.0:** ship P2-T Local Strata (desktop Settings + daemon `:18794`). Mobile store not required (thin client). Aligns Design `2026-12-13`. |
 | 2026-12-12 | **P2-T Local Strata:** Design §8.5.2 + epic P2-T0…T4 + V-STRATA-1…8. Home Strata on `:18794` (Adapt Mesh Phase 71). Aligns Design `2026-12-12`. |
@@ -1033,33 +1054,33 @@ If you need to change the answer to "in what order we build," edit this doc and 
 | 2026-11-12e | **P2-O opened:** visual fidelity board O0–O4; V-OFFICE-26…29. Aligns Design `2026-11-12e`. |
 | 2026-11-12d | **P2-N opened:** board N0–N4 (quote/comparison, speaker notes, theme master); V-OFFICE-22…25. Aligns Design `2026-11-12d`. |
 | 2026-11-12c | **Office dogfood gate:** `pnpm office:live-verify` + [`docs/office-live-verify.md`](../docs/office-live-verify.md); P2-N deferred until decks feel too thin; heavy BI = Owner MCP. |
-| 2026-11-12b | **P2-L→M shipped:** §9.5k Office presentation + thin compute (`table_transform` / `chart_table`); V-OFFICE-15…21 green. Aligns Design `2026-11-12b`. |
+| 2026-11-12b | **P2-L→M shipped:** Design §9.5k Office presentation + thin compute (`table_transform` / `chart_table`); V-OFFICE-15…21 green. Aligns Design `2026-11-12b`. |
 | 2026-11-11e | **Stage E:** `extractBackend`/`serpBrowserEngine`/`managedEngine` default `auto`; Obscura-first with fetch/Chromium fallback; V-OUT-34. Aligns Design `2026-11-11e`. |
 | 2026-11-11 | **Stage D:** desktop bundles pinned Obscura; managed silent first-boot under `stateDir/obscura/`; `obscura:fetch` / `obscura:fetch:all`; V-OUT-33. Aligns Design `2026-11-11`. |
 | 2026-11-10r | **Stage B+C:** `serpBrowserEngine` + `managedEngine` (defaults chromium); Owner select Obscura for SERP HTML / managed CDP; V-OUT-31/32. Appendix C.5 still gates **default flip**. Aligns Design `2026-11-10r`. |
-| 2026-11-10q | **§9.5f.2 Stage A:** `extractBackend` fetch\|obscura (default fetch); Obscura dig soft-fail + install hint; V-OUT-30. Aligns Design `2026-11-10q`. |
+| 2026-11-10q | **Design §9.5f.2 Stage A:** `extractBackend` fetch\|obscura (default fetch); Obscura dig soft-fail + install hint; V-OUT-30. Aligns Design `2026-11-10q`. |
 | 2026-12-15t | **Approvals hardening:** `restrictedDeniesTool` for `admin`/`sensitive`; approval waiter before UI emit; Plan B14 acceptance aligned with `attendedAllow` (`2026-12-15s`). |
-| 2026-11-10p | **§9.5f.2/§9.5f.3:** `web_extract` + Owner-optional `web_research` (digDepth). Aligns Design `2026-11-10p`. V-OUT-28/29. |
-| 2026-11-10o | **§9.5f.1 default browser fallback:** `fallback: "browser"` by default; unready API primary → SERP. Aligns Design `2026-11-10o`. |
-| 2026-11-10n | **§9.5f browser-primary:** `provider: "browser"` searches Bing/Google/Baidu directly (no DDG first). Desktop + mobile dropdown. Aligns Design `2026-11-10n`. |
-| 2026-11-10m | **§9.5f.1 Baidu SERP + engine UI:** `browserEngines` adds `baidu`; desktop + mobile Web search checkboxes. Aligns Design `2026-11-10m`. Default still Bing→Google. |
+| 2026-11-10p | **Design §9.5f.2/Design §9.5f.3:** `web_extract` + Owner-optional `web_research` (digDepth). Aligns Design `2026-11-10p`. V-OUT-28/29. |
+| 2026-11-10o | **Design §9.5f.1 default browser fallback:** `fallback: "browser"` by default; unready API primary → SERP. Aligns Design `2026-11-10o`. |
+| 2026-11-10n | **Design §9.5f browser-primary:** `provider: "browser"` searches Bing/Google/Baidu directly (no DDG first). Desktop + mobile dropdown. Aligns Design `2026-11-10n`. |
+| 2026-11-10m | **Design §9.5f.1 Baidu SERP + engine UI:** `browserEngines` adds `baidu`; desktop + mobile Web search checkboxes. Aligns Design `2026-11-10m`. Default still Bing→Google. |
 | 2026-11-10l | **Mobile live-verify PASS:** soft-disconnect push token retain unit-verified; checklist + claim sheet updated — [`docs/mobile-live-verify.md`](../docs/mobile-live-verify.md). Store/TestFlight still external. |
 | 2026-11-10k | **P2-AUTO shipped:** Skills → Scenes (desktop + mobile); templates → `scene:*` standing orders; presence templates require Privacy Mode. V-UX-15. Aligns Design `2026-11-10k`. |
 | 2026-11-10j | **P2-PRIV shipped:** `home.getPrivacyMode` / `home.setPrivacyMode`; Settings Models→Routing; V-P2-PRIV-1/2 ownership; claim-sheet silence lifted for Privacy Mode. Aligns Design `2026-11-10j`. |
 | 2026-11-10b | **P2-J follow-through:** magic/MIME refuse; `multiple` paths; jail browse UI; R3 mounts on file apply. Aligns Design `2026-11-10b`. |
-| 2026-11-10 | **P2-J shipped:** §9.5g.3 file upload — `kind: file`, jail path + `setInputFiles`, ≤8 MiB mime allow-list, unattended refuse; V-OUT-25…27. Aligns Design `2026-11-10`. |
-| 2026-11-04d | **P2-I shipped:** §9.5i Daily Outbound Assist — hard stop pay/OTP/CAPTCHA; MCP prefer; `outbound_handoff`; V-OUT-20…24. Aligns Design `2026-11-04d`. |
-| 2026-11-04c | **P2-H shipped:** §9.5g.3 form card + `propose_form`/`apply_form`; V-OUT-16…19. Aligns Design `2026-11-04c`. |
-| 2026-11-04b | **P2-H Normative board:** §9.5g.3 browser form assist (dynamic fields card; login ⊂ forms); epic `[ ]` pending Owner Accept; V-OUT-16…19. Aligns Design `2026-11-04b`. |
-| 2026-11-04 | **P2-G shipped:** §9.5g.2 observe→act→verify (`snapshotId`, `verify`, `wait`/`press`, `blocked`); V-OUT-11…15. Aligns Design `2026-11-04`. |
-| 2026-11-03b | **P2-F shipped:** §9.5h MCP Owner-add + Test; `McpHub`/RPCs/turn/`mcp__*`; mobile Connections → MCP; V-MCP-1…6. Aligns Design `2026-11-03b`. |
-| 2026-12-15p | **B9 §7.2.3 UX:** session meta fallback, open-in-workflows toast/snackbar, V-DAG-11. Aligns Design `2026-12-15p`. |
-| 2026-12-15o | **B9 §7.2.3:** `home.putWorkflowFromTurn`, trace archive, materialize add-ons (UI toast/chat menu). Aligns Design `2026-12-15o`. |
-| 2026-12-15n | **B9 §7.2.2:** attended workflow auto-save from tool trace (`workflowAutoSaveFromAgent` via `home.setMemorySettings`); V-DAG-10. Aligns Design `2026-12-15n`. |
+| 2026-11-10 | **P2-J shipped:** Design §9.5g.3 file upload — `kind: file`, jail path + `setInputFiles`, ≤8 MiB mime allow-list, unattended refuse; V-OUT-25…27. Aligns Design `2026-11-10`. |
+| 2026-11-04d | **P2-I shipped:** Design §9.5i Daily Outbound Assist — hard stop pay/OTP/CAPTCHA; MCP prefer; `outbound_handoff`; V-OUT-20…24. Aligns Design `2026-11-04d`. |
+| 2026-11-04c | **P2-H shipped:** Design §9.5g.3 form card + `propose_form`/`apply_form`; V-OUT-16…19. Aligns Design `2026-11-04c`. |
+| 2026-11-04b | **P2-H Normative board:** Design §9.5g.3 browser form assist (dynamic fields card; login ⊂ forms); epic `[ ]` pending Owner Accept; V-OUT-16…19. Aligns Design `2026-11-04b`. |
+| 2026-11-04 | **P2-G shipped:** Design §9.5g.2 observe→act→verify (`snapshotId`, `verify`, `wait`/`press`, `blocked`); V-OUT-11…15. Aligns Design `2026-11-04`. |
+| 2026-11-03b | **P2-F shipped:** Design §9.5h MCP Owner-add + Test; `McpHub`/RPCs/turn/`mcp__*`; mobile Connections → MCP; V-MCP-1…6. Aligns Design `2026-11-03b`. |
+| 2026-12-15p | **B9 Design §7.2.3 UX:** session meta fallback, open-in-workflows toast/snackbar, V-DAG-11. Aligns Design `2026-12-15p`. |
+| 2026-12-15o | **B9 Design §7.2.3:** `home.putWorkflowFromTurn`, trace archive, materialize add-ons (UI toast/chat menu). Aligns Design `2026-12-15o`. |
+| 2026-12-15n | **B9 Design §7.2.2:** attended workflow auto-save from tool trace (`workflowAutoSaveFromAgent` via `home.setMemorySettings`); V-DAG-10. Aligns Design `2026-12-15n`. |
 | 2026-12-18 | **Product 0.7.2:** Home tool input/output contracts + failure classes; optional null omitted; pin envoy-harness. Aligns Design `2026-12-18` (0.7.2 row). |
 | 2026-12-17 | **Product 0.7.1:** schedule approval UX — session armed ledger, NL mutation short-circuit, affirm fail-closed copy. Aligns Design `2026-12-17` (0.7.1 row). |
 | 2026-12-15f | **Product 0.7.0:** ship P2-E3 native tools + per-turn catalogue + hygiene (mix-router `auto_switch`, schedule `stop` drain, MCP wire registration). Aligns Design `2026-12-15f`. |
-| 2026-12-15e | **Product priority:** agent + workflows over HA on default turns; §1.3 execution stack. Aligns Design `2026-12-15e`. |
+| 2026-12-15e | **Product priority:** agent + workflows over HA on default turns; Design §1.3 execution stack. Aligns Design `2026-12-15e`. |
 | 2026-12-15d | **P2-E3 refine:** per-turn native catalogue from workflow metadata; HA read/actuation native gate; `runTurn` limits (`task` optional, no `suggest_follow_ups`, no multi-hop fallback). V-P2-AGENT-10, V-HA-25. Aligns Design `2026-12-15d`. |
 | 2026-12-15 | **P2-E3 tool parity:** native OpenAI + Anthropic tools on parent `HomeModelAdapter` and `runTurn`; fence fallback; `toolInvokeStyle`; V-P2-AGENT-9. Aligns Design `2026-12-15`. |
 | 2026-11-03 | **P2-E4 shipped:** attended plan→execute; V-P2-AGENT-6/7/8; simple/medium non-regression. Aligns Design `2026-11-03`. |
@@ -1072,11 +1093,11 @@ If you need to change the answer to "in what order we build," edit this doc and 
 | 2026-10-25b | **KB-P1…P5 shipped:** section FTS + `knowledge_search`; Home embed `:18793` (+ mock); hybrid RRF; KnowYou ADD\|SUPERSEDE\|SKIP + summarize on consolidate; optional auto-inject + standing filter. Board checkboxes `[x]`; V-KB/V-KY/V-EMB tests. |
 | 2026-10-25a | **Design lock:** [`EnvoyHome-Knowledge-RAG-Design.md`](EnvoyHome-Knowledge-RAG-Design.md) — Doc KB + KnowYou + Home embed `:18793`; ground-truth links; epic staging TBD (V-KB/V-KY/V-EMB). Aligns Design / Memory Design `2026-10-25`. |
 | 2026-10-25 | **Test infra:** agent scenario catalogue (Schedule + General) — V-AGENT-SCENARIO-1 deterministic CI; V-AGENT-SCENARIO-2 optional live eval. No Design Normative change. |
-| 2026-10-22e | **Mobile gap close:** live verify + privacy/store docs; CI mobile job; release signing pattern; System This machine; workflow Diagram↔YAML; §11.3/Q12 sync. Aligns Design `2026-10-22e`. |
+| 2026-10-22e | **Mobile gap close:** live verify + privacy/store docs; CI mobile job; release signing pattern; System This machine; workflow Diagram↔YAML; Design §11.3/Q12 sync. Aligns Design `2026-10-22e`. |
 | 2026-10-22d | **Early-adopter freeze:** claim sheet; live HA checklist; IM live + Privacy Mode **out of marketing**; V-SEC-13…21 stage owners synced (no longer “post-v1”); desktop V-UX hygiene. Tag `v1.0.0` still `[ ]`. Aligns Design `2026-10-22d`. |
 | 2026-10-22c | **Watch-item close:** household L7 Normative; flat-skill migrate; media-generate catalogue; V-SEC-7 / V-MEM-22 test fixes. Aligns Design `2026-10-22c`. |
 | 2026-10-22b | **Skills propose gate:** `skill_propose` → PendingLearn; accept → SkillService pack unverified until `verifySkill`. Aligns Design `2026-10-22b`. No new verify IDs (V-LEARN-* / V-SKILL-*). |
-| 2026-10-22a | **Skills progressive disclosure:** `skills_list` + `skill_view` builtins (Hermes Adapt §9.2). Aligns Design `2026-10-22a`. No new verify IDs (covered by V-SKILL-*). |
+| 2026-10-22a | **Skills progressive disclosure:** `skills_list` + `skill_view` builtins (Hermes Adapt Design §9.2). Aligns Design `2026-10-22a`. No new verify IDs (covered by V-SKILL-*). |
 | 2026-10-22 | **Defer reaffirm:** OpenClaw device nodes not a Phase 2 epic; mesh-first investigate only. Aligns Design `2026-10-22`. No new verify IDs. |
 | 2026-10-20t | **P2-E3 shipped:** parent harness turn = envoy-harness `Agent.run`; V-P2-AGENT-4; `runTurn` fallback. Aligns Design `2026-10-20t`. |
 | 2026-10-20s | **P2-E2 full mesh:** task children = LocalMeshSubmitter+Agent; parent stays runTurn. Aligns Design `2026-10-20s`. |
@@ -1090,44 +1111,44 @@ If you need to change the answer to "in what order we build," edit this doc and 
 | 2026-10-20k | **P2-C shipped:** `message` + `sessions_*` + V-P2-MSG tests. Aligns Design `2026-10-20k`. |
 | 2026-10-20j | **P2-B shipped:** heartbeat + standing orders + V-P2-AMB tests. Aligns Design `2026-10-20j`. |
 | 2026-10-20i | **P2-A shipped:** `edit_file` / `apply_patch` + V-P2-EDIT tests. Aligns Design `2026-10-20i`. |
-| 2026-10-20h | **Phase 2 P2-A…E board:** Design §19.9–§19.13; verify IDs; soft-risks. **Owner Accepted 2026-10-20.** |
-| 2026-10-19k | **§7.4 accuracy high-impact:** no silent clock invent; account IANA TZ; NL corpus (this/next, in-N-days, 半, noon). Aligns Design `2026-10-19k`. |
-| 2026-10-19j | **§7.4 follow-through:** `maxToolRounds` reserved (v1 single-cycle); schedule propose `resolvedLocal` humanized in harness + thin clients; V-CRON-12 elevated glue. Aligns Design `2026-10-19j`. |
-| 2026-10-19i | **§7.4 authoring accuracy + restricted agentTurn:** V-CRON-11/12. Aligns Design `2026-10-19i`. |
-| 2026-10-19h | **§7.4 schedules enhancement C:** mobile parity, updateSchedule, receipts, chat `schedule` tool, flush/review fire. V-UX-12b, V-CRON-7…10. Aligns Design `2026-10-19h`. |
+| 2026-10-20h | **Phase 2 P2-A…E board:** Design §19.9–Design §19.13; verify IDs; soft-risks. **Owner Accepted 2026-10-20.** |
+| 2026-10-19k | **Design §7.4 accuracy high-impact:** no silent clock invent; account IANA TZ; NL corpus (this/next, in-N-days, 半, noon). Aligns Design `2026-10-19k`. |
+| 2026-10-19j | **Design §7.4 follow-through:** `maxToolRounds` reserved (v1 single-cycle); schedule propose `resolvedLocal` humanized in harness + thin clients; V-CRON-12 elevated glue. Aligns Design `2026-10-19j`. |
+| 2026-10-19i | **Design §7.4 authoring accuracy + restricted agentTurn:** V-CRON-11/12. Aligns Design `2026-10-19i`. |
+| 2026-10-19h | **Design §7.4 schedules enhancement C:** mobile parity, updateSchedule, receipts, chat `schedule` tool, flush/review fire. V-UX-12b, V-CRON-7…10. Aligns Design `2026-10-19h`. |
 | 2026-10-19g | **Browser harden:** redirect SSRF, rate-limit split, summary/catalogue/Doctor/UX. Aligns Design `2026-10-19g`. |
-| 2026-10-19f | **§9.5g.1 elevated browser profiles:** personal + remote CDP; V-OUT-9/10. Aligns Design `2026-10-19f`. |
-| 2026-10-19e | **§9.5g browser control:** OpenClaw-adapted builtin `browser` tool; V-OUT-8. Aligns Design `2026-10-19e`. |
-| 2026-10-19d | **§9.5f.1 dependency clarify:** `playwright` npm driver on `@envoyhome/daemon`; Chromium via Owner `npx playwright install chromium`. Aligns Design `2026-10-19d`. |
-| 2026-10-19c | **§9.5f.1 browser SERP fallback:** opt-in Bing→Google headless; V-OUT-7. Aligns Design `2026-10-19c`. Implemented: Settings toggle; Doctor warn; attended mid-tool ask. |
-| 2026-10-19b | **§9.5f web_search:** household Owner config + DDG/Brave/Tavily + V-OUT-6. Aligns Design `2026-10-19b`. |
-| 2026-10-19a | **§9.5e list/search tools:** `list_dir` / `search_files` builtins + V-OUT-5. Aligns Design `2026-10-19a`. |
-| 2026-10-18ai | **§10.1 System → Profiles:** first System tab + refined manage-profiles UX; mobile nests Profiles under System. Aligns Design `2026-10-18ai`. |
-| 2026-10-18ah | **§4.2.1 multi-folder:** mounts[] + upsert/remove RPCs; desktop/mobile add-folder UX; jail `workspace/<id>/…`. Aligns Design `2026-10-18ah`. |
-| 2026-10-18af | **§9.5d File Explore:** `home.listSandboxEntries` + V-OUT-4; mobile Files browser. Aligns Design `2026-10-18af`. |
-| 2026-10-18ad | **§9.5d harden:** getArtifactContent stat-before-read; write_file chip-ready path. Aligns Design `2026-10-18ad`. |
-| 2026-10-18ac | **§9.5d handoff:** workspace open-by-path; write_file path echo; share/ deferred. V-OUT-2/3. Aligns Design `2026-10-18ac`. |
+| 2026-10-19f | **Design §9.5g.1 elevated browser profiles:** personal + remote CDP; V-OUT-9/10. Aligns Design `2026-10-19f`. |
+| 2026-10-19e | **Design §9.5g browser control:** OpenClaw-adapted builtin `browser` tool; V-OUT-8. Aligns Design `2026-10-19e`. |
+| 2026-10-19d | **Design §9.5f.1 dependency clarify:** `playwright` npm driver on `@envoyhome/daemon`; Chromium via Owner `npx playwright install chromium`. Aligns Design `2026-10-19d`. |
+| 2026-10-19c | **Design §9.5f.1 browser SERP fallback:** opt-in Bing→Google headless; V-OUT-7. Aligns Design `2026-10-19c`. Implemented: Settings toggle; Doctor warn; attended mid-tool ask. |
+| 2026-10-19b | **Design §9.5f web_search:** household Owner config + DDG/Brave/Tavily + V-OUT-6. Aligns Design `2026-10-19b`. |
+| 2026-10-19a | **Design §9.5e list/search tools:** `list_dir` / `search_files` builtins + V-OUT-5. Aligns Design `2026-10-19a`. |
+| 2026-10-18ai | **Design §10.1 System → Profiles:** first System tab + refined manage-profiles UX; mobile nests Profiles under System. Aligns Design `2026-10-18ai`. |
+| 2026-10-18ah | **Design §4.2.1 multi-folder:** mounts[] + upsert/remove RPCs; desktop/mobile add-folder UX; jail `workspace/<id>/…`. Aligns Design `2026-10-18ah`. |
+| 2026-10-18af | **Design §9.5d File Explore:** `home.listSandboxEntries` + V-OUT-4; mobile Files browser. Aligns Design `2026-10-18af`. |
+| 2026-10-18ad | **Design §9.5d harden:** getArtifactContent stat-before-read; write_file chip-ready path. Aligns Design `2026-10-18ad`. |
+| 2026-10-18ac | **Design §9.5d handoff:** workspace open-by-path; write_file path echo; share/ deferred. V-OUT-2/3. Aligns Design `2026-10-18ac`. |
 | 2026-10-18ab | **Mobile Settings:** Profiles + workspace + Owner pairing mint/revoke. Aligns Design `2026-10-18ab`. |
-| 2026-10-18aa | **§4.1.1 / §4.2.1 review fixes:** R3 runtime+transfer, Doctor exclusive-bind, seat-or-Owner getWorkspace. Aligns Design `2026-10-18aa`. |
-| 2026-10-18z | **§4.1.1 Household Owner:** daemon + protocol + desktop Settings; V-SEC-15…21 green. Aligns Design `2026-10-18z`. |
-| 2026-10-16l | **B14 / §5.7.3:** Household device bind — any profile may use bound objects; Shared UI dropped; V-HA-7/14 rewritten. Aligns Design `2026-10-16l`. |
+| 2026-10-18aa | **Design §4.1.1 / Design §4.2.1 review fixes:** R3 runtime+transfer, Doctor exclusive-bind, seat-or-Owner getWorkspace. Aligns Design `2026-10-18aa`. |
+| 2026-10-18z | **Design §4.1.1 Household Owner:** daemon + protocol + desktop Settings; V-SEC-15…21 green. Aligns Design `2026-10-18z`. |
+| 2026-10-16l | **B14 / Design §5.7.3:** Household device bind — any profile may use bound objects; Shared UI dropped; V-HA-7/14 rewritten. Aligns Design `2026-10-16l`. |
 | 2026-10-16k | **B14 / V-UX-6:** Object bind/flags/journal on Connections → HA and MQTT (channel-filtered); Skills Smart home tab removed. Aligns Design `2026-10-16k`. |
 | 2026-10-14b | **Product / B10:** Skills UI shows a sample `SKILL.md` (how to write). Aligns Design `2026-10-14b`. |
-| 2026-10-14a | **§9.2 / B10:** `home.searchClawHubSkills` + desktop ClawHub search→Install (EnvoyMesh peer). Aligns Design `2026-10-14a`. |
-| 2026-10-13v | **§9.2:** Skills `url` + `clawhub` install sources (SSRF/zip-slip). Aligns Design `2026-10-13v`. |
+| 2026-10-14a | **Design §9.2 / B10:** `home.searchClawHubSkills` + desktop ClawHub search→Install (EnvoyMesh peer). Aligns Design `2026-10-14a`. |
+| 2026-10-13v | **Design §9.2:** Skills `url` + `clawhub` install sources (SSRF/zip-slip). Aligns Design `2026-10-13v`. |
 | 2026-10-13u | **Product:** Skills path install — drop zone + native picker; folder or SKILL.md. Aligns Design `2026-10-13u`. |
 | 2026-10-13t | **Product:** Sidebar Automation → Skills label (tabs unchanged). Aligns Design `2026-10-13t`. |
 | 2026-10-13s | **LLM Settings polish:** Routing in-place extras; Advanced autosave + latency + Unset clears; durable flush cues narrowed. Aligns Design / Memory Design `2026-10-13s`. |
-| 2026-10-13r | **§8.5:** llama.cpp default when unset; Ollama only after Connect, then restored on boot. Aligns Design `2026-10-13r`. |
-| 2026-10-13q | **Memory §8 soft-flush:** soft-threshold preview + oldest-half fallback; fixed unknown-context keep window. Aligns Design / Memory Design `2026-10-13q`. |
-| 2026-10-13p | **Memory §8:** flush-cycle / durable-filter / same-turn byte compact / `home:session-compacted`. Aligns Design / Memory Design `2026-10-13p`. |
-| 2026-10-13o | **Memory §8:** daemon pre-turn session pressure (flush + L0 compact); harness receives history window only. Aligns Design / Memory Design `2026-10-13o`. |
+| 2026-10-13r | **Design §8.5:** llama.cpp default when unset; Ollama only after Connect, then restored on boot. Aligns Design `2026-10-13r`. |
+| 2026-10-13q | **Memory Design §8 soft-flush:** soft-threshold preview + oldest-half fallback; fixed unknown-context keep window. Aligns Design / Memory Design `2026-10-13q`. |
+| 2026-10-13p | **Memory Design §8:** flush-cycle / durable-filter / same-turn byte compact / `home:session-compacted`. Aligns Design / Memory Design `2026-10-13p`. |
+| 2026-10-13o | **Memory Design §8:** daemon pre-turn session pressure (flush + L0 compact); harness receives history window only. Aligns Design / Memory Design `2026-10-13o`. |
 | 2026-10-13n | **Routing:** `shared: true` only on enter/leave Local only; `setSharedLocalOnly(false)` no-op when already off. Aligns Design `2026-10-13n`. |
 | 2026-10-13c | Local only is one switch for every profile (`shared: true` on setPlacementFilter). Aligns Design `2026-10-13c`. |
 | 2026-10-13b | Local model (llama.cpp / Ollama) is one selection shared by every profile. Aligns Design `2026-10-13b`. |
 | 2026-10-13m | **Memory:** unknown-local HARD_MIN; never inflate above affordable; inject auto-save queues latest. Aligns Memory Design / Design `2026-10-13m`. |
 | 2026-10-13l | **Memory:** OpenClaw-aligned inject caps (L1 4k / L2·L3 20k / total 60k); auto scale-down for small windows. Aligns Memory Design / Design `2026-10-13l`. |
-| 2026-10-13k | **Memory:** aggressive §4.2.1 constants; configurable inject via `setMemorySettings` (mode + caps); Caps UI. Package numbers superseded by `2026-10-13l`. |
+| 2026-10-13k | **Memory:** aggressive Design §4.2.1 constants; configurable inject via `setMemorySettings` (mode + caps); Caps UI. Package numbers superseded by `2026-10-13l`. |
 | 2026-10-13j | **Memory:** model-aware cloud/local inject profiles (V-MEM-22). Derivation + `listMemory.injectProfiles` + turn placement + Caps UI. Aligns Memory Design / Design `2026-10-13j`. |
 | 2026-10-13f | **Harness:** ship **envoy-harness only**; remove `codex-adapter` catalogue row; ACP adapters deferred. Aligns Design `2026-10-13f`. |
 | 2026-10-13a | Local Model: per-item download progress + Stop/Continue (Range resume). Aligns Design `2026-10-13a`. |
@@ -1155,20 +1176,20 @@ If you need to change the answer to "in what order we build," edit this doc and 
 | 2026-10-16d | **IM = Chat only** + start Discord: `plugins/channel-discord` (DM Gateway), daemon bundle, Channels UI card, `docs/discord-setup.md`. Aligns Design `2026-10-16d`. |
 | 2026-10-16c | **First-party IM set locked:** Telegram, Discord, Slack, Feishu/Lark, DingTalk, WeCom; WhatsApp + WeChat personal deferred. Product order: desktop → mobile → IM epic. Aligns Design §5.0 `2026-10-16c`. |
 | 2026-10-15f | **Home chat hidden** until HA configured+enabled (V-UX-8). Aligns Design `2026-10-15f`. |
-| 2026-10-15e | **§5.7.8 P1/P2:** no per-turn LLM home-classifier by default; Home chat + sticky + local hits for recall. Aligns Design `2026-10-15e`. |
-| 2026-10-15c | **§5.7.8 / §10 HA NL control:** home-intent routing, bound-only inject, Home chat (`purpose: "home"`), V-HA-21…24 + V-UX-8 owned by B14. Aligns Design `2026-10-15c`. |
-| 2026-10-12c | **§8.2:** newest added cloud → `defaultProviderId`. Aligns Design `2026-10-12c`. |
-| 2026-10-17 | **Mobile §10.1 IA:** Flutter Chat|Home|Settings hub (+ tablet rail); LLM/Connections/Skills/System slim Settings; Chat attach+STT; host HF/GGUF + workflow AI draft/YAML. Aligns Design `2026-10-17`. |
-| 2026-10-12b | **§8.2:** cloud-only `defaultProviderId` (card action, not Routing); single enabled local; cloud-only pool uses cloud default. Aligns Design `2026-10-12b`. |
-| 2026-10-12a | **§8.2 safe defaults:** adaptive `placementFilter` (`cloud` if any cloud else `local`); UI **Smart Routing** = `any` (opt-in); `placementPreference` lock; auto-switch only under `any`. Aligns Design `2026-10-12a`. |
+| 2026-10-15e | **Design §5.7.8 P1/P2:** no per-turn LLM home-classifier by default; Home chat + sticky + local hits for recall. Aligns Design `2026-10-15e`. |
+| 2026-10-15c | **Design §5.7.8 / Design §10 HA NL control:** home-intent routing, bound-only inject, Home chat (`purpose: "home"`), V-HA-21…24 + V-UX-8 owned by B14. Aligns Design `2026-10-15c`. |
+| 2026-10-12c | **Design §8.2:** newest added cloud → `defaultProviderId`. Aligns Design `2026-10-12c`. |
+| 2026-10-17 | **Mobile Design §10.1 IA:** Flutter Chat|Home|Settings hub (+ tablet rail); LLM/Connections/Skills/System slim Settings; Chat attach+STT; host HF/GGUF + workflow AI draft/YAML. Aligns Design `2026-10-17`. |
+| 2026-10-12b | **Design §8.2:** cloud-only `defaultProviderId` (card action, not Routing); single enabled local; cloud-only pool uses cloud default. Aligns Design `2026-10-12b`. |
+| 2026-10-12a | **Design §8.2 safe defaults:** adaptive `placementFilter` (`cloud` if any cloud else `local`); UI **Smart Routing** = `any` (opt-in); `placementPreference` lock; auto-switch only under `any`. Aligns Design `2026-10-12a`. |
 | 2026-10-09af | **V-LLM-11:** GPU llama.cpp runtime (Win CUDA 12.4 + cudart / Linux Vulkan / Mac Metal); missing `runtime-accel.json` on NVIDIA forces one-shot re-download; spawn prefers recommended GGUF when installed. Aligns Design §8.5 `2026-10-09af`. |
 | 2026-10-09ae | **V-LLM-10:** hardware-based curated GGUF recommendations + `home.downloadLocalModel` (Adapt EnvoyMesh Envoy Local hw/catalog). |
 | 2026-10-09ad | **V-LLM-7:** EnvoyHome Local independent — never attach Mesh `:18790`; spawn `:18792` / Ollama only. Aligns Design §8.5 `2026-10-09ad` (`protocolApiVersion` → 2). |
 | 2026-10-09o | **B9.1 ScheduleService:** `at`/`every`/`cron`, NL propose→confirm, IANA/DST, miss skip for admin workflows, protocol schedule RPCs + `home:schedule-fired`. Design §7.4. |
-| 2026-10-09n | **§8 Slice B:** needClass + weighted scorer in `@envoyhome/providers`; MixRouter `auto_switch`; Slice A fixes (persist auto-switch across load; defaultProvider without cloud bias on `any`). |
-| 2026-10-09m | **§8 Slice A:** provider pool + `defaultProviderId` / `placementFilter` / `autoModelSwitch` (default off); model properties; `home:route-decided`; Design §8 rewrite. Scorer = Slice B. |
+| 2026-10-09n | **Design §8 Slice B:** needClass + weighted scorer in `@envoyhome/providers`; MixRouter `auto_switch`; Slice A fixes (persist auto-switch across load; defaultProvider without cloud bias on `any`). |
+| 2026-10-09m | **Design §8 Slice A:** provider pool + `defaultProviderId` / `placementFilter` / `autoModelSwitch` (default off); model properties; `home:route-decided`; Design §8 rewrite. Scorer = Slice B. |
 | 2026-10-09l | **Models preset UX.** `cloud_anthropic_compat` + `home.testProvider`; Settings preset Save (OpenAI/Anthropic/DeepSeek/GLM/MiniMax/Ollama/llama.cpp); `hasSecret` on list. |
-| 2026-10-09k | **Desktop §10.1 + mobile artifacts.** Smart-home V-UX-6 UI; bindings/skills/workflows/artifacts/harness nav; Approvals actuation badge (V-UX-7); Flutter Artifacts tab + `getArtifactUrl`. |
+| 2026-10-09k | **Desktop Design §10.1 + mobile artifacts.** Smart-home V-UX-6 UI; bindings/skills/workflows/artifacts/harness nav; Approvals actuation badge (V-UX-7); Flutter Artifacts tab + `getArtifactUrl`. |
 | 2026-10-09j | **Reprioritize + depth:** Demo IM `[>]`; desktop revoke pairing + grants (V-UX-2); `home.hello.accountIds` + mobile chat subscribe/transcript. |
 | 2026-10-09i | **Demo IM (Telegram).** Channels Settings (setChannelConfig/enable/bind); plugin getMe + pairing reply; mock poll tests; [`docs/telegram-demo-setup.md`](../docs/telegram-demo-setup.md). |
 | 2026-10-09h | **Push delivery + operator doc.** Daemon APNs/FCM dispatch on `home:approval-needed`; `home.sendTestPush`; tap → Approvals; [`docs/mobile-ios-android-setup.md`](../docs/mobile-ios-android-setup.md). |
@@ -1179,8 +1200,8 @@ If you need to change the answer to "in what order we build," edit this doc and 
 | 2026-10-09c | **G6 Accepted** with Design G1 for `2026-10-08f`. Plan front rewritten in EnvoyMesh style: Status Legend, Current Milestone, Key Decisions, stage board + release bar with `[x]`/`[~]`/`[ ]`/`[>]`. Desktop = active epic; mobile next; demo IM last. |
 | 2026-10-09b | Owner product order: desktop → EnvoyMesh mobile → demo IM last. |
 | 2026-10-09a | v1.1 product-completeness track (inbound→turns, events, Settings, supervise, policy/privacy stub). |
-| 2026-10-08h | Status + §1.1 bar board after waves; harden-first before Accept. |
-| 2026-10-08f | Stage text matched Design 08f (B1/B2/B3/B7/B9/B12/B14, §4 IDs). |
+| 2026-10-08h | Status + Design §1.1 bar board after waves; harden-first before Accept. |
+| 2026-10-08f | Stage text matched Design 08f (B1/B2/B3/B7/B9/B12/B14, Design §4 IDs). |
 | 2026-10-08e | B14 smart home added; release bar B0–B14. |
 | 2026-10-08c | B0 real; peers-check; stage ownership rewrite. |
 | 2026-10-08b | Soft-risk table expanded. |

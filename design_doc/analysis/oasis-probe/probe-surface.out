@@ -1,0 +1,33 @@
+HTTP /json/version -> 200 {   "Browser": "Oasis/0.0.1",   "Protocol-Version": "1.3",   "User-Agent": "Oasis/0.0.1",   "V8-Vers
+HTTP /json/version/ -> 404 {   "error": "Not Found" }
+HTTP /json/list -> 200 [   {     "description": "Oasis browser page",     "devtoolsFrontendUrl": "",     "id": "3219ffc9-ec
+HTTP /json/list/ -> 404 {   "error": "Not Found" }
+
+Target.getTargets {"id":1,"result":{"targetInfos":[{"targetId":"3219ffc9-ecd8-4c4c-9675-5d35c72565fc","type":"page","title":"","url":"about:blank","attached":true,"canAccessOpener":false,"browserContextId":"oasis-default-context"}]}}
+targetId 3219ffc9-ecd8-4c4c-9675-5d35c72565fc
+Browser.getVersion                         OK {"protocolVersion":"1.3","product":"Oasis/0.0.1","revision":"oasis-headquarters","userAgent":"Oasis/0.0.1","jsVersion":"13.6.233.10-node.28"}
+Browser.close                              ERR -32601 "'Browser.close' wasn't found"
+Target.getBrowserContexts                  OK {"browserContextIds":["oasis-default-context"]}
+Target.getTargetInfo                       ERR -32601 "'Target.getTargetInfo' wasn't found"
+Target.attachToTarget                      OK {"sessionId":"a63fa4af-2c80-450b-a81c-51764a18356e"}
+Target.attachToTarget                      OK {"sessionId":"c38a83a5-f3d2-4b23-a629-5c82655958a3"}
+Target.setDiscoverTargets                  OK {}
+Target.setAutoAttach                       ERR -32601 "'Target.setAutoAttach' wasn't found"
+Target.createTarget                        ERR -32601 "'Target.createTarget' wasn't found"
+Target.createBrowserContext                ERR -32601 "'Target.createBrowserContext' wasn't found"
+Target.detachFromTarget                    OK {}
+Runtime.enable                             ERR -32601 "'Runtime.enable' wasn't found"
+Runtime.evaluate                           ERR -32601 "'Runtime.evaluate' wasn't found"
+Page.getLayoutMetrics                      ERR -32601 "'Page.getLayoutMetrics' wasn't found"
+Page.setLifecycleEventsEnabled             ERR -32601 "'Page.setLifecycleEventsEnabled' wasn't found"
+Page.addScriptToEvaluateOnNewDocument      ERR -32601 "'Page.addScriptToEvaluateOnNewDocument' wasn't found"
+Page.getFrameTree                          OK {"frameTree":{"frame":{"id":"229e3d95-d799-4e9e-ad73-eea3e6207ffd","loaderId":"74a123ad-0bdc-41c7-ad3c-41bdd49c2e8d","url":"about:blank","securityOrigin":"null","mimeType":"text/html"}}}
+Network.setExtraHTTPHeaders                ERR -32601 "'Network.setExtraHTTPHeaders' wasn't found"
+Network.setBypassServiceWorker             ERR -32601 "'Network.setBypassServiceWorker' wasn't found"
+Fetch.enable                               ERR -32601 "'Fetch.enable' wasn't found"
+Page.setBypassCSP                          ERR -32601 "'Page.setBypassCSP' wasn't found"
+Page.enable                                OK {}
+Emulation.setDeviceMetricsOverride         ERR -32000 "Physical Page has not been materialized."
+Page.navigate                              OK {"frameId":"229e3d95-d799-4e9e-ad73-eea3e6207ffd","loaderId":"622c75dd-24f7-48af-b232-d21f4e5b5671","url":"https://example.com/"}
+
+EVENTS seen: Target.targetCreated, Page.frameNavigated, Page.loadEventFired

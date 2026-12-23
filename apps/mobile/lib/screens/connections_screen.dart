@@ -1,20 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
 import '../state/session_controller.dart';
-
-/// Merge install + web-search Obscura status (in-progress download wins over ready).
-String _mergeObscuraRuntime(String? installRt, String? configRt) {
-  String norm(String? s) => (s == null || s.isEmpty) ? 'missing' : s;
-  final a = norm(installRt);
-  final b = norm(configRt);
-  if (a == 'downloading' || b == 'downloading') return 'downloading';
-  const rank = {'ready': 4, 'failed': 3, 'missing': 1};
-  return (rank[a] ?? 0) >= (rank[b] ?? 0) ? a : b;
-}
 
 /// Connections: Pairing | HA | MQTT | Channels | Web search | Browser | MCP.
 class ConnectionsScreen extends StatelessWidget {
@@ -879,7 +868,6 @@ class _WebSearchTab extends StatefulWidget {
 }
 
 class _WebSearchTabState extends State<_WebSearchTab> {
-  Timer? _obscuraPollTimer;
   bool _enabled = true;
   String _provider = 'duckduckgo';
   bool _hasApiKey = false;
@@ -895,11 +883,8 @@ class _WebSearchTabState extends State<_WebSearchTab> {
   bool _engineBing = true;
   bool _engineGoogle = true;
   bool _engineBaidu = false;
-  String _browserRuntime = 'missing';
-  String? _browserInstallHint;
-  String _obscuraRuntime = 'missing';
-  String? _obscuraInstallHint;
-  String? _obscuraLastError;
+  String _oasisRuntime = 'missing';
+  String? _oasisInstallHint;
   String? _unavailableReason;
   String? _error;
   bool _busy = false;
@@ -914,33 +899,8 @@ class _WebSearchTabState extends State<_WebSearchTab> {
 
   @override
   void dispose() {
-    _obscuraPollTimer?.cancel();
     _apiKeyCtrl.dispose();
     super.dispose();
-  }
-
-  void _syncObscuraPollTimer() {
-    _obscuraPollTimer?.cancel();
-    if (_obscuraRuntime == 'downloading') {
-      _obscuraPollTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-        unawaited(_pollObscuraStatus());
-      });
-    }
-  }
-
-  Future<void> _pollObscuraStatus() async {
-    final home = widget.session.session;
-    if (home == null || !_isOwnerDevice || !mounted) return;
-    try {
-      final st = await home.getObscuraInstallStatus();
-      if (!mounted) return;
-      final rt = st['obscuraRuntime']?.toString() ?? _obscuraRuntime;
-      if (rt != _obscuraRuntime || rt == 'ready') {
-        await _reload();
-      }
-    } catch (_) {
-      /* keep polling */
-    }
   }
 
   Future<void> _reload() async {
@@ -959,12 +919,6 @@ class _WebSearchTabState extends State<_WebSearchTab> {
       final isOwner =
           ownerId != null && ownerId.isNotEmpty && ids.length == 1 && ids.first == ownerId;
       final cfg = await home.getWebSearchConfig();
-      Map<String, dynamic>? obscuraSt;
-      if (isOwner) {
-        try {
-          obscuraSt = await home.getObscuraInstallStatus();
-        } catch (_) {}
-      }
       if (!mounted) return;
       final enginesRaw = cfg['browserEngines'];
       final engines = enginesRaw is List
@@ -985,16 +939,14 @@ class _WebSearchTabState extends State<_WebSearchTab> {
             : int.tryParse(dig?.toString() ?? '')?.clamp(1, 10) ?? 3;
         final eb = cfg['extractBackend']?.toString();
         _extractBackend =
-            eb == 'obscura' || eb == 'fetch' || eb == 'auto' ? eb! : 'auto';
+            eb == 'oasis' || eb == 'fetch' || eb == 'auto' ? eb! : 'auto';
         final se = cfg['serpBrowserEngine']?.toString();
-        _serpBrowserEngine =
-            se == 'obscura' || se == 'chromium' || se == 'auto' ? se! : 'auto';
+        _serpBrowserEngine = se == 'oasis' || se == 'auto' ? se! : 'auto';
         final eeb = cfg['effectiveExtractBackend']?.toString();
         _effectiveExtractBackend =
-            eeb == 'obscura' || eeb == 'fetch' ? eeb! : 'fetch';
+            eeb == 'oasis' || eeb == 'fetch' ? eeb! : 'fetch';
         final ese = cfg['effectiveSerpBrowserEngine']?.toString();
-        _effectiveSerpBrowserEngine =
-            ese == 'obscura' || ese == 'chromium' ? ese : null;
+        _effectiveSerpBrowserEngine = ese == 'oasis' ? ese : null;
         _engineBing = engines.contains('bing');
         _engineGoogle = engines.contains('google');
         _engineBaidu = engines.contains('baidu');
@@ -1003,19 +955,11 @@ class _WebSearchTabState extends State<_WebSearchTab> {
           _engineBing = true;
           _engineGoogle = true;
         }
-        _browserRuntime = cfg['browserRuntime']?.toString() ?? 'missing';
-        _browserInstallHint = cfg['browserInstallHint']?.toString();
-        _obscuraRuntime = _mergeObscuraRuntime(
-          obscuraSt?['obscuraRuntime']?.toString(),
-          cfg['obscuraRuntime']?.toString(),
-        );
-        _obscuraInstallHint =
-            obscuraSt?['obscuraInstallHint']?.toString() ?? cfg['obscuraInstallHint']?.toString();
-        _obscuraLastError = obscuraSt?['lastError']?.toString();
+        _oasisRuntime = cfg['oasisRuntime']?.toString() ?? 'missing';
+        _oasisInstallHint = cfg['oasisInstallHint']?.toString();
         _unavailableReason = cfg['unavailableReason']?.toString();
         _error = null;
       });
-      _syncObscuraPollTimer();
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = e.toString());
@@ -1034,51 +978,8 @@ class _WebSearchTabState extends State<_WebSearchTab> {
     return null;
   }
 
-  Future<void> _installObscuraOnHost() async {
-    final home = widget.session.session;
-    final l10n = AppLocalizations.of(context);
-    if (home == null || !_isOwnerDevice) return;
-    setState(() => _busy = true);
-    try {
-      await home.installObscura();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.webSearchObscuraInstallStarted)),
-      );
-      await _reload();
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.webSearchObscuraInstallFailed)),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
 
-  Future<void> _cancelObscuraOnHost() async {
-    final home = widget.session.session;
-    if (home == null || !_isOwnerDevice) return;
-    setState(() => _busy = true);
-    try {
-      await home.cancelObscuraInstall();
-      await _reload();
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
 
-  Future<void> _obscuraNotNow() async {
-    final home = widget.session.session;
-    if (home == null || !_isOwnerDevice) return;
-    setState(() => _busy = true);
-    try {
-      await home.setObscuraInstallPreference(declined: true);
-      await _reload();
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
 
   Future<void> _save() async {
     final home = widget.session.session;
@@ -1166,59 +1067,21 @@ class _WebSearchTabState extends State<_WebSearchTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _obscuraRuntime == 'ready'
-                      ? l10n.webSearchObscuraReady
-                      : _obscuraRuntime == 'downloading'
-                          ? l10n.webSearchObscuraDownloading
-                          : _obscuraRuntime == 'failed'
-                              ? l10n.webSearchObscuraFailed
-                              : l10n.webSearchObscuraMissing,
+                  _oasisRuntime == 'ready'
+                      ? l10n.webSearchBrowserReady
+                      : l10n.webSearchBrowserMissing,
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
-                if (_obscuraRuntime == 'downloading') ...[
-                  const SizedBox(height: 8),
-                  LinearProgressIndicator(
-                    minHeight: 3,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ],
-                if (_obscuraRuntime == 'downloading') ...[
+                if (_oasisRuntime != 'ready' &&
+                    (_oasisInstallHint?.isNotEmpty ?? false)) ...[
                   const SizedBox(height: 4),
-                  Text(
-                    l10n.webSearchObscuraDownloadingNote,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-                if (_obscuraRuntime == 'failed') ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.webSearchObscuraFailedNote,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  if (_obscuraLastError != null && _obscuraLastError!.isNotEmpty)
-                    Text(
-                      _obscuraLastError!,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
-                    ),
-                ],
-                if ((_obscuraRuntime == 'missing' ||
-                        _obscuraRuntime == 'failed') &&
-                    (_obscuraInstallHint?.isNotEmpty ?? false)) ...[
-                  const SizedBox(height: 8),
                   SelectableText(
-                    _obscuraInstallHint!,
+                    _oasisInstallHint!,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           fontFamily: 'monospace',
                         ),
                   ),
                 ],
-                const SizedBox(height: 4),
-                Text(
-                  _browserRuntime == 'ready'
-                      ? l10n.webSearchBrowserReady
-                      : l10n.webSearchBrowserMissing,
-                ),
                 const SizedBox(height: 4),
                 Text(
                   '${l10n.webSearchEffectiveSerp}: ${_effectiveSerpBrowserEngine ?? l10n.webSearchEffectiveUnresolved}',
@@ -1228,41 +1091,6 @@ class _WebSearchTabState extends State<_WebSearchTab> {
                   '${l10n.webSearchEffectiveExtract}: $_effectiveExtractBackend',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
-                if (_isOwnerDevice &&
-                    (browserPrimary || _browserFallback) &&
-                    _obscuraRuntime != 'ready') ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    l10n.webSearchObscuraInstallHintNote,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      if (_obscuraRuntime == 'downloading')
-                        FilledButton.tonal(
-                          onPressed: _busy ? null : () => unawaited(_cancelObscuraOnHost()),
-                          child: Text(l10n.webSearchObscuraCancel),
-                        )
-                      else if (_obscuraRuntime != 'ready')
-                        FilledButton(
-                          onPressed: _busy ? null : () => unawaited(_installObscuraOnHost()),
-                          child: Text(l10n.webSearchObscuraInstall),
-                        ),
-                      if (_obscuraRuntime != 'ready' && _obscuraRuntime != 'downloading')
-                        TextButton(
-                          onPressed: _busy ? null : () => unawaited(_obscuraNotNow()),
-                          child: Text(l10n.webSearchObscuraNotNow),
-                        ),
-                      TextButton(
-                        onPressed: _busy ? null : () => unawaited(_reload()),
-                        child: Text(l10n.webSearchObscuraRefresh),
-                      ),
-                    ],
-                  ),
-                ],
               ],
             ),
           ),
@@ -1350,35 +1178,6 @@ class _WebSearchTabState extends State<_WebSearchTab> {
               ? null
               : (v) => setState(() => _engineBaidu = v ?? false),
         ),
-        // Auto + Obscura ready: Chromium install is optional — don't nudge.
-        if ((browserPrimary || _browserFallback) &&
-            (_serpBrowserEngine == 'chromium' ||
-                (_serpBrowserEngine == 'auto' && _obscuraRuntime != 'ready')) &&
-            _browserRuntime != 'ready' &&
-            (_browserInstallHint?.isNotEmpty ?? false)) ...[
-          const SizedBox(height: 8),
-          Text(l10n.webSearchInstallHintNote),
-          const SizedBox(height: 8),
-          SelectableText(
-            _browserInstallHint!,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontFamily: 'monospace',
-                ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: _browserInstallHint!));
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(l10n.webSearchCopyHint)),
-                );
-              },
-              child: Text(l10n.webSearchCopyHint),
-            ),
-          ),
-        ],
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.webSearchUnattendedBrowser),
@@ -1401,12 +1200,8 @@ class _WebSearchTabState extends State<_WebSearchTab> {
               child: Text(l10n.webSearchSerpBrowserEngineAuto),
             ),
             DropdownMenuItem(
-              value: 'obscura',
-              child: Text(l10n.webSearchSerpBrowserEngineObscura),
-            ),
-            DropdownMenuItem(
-              value: 'chromium',
-              child: Text(l10n.webSearchSerpBrowserEngineChromium),
+              value: 'oasis',
+              child: const Text('Oasis'),
             ),
           ],
           onChanged: !_isOwnerDevice || _busy || !enginesEnabled
@@ -1460,8 +1255,8 @@ class _WebSearchTabState extends State<_WebSearchTab> {
               child: Text(l10n.webSearchExtractBackendAuto),
             ),
             DropdownMenuItem(
-              value: 'obscura',
-              child: Text(l10n.webSearchExtractBackendObscura),
+              value: 'oasis',
+              child: const Text('Oasis'),
             ),
             DropdownMenuItem(
               value: 'fetch',
@@ -1482,43 +1277,6 @@ class _WebSearchTabState extends State<_WebSearchTab> {
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(
-            _obscuraRuntime == 'ready'
-                ? l10n.webSearchObscuraReady
-                : l10n.webSearchObscuraMissing,
-          ),
-        ),
-        if ((_extractBackend == 'obscura' ||
-                _extractBackend == 'auto' ||
-                _serpBrowserEngine == 'obscura' ||
-                _serpBrowserEngine == 'auto') &&
-            _obscuraRuntime != 'ready' &&
-            (_obscuraInstallHint?.isNotEmpty ?? false)) ...[
-          const SizedBox(height: 8),
-          Text(l10n.webSearchObscuraInstallHintNote),
-          const SizedBox(height: 8),
-          SelectableText(
-            _obscuraInstallHint!,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontFamily: 'monospace',
-                ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: _obscuraInstallHint!));
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(l10n.webSearchCopyHint)),
-                );
-              },
-              child: Text(l10n.webSearchCopyHint),
-            ),
-          ),
-        ],
         const SizedBox(height: 16),
         FilledButton(
           onPressed: !_isOwnerDevice || _busy ? null : _save,
@@ -1541,12 +1299,10 @@ class _BrowserControlTabState extends State<_BrowserControlTab> {
   bool _enabled = false;
   bool _unattended = false;
   bool _ready = false;
-  String _browserRuntime = 'missing';
+  String _oasisRuntime = 'missing';
   String _defaultProfile = 'managed';
   String _managedEngine = 'auto';
   String? _effectiveManagedEngine;
-  String _obscuraRuntime = 'missing';
-  String? _obscuraInstallHint;
   bool _personalEnabled = false;
   String _personalCdp = 'http://127.0.0.1:9222';
   bool _personalReady = false;
@@ -1556,7 +1312,6 @@ class _BrowserControlTabState extends State<_BrowserControlTab> {
   bool _hasRemoteToken = false;
   bool _remoteReady = false;
   bool _elevatedAck = false;
-  String? _browserInstallHint;
   String? _unavailableReason;
   String? _error;
   bool _busy = false;
@@ -1598,16 +1353,12 @@ class _BrowserControlTabState extends State<_BrowserControlTab> {
         _enabled = cfg['enabled'] == true;
         _unattended = cfg['unattendedEnabled'] == true;
         _ready = cfg['ready'] == true;
-        _browserRuntime = cfg['browserRuntime']?.toString() ?? 'missing';
+        _oasisRuntime = cfg['oasisRuntime']?.toString() ?? 'missing';
         _defaultProfile = cfg['defaultProfile']?.toString() ?? 'managed';
         final me = cfg['managedEngine']?.toString();
-        _managedEngine =
-            me == 'obscura' || me == 'chromium' || me == 'auto' ? me! : 'auto';
+        _managedEngine = me == 'oasis' || me == 'auto' ? me! : 'auto';
         final eme = cfg['effectiveManagedEngine']?.toString();
-        _effectiveManagedEngine =
-            eme == 'obscura' || eme == 'chromium' ? eme : null;
-        _obscuraRuntime = cfg['obscuraRuntime']?.toString() ?? 'missing';
-        _obscuraInstallHint = cfg['obscuraInstallHint']?.toString();
+        _effectiveManagedEngine = eme == 'oasis' ? eme : null;
         _personalEnabled = cfg['personalEnabled'] == true;
         _personalCdp =
             cfg['personalCdpEndpoint']?.toString() ?? 'http://127.0.0.1:9222';
@@ -1617,7 +1368,6 @@ class _BrowserControlTabState extends State<_BrowserControlTab> {
         _hasRemoteToken = cfg['hasRemoteToken'] == true;
         _remoteReady = cfg['remoteReady'] == true;
         _elevatedAck = cfg['elevatedAcknowledged'] == true;
-        _browserInstallHint = cfg['browserInstallHint']?.toString();
         _unavailableReason = cfg['unavailableReason']?.toString();
         _remoteToken = '';
         _error = null;
@@ -1662,6 +1412,79 @@ class _BrowserControlTabState extends State<_BrowserControlTab> {
     }
   }
 
+  Future<bool> _confirmCookieAction(String body) async {
+    final l10n = AppLocalizations.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.shellCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.browserControlCookieImportFromChrome),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  Future<void> _importCookiesFromChrome() async {
+    final home = widget.session.session;
+    final accountId = widget.session.accountId;
+    final l10n = AppLocalizations.of(context);
+    if (home == null || accountId == null || !_isOwnerDevice) return;
+    if (!await _confirmCookieAction(l10n.browserControlCookieImportConfirm)) return;
+    if (!mounted) return;
+    setState(() => _busy = true);
+    try {
+      await home.setBrowserControlConfig(accountId: accountId, chromeCookies: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.browserControlCookieImportDone)),
+      );
+      await _reload();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.browserControlCookieImportFailed)),
+      );
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _clearManagedCookies() async {
+    final home = widget.session.session;
+    final accountId = widget.session.accountId;
+    final l10n = AppLocalizations.of(context);
+    if (home == null || accountId == null || !_isOwnerDevice) return;
+    if (!await _confirmCookieAction(l10n.browserControlCookieImportClearConfirm)) return;
+    if (!mounted) return;
+    setState(() => _busy = true);
+    try {
+      await home.setBrowserControlConfig(accountId: accountId, clearManagedCookies: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.browserControlCookieImportClearDone)),
+      );
+      await _reload();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.browserControlCookieImportFailed)),
+      );
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -1690,7 +1513,7 @@ class _BrowserControlTabState extends State<_BrowserControlTab> {
           subtitle: Text(
             _unavailableReason?.isNotEmpty == true
                 ? _unavailableReason!
-                : (_browserRuntime == 'ready'
+                : (_oasisRuntime == 'ready'
                     ? l10n.webSearchBrowserReady
                     : l10n.webSearchBrowserMissing),
           ),
@@ -1703,13 +1526,7 @@ class _BrowserControlTabState extends State<_BrowserControlTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _obscuraRuntime == 'ready'
-                      ? l10n.webSearchObscuraReady
-                      : l10n.webSearchObscuraMissing,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _browserRuntime == 'ready'
+                  _oasisRuntime == 'ready'
                       ? l10n.webSearchBrowserReady
                       : l10n.webSearchBrowserMissing,
                 ),
@@ -1748,12 +1565,8 @@ class _BrowserControlTabState extends State<_BrowserControlTab> {
               child: Text(l10n.browserControlManagedEngineAuto),
             ),
             DropdownMenuItem(
-              value: 'obscura',
-              child: Text(l10n.browserControlManagedEngineObscura),
-            ),
-            DropdownMenuItem(
-              value: 'chromium',
-              child: Text(l10n.browserControlManagedEngineChromium),
+              value: 'oasis',
+              child: const Text('Oasis'),
             ),
           ],
           onChanged: !canEdit
@@ -1770,25 +1583,6 @@ class _BrowserControlTabState extends State<_BrowserControlTab> {
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(
-            _obscuraRuntime == 'ready'
-                ? l10n.webSearchObscuraReady
-                : l10n.webSearchObscuraMissing,
-          ),
-        ),
-        if ((_managedEngine == 'obscura' || _managedEngine == 'auto') &&
-            _obscuraRuntime != 'ready' &&
-            (_obscuraInstallHint?.isNotEmpty ?? false)) ...[
-          Text(l10n.webSearchObscuraInstallHintNote),
-          SelectableText(
-            _obscuraInstallHint!,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontFamily: 'monospace',
-                ),
-          ),
-        ],
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.browserControlDefaultProfile),
@@ -1881,25 +1675,23 @@ class _BrowserControlTabState extends State<_BrowserControlTab> {
           ),
           onChanged: (v) => _remoteToken = v,
         ),
-        if ((_managedEngine == 'chromium' ||
-                (_managedEngine == 'auto' && _obscuraRuntime != 'ready')) &&
-            _browserRuntime != 'ready' &&
-            (_browserInstallHint?.isNotEmpty ?? false)) ...[
-          const SizedBox(height: 8),
-          Text(l10n.webSearchInstallHintNote),
-          const SizedBox(height: 8),
-          SelectableText(
-            _browserInstallHint!,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontFamily: 'monospace',
-                ),
-          ),
-        ],
         if (_isOwnerDevice) ...[
           const SizedBox(height: 16),
           FilledButton(
             onPressed: _busy ? null : _save,
             child: Text(l10n.browserControlSave),
+          ),
+          const SizedBox(height: 16),
+          const Divider(),
+          Text(l10n.browserControlCookieImportHint),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: canEdit ? _importCookiesFromChrome : null,
+            child: Text(l10n.browserControlCookieImportFromChrome),
+          ),
+          OutlinedButton(
+            onPressed: canEdit ? _clearManagedCookies : null,
+            child: Text(l10n.browserControlCookieImportClear),
           ),
         ],
       ],

@@ -166,11 +166,17 @@ export const BROWSER_ACTION_CHOICES = [
   "navigate",
   "open",
   "snapshot",
+  "find",
+  "scroll",
   "act",
   "wait",
   "press",
   "screenshot",
+  "print",
+  "downloads",
   "text",
+  "stroke",
+  "stroke_batch",
   "tabs",
   "focus",
   "close",
@@ -290,7 +296,7 @@ const BUILTIN_META: Record<
   },
   browser: {
     summary:
-      "Control a managed Chromium tab (navigate / snapshot / act / propose_form / propose_handoff) — Design §9.5g / §9.5i",
+      "Control a managed Oasis browser tab (navigate / snapshot / find / scroll / act / stroke / wait / screenshot / print / downloads / propose_form / propose_handoff) — Design §9.5g / §9.5i",
     sampleArgs: { action: "navigate", url: "https://example.com/" },
     argChoices: { action: [...BROWSER_ACTION_CHOICES] },
   },
@@ -306,7 +312,7 @@ const BUILTIN_META: Record<
   },
   export_document: {
     summary:
-      "Export Markdown to docx/xlsx/csv/pdf/pptx/md/html/rtf/odt/ods/epub under output/exports/ (Design §9.5b/j/k); pptx layouts/notes/images; optional templateId; engine auto|js|libreoffice",
+      "Export Markdown to docx/xlsx/csv/pdf/pptx/md/html/rtf/odt/ods/epub under output/exports/ (Design §9.5b/j/k); pptx layouts/notes/images; optional templateId; engine auto|js|libreoffice|oasis (oasis = VMPrint PDF only)",
     sampleArgs: {
       format: "pptx",
       markdown:
@@ -316,7 +322,7 @@ const BUILTIN_META: Record<
     },
     argChoices: {
       format: [...EXPORT_DOCUMENT_FORMAT_CHOICES],
-      engine: ["auto", "js", "libreoffice"],
+      engine: ["auto", "js", "libreoffice", "oasis"],
     },
   },
   extract_document: {
@@ -682,7 +688,7 @@ export async function listWorkflowTools(input: {
     }
     if (spec.name === "browser") {
       const managedReady =
-        browserPub?.enabled === true && browserPub.browserRuntime === "ready";
+        browserPub?.enabled === true && browserPub.oasisRuntime === "ready";
       const isOwner =
         !!input.forAccountId &&
         !!input.ownerAccountId &&
@@ -691,7 +697,7 @@ export async function listWorkflowTools(input: {
         browserPub?.elevatedAcknowledged === true &&
         ((browserPub.personalEnabled && browserPub.personalReady) ||
           (browserPub.remoteEnabled && browserPub.remoteReady));
-      // Anyone may use managed when Chromium is ready; elevated only for Owner.
+      // Anyone may use managed when Oasis is ready; elevated only for Owner.
       const available = managedReady || (isOwner && elevatedReady === true);
       let unavailableReason: string | undefined;
       if (!available) {
@@ -700,7 +706,7 @@ export async function listWorkflowTools(input: {
             browserPub?.unavailableReason ?? "Browser control not configured";
         } else if (!managedReady && elevatedReady && !isOwner) {
           unavailableReason =
-            "Elevated browser profiles are Owner-account only; managed Chromium not ready";
+            "Elevated browser profiles are Owner-account only; managed Oasis not ready";
         } else {
           unavailableReason =
             browserPub?.unavailableReason ?? "Browser control not ready";
@@ -1629,10 +1635,17 @@ async function runExportDocumentTool(input: {
     !isExportEnginePreference(input.args.engine)
   ) {
     throw new Error(
-      'envoyhome.bad_params: engine must be "auto", "js", or "libreoffice"',
+      'envoyhome.bad_params: engine must be "auto", "js", "libreoffice", or "oasis"',
     );
   }
   const enginePref = resolveExportEnginePreference(input.args.engine);
+  let pdfOptions: import("@oasiswww/browser").PdfExportOptions | undefined;
+  if (input.args.pdfOptions !== undefined) {
+    if (!input.args.pdfOptions || typeof input.args.pdfOptions !== "object" || Array.isArray(input.args.pdfOptions)) {
+      throw new Error("envoyhome.bad_params: pdfOptions must be an object");
+    }
+    pdfOptions = input.args.pdfOptions as import("@oasiswww/browser").PdfExportOptions;
+  }
 
   // §9.5k Owner template packs
   let theme: OfficeTheme | undefined;
@@ -1725,6 +1738,7 @@ async function runExportDocumentTool(input: {
   const exported = await exportDocument(formatRaw, markdown, {
     ...(title ? { title } : {}),
     engine: enginePref,
+    ...(pdfOptions ? { pdfOptions } : {}),
     ...(theme ? { theme } : {}),
     ...(formatRaw === "pptx" ? { resolveImage } : {}),
     ...(templateId ? { templateId } : {}),
@@ -1738,7 +1752,7 @@ async function runExportDocumentTool(input: {
   await mkdir(dirname(out.absolute), { recursive: true });
   await writeFile(out.absolute, buf);
 
-  const quality = exported.engine === "libreoffice" ? "print" : "structure";
+  const quality = exported.engine === "libreoffice" || exported.engine === "oasis" ? "print" : "structure";
   const result: Record<string, unknown> = {
     uri,
     bytes: buf.length,

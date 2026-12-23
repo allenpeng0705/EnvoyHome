@@ -5,6 +5,7 @@ import {
   browserSerpLegBudgetMs,
   runBrowserSerpFallback,
   type BrowserSerpEngine,
+  type SerpBrowserEngine,
 } from "./web-search-browser.js";
 import { orderSerpEnginesForQuery } from "./web-search-serp-order.js";
 import type { SerpBrowserEngineChoice } from "./engine-auto.js";
@@ -18,7 +19,6 @@ import {
   describeWebSearchFailure,
   type WebGroundingFailureKind,
 } from "./web-search-failure.js";
-import { probeObscuraRuntime, scheduleObscuraWarmup } from "./web-extract-obscura.js";
 import type { WebSearchService } from "./web-search.js";
 import { webSearchHarnessTimeoutMs } from "./home-harness-bridge.js";
 
@@ -39,10 +39,7 @@ export type WebSearchProbeResult = {
   /** Parent Agent `web_search` harness cap (0 = off — SERP budgets only). */
   harnessWebSearchTimeoutMs: number;
   query: string;
-  obscuraBinary: string | null;
-  obscuraHelpMs: number | null;
-  obscuraHelpError?: string;
-  effectiveSerpBrowserEngine: "chromium" | "obscura" | null;
+  effectiveSerpBrowserEngine: SerpBrowserEngine | null;
   serpEngines: BrowserSerpEngine[];
   budgetMs: number;
   elapsedMs: number;
@@ -83,34 +80,9 @@ export async function runWebSearchProbe(
     cfg.serpBrowserEngine as SerpBrowserEngineChoice,
     readiness,
   );
-  const serpEngine = effectiveSerp ?? "chromium";
+  const serpEngine = effectiveSerp ?? "oasis";
   const budgetMs = browserSerpLegBudgetMs(serpEngine);
   const serpEngines = orderSerpEnginesForQuery(query, cfg.browserEngines).slice(0, 2);
-
-  const obscura = await probeObscuraRuntime();
-  if (obscura.binary) scheduleObscuraWarmup(obscura.binary);
-
-  let obscuraHelpMs: number | null = null;
-  let obscuraHelpError: string | undefined;
-  if (obscura.binary) {
-    const helpStarted = Date.now();
-    try {
-      const { execFile } = await import("node:child_process");
-      const { promisify } = await import("node:util");
-      const { dirname } = await import("node:path");
-      const exec = promisify(execFile);
-      await exec(obscura.binary, ["--help"], {
-        timeout: 15_000,
-        maxBuffer: 64_000,
-        encoding: "utf8",
-        cwd: dirname(obscura.binary),
-      });
-      obscuraHelpMs = Date.now() - helpStarted;
-    } catch (err) {
-      obscuraHelpMs = Date.now() - helpStarted;
-      obscuraHelpError = (err instanceof Error ? err.message : String(err)).slice(0, 200);
-    }
-  }
 
   const started = Date.now();
   const serp = await runBrowserSerpFallback({
@@ -145,9 +117,6 @@ export async function runWebSearchProbe(
     platform: process.platform,
     harnessWebSearchTimeoutMs,
     query,
-    obscuraBinary: obscura.binary ?? "",
-    obscuraHelpMs,
-    ...(obscuraHelpError ? { obscuraHelpError } : {}),
     effectiveSerpBrowserEngine: effectiveSerp,
     serpEngines,
     budgetMs,

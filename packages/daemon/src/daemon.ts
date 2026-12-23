@@ -93,7 +93,6 @@ export interface RunningDaemon {
   embedEngine: import("./local-engine/embed-engine.js").EmbedEngineService;
   knowledge: KnowledgeService;
   libreOfficeInstall: import("./libreoffice-install.js").LibreOfficeInstallService;
-  obscuraInstall: import("./obscura-install.js").ObscuraInstallService;
   localSqlInstall: import("./localsql-install.js").LocalSqlInstallService;
   mesh: MeshHostHandle;
   /** Live hosting peer when meshHostingEnabled (null when stub-only). */
@@ -716,27 +715,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     );
   });
 
-  // Stage D — managed Obscura silent first-boot when not bundled/PATH (non-blocking).
-  const { ObscuraInstallService } = await import("./obscura-install.js");
-  const { resolveObscuraBinary, scheduleObscuraWarmup } = await import(
-    "./web-extract-obscura.js"
-  );
-  const { preferIpv4FirstForOutbound } = await import("./obscura-download.js");
-  preferIpv4FirstForOutbound();
-  const obscuraInstall = new ObscuraInstallService(paths);
-  await obscuraInstall.load();
-  webSearch.wireObscuraInstallStatus(() => obscuraInstall.getStatus());
-  const obscuraAlready = await resolveObscuraBinary().catch(() => null);
-  obscuraInstall.setResolvedBinary(obscuraAlready);
-  scheduleObscuraWarmup(obscuraAlready);
-  void obscuraInstall
-    .maybeAutoInstall({ alreadyReady: Boolean(obscuraAlready) })
-    .catch((err) => {
-      logger.warn(
-        `obscura auto-install skipped: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    });
-
   // P2-S1 — managed DuckDB: Owner-explicit only (never silent first-boot).
   const { LocalSqlInstallService } = await import("./localsql-install.js");
   const localSqlInstall = new LocalSqlInstallService(paths);
@@ -747,9 +725,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   // (and every test that boots a daemon) alive after the suite has finished.
   stoppers.push(() =>
     libreOfficeInstall.cancelInstall().then(() => undefined).catch(() => undefined),
-  );
-  stoppers.push(() =>
-    obscuraInstall.cancelInstall().then(() => undefined).catch(() => undefined),
   );
   stoppers.push(() =>
     localSqlInstall.cancelInstall().then(() => undefined).catch(() => undefined),
@@ -787,7 +762,6 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
     embedEngine,
     knowledge,
     libreOfficeInstall,
-    obscuraInstall,
     localSqlInstall,
     mesh,
     meshPeer,

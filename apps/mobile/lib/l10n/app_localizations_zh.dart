@@ -866,7 +866,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get browserControlLede =>
-      '在家庭电脑上控制托管浏览器（自动优先 Obscura，否则 Chromium），或连接个人 Chrome / 远程 CDP。默认关闭。';
+      '在家庭电脑上控制托管浏览器（托管引擎：Oasis），或连接个人 Chrome / 远程 CDP。默认关闭。';
 
   @override
   String get browserControlDaemonHostNote =>
@@ -965,7 +965,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get webSearchBrowserPrimaryHint =>
-      '直接在守护进程主机的无头引擎打开 Bing/Google/百度（有 Obscura 优先，否则 Chromium）。对话中每次搜索会询问一次。';
+      '直接在守护进程主机的无头引擎打开 Bing/Google/百度（使用 Oasis）。对话中每次搜索都会询问一次。';
 
   @override
   String get webSearchDaemonHostNote =>
@@ -1020,63 +1020,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get webSearchExtractBackend => '页面提取后端';
 
   @override
-  String get webSearchExtractBackendAuto => '自动（有 Obscura 则用，否则 HTTP）';
+  String get webSearchExtractBackendAuto => '自动（有 Oasis 则用，否则 HTTP）';
 
   @override
   String get webSearchExtractBackendFetch => 'HTTP 抓取';
 
   @override
-  String get webSearchExtractBackendObscura => 'Obscura（渲染 JS 后转 Markdown）';
-
-  @override
-  String get webSearchExtractBackendHint => '自动优先用守护进程上的 Obscura，否则纯 HTTP 抓取。';
+  String get webSearchExtractBackendHint => '自动优先用守护进程上的 Oasis，否则纯 HTTP 抓取。';
 
   @override
   String get webSearchEffectiveExtract => '当前实际提取后端';
 
   @override
-  String get webSearchObscuraReady => '守护进程主机上 Obscura 已就绪';
-
-  @override
-  String get webSearchObscuraMissing => '守护进程主机上未安装 Obscura';
-
-  @override
-  String get webSearchObscuraInstallHintNote =>
-      '安装在运行守护进程的家庭电脑上完成（不是本手机）。下方可远程触发一键安装。';
-
-  @override
-  String get webSearchObscuraDownloading => '守护进程主机正在下载 Obscura…';
-
-  @override
-  String get webSearchObscuraFailed => '守护进程主机上 Obscura 安装失败';
-
-  @override
-  String get webSearchObscuraDownloadingNote => '家庭主机正在下载。可点刷新状态，或在桌面端打开连接。';
-
-  @override
-  String get webSearchObscuraFailedNote => '安装未完成 — 请重试安装。';
-
-  @override
-  String get webSearchObscuraInstall => '在主机上安装 Obscura';
-
-  @override
-  String get webSearchObscuraCancel => '取消下载';
-
-  @override
-  String get webSearchObscuraRefresh => '刷新状态';
-
-  @override
-  String get webSearchObscuraNotNow => '暂不';
-
-  @override
-  String get webSearchObscuraInstallFailed => 'Obscura 安装失败';
-
-  @override
-  String get webSearchObscuraInstallStarted => '已在守护进程主机上开始安装 Obscura。';
-
-  @override
   String get webSearchNotReadyOwnerHint =>
-      '请在下方安装 Obscura（或安装 Chromium），或关闭浏览器回退以仅使用 DuckDuckGo。';
+      'Oasis 在守护进程主机上尚未就绪，请查看 daemon 日志或重新安装桌面版；或关闭浏览器回退以仅使用 DuckDuckGo。';
 
   @override
   String get webSearchNotReadyMemberHint => '请让户主在已配对的主人设备上打开「连接 → 网页搜索」完成安装。';
@@ -1085,17 +1042,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get webSearchSerpBrowserEngine => '浏览器搜索引擎';
 
   @override
-  String get webSearchSerpBrowserEngineAuto => '自动（有 Obscura 则用，否则 Chromium）';
+  String get webSearchSerpBrowserEngineAuto => '自动（Oasis）';
 
   @override
-  String get webSearchSerpBrowserEngineChromium => 'Chromium';
-
-  @override
-  String get webSearchSerpBrowserEngineObscura => 'Obscura';
-
-  @override
-  String get webSearchSerpBrowserEngineHint =>
-      '自动优先 Obscura 打开 Bing/Google/百度，否则 Playwright Chromium。';
+  String get webSearchSerpBrowserEngineHint => 'Oasis 获取 Bing/Google/百度固定搜索页面。';
 
   @override
   String get webSearchEffectiveSerp => '当前实际 SERP 引擎';
@@ -1104,17 +1054,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get browserControlManagedEngine => '托管浏览器引擎';
 
   @override
-  String get browserControlManagedEngineAuto => '自动（有 Obscura 则用，否则 Chromium）';
-
-  @override
-  String get browserControlManagedEngineChromium => 'Chromium';
-
-  @override
-  String get browserControlManagedEngineObscura => 'Obscura';
+  String get browserControlManagedEngineAuto => '自动（Oasis）';
 
   @override
   String get browserControlManagedEngineHint =>
-      '托管配置自动优先 Obscura。个人/远程始终连接真实 Chrome CDP。';
+      '托管浏览器使用 Oasis。个人/远程始终使用真实 Chrome CDP。';
 
   @override
   String get browserControlEffectiveManaged => '当前实际托管引擎';
@@ -1138,14 +1082,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get webSearchEngineBaidu => '百度';
 
   @override
-  String get webSearchBrowserReady => '守护进程主机上 Playwright Chromium 已就绪';
+  String get webSearchBrowserReady => '守护进程主机上 Oasis 已就绪';
 
   @override
-  String get webSearchBrowserMissing => '守护进程主机上未安装 Playwright Chromium';
+  String get webSearchBrowserMissing => '守护进程主机上未安装 Oasis';
 
   @override
   String get webSearchInstallHintNote =>
-      'Playwright 已随守护进程提供。请在运行 EnvoyHome 的家庭电脑上下载 Chromium（不要在手机上），然后重新打开设置；若状态仍显示未安装，请重启守护进程。';
+      'Oasis 已随守护进程提供，无需单独下载；请确认 daemon 使用 --experimental-vm-modules 启动。';
 
   @override
   String get webSearchCopyHint => '复制安装命令';
@@ -1743,7 +1687,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatGroundingRuntimeMissingHint =>
-      '请在运行 EnvoyHome 的家庭主机上安装 Obscura 或 Chromium（连接 → 网页搜索）。';
+      '请在运行 EnvoyHome 的家庭主机上安装 Oasis（连接 → 网页搜索）。';
 
   @override
   String get chatGroundingOpenWebSearch => '打开网页搜索设置';
@@ -2537,4 +2481,31 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsSetupGuideSubtitle => '如何安装桌面应用并配对本手机。';
+
+  @override
+  String get browserControlCookieImportHint =>
+      '复用现有登录：从 Chrome 导入会读取已配置的 Chrome CDP 端点 Cookie。不设域名筛选将导入全部有效 Cookie。';
+
+  @override
+  String get browserControlCookieImportFromChrome => '从 Chrome 导入';
+
+  @override
+  String get browserControlCookieImportConfirm =>
+      '从已配置的 Chrome CDP 端点导入 Cookie 到此账号的托管 Oasis 配置？不设域名筛选会导入全部有效 Chrome Cookie，并停止当前 Oasis 会话。';
+
+  @override
+  String get browserControlCookieImportDone => '已从 Chrome 导入 Cookie。';
+
+  @override
+  String get browserControlCookieImportClear => '清除托管 Oasis Cookie';
+
+  @override
+  String get browserControlCookieImportClearConfirm =>
+      '清除此账号托管 Oasis 配置中的所有 Cookie？这会停止当前 Oasis 会话，并移除在 Oasis 中登录产生的 Cookie。';
+
+  @override
+  String get browserControlCookieImportClearDone => '已清除托管 Oasis Cookie。';
+
+  @override
+  String get browserControlCookieImportFailed => 'Cookie 导入失败。';
 }

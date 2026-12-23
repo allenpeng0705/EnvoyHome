@@ -1,13 +1,10 @@
 // Built-in browser control — Design §9.5g / V-OUT-8 + §9.5g.1 / V-OUT-9/10 + §9.5g.2 / V-OUT-11…15 + §9.5g.3 / V-OUT-16…19 + §9.5i / V-OUT-20…24 + P2-J / V-OUT-25…27.
 
-import { mkdir, open, readFile, writeFile, unlink, stat } from "node:fs/promises";
+import { mkdir, open, readFile, writeFile, unlink, stat, rename, readdir, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { HomePaths } from "./home-paths.js";
 import {
-  browserInstallHint,
-  probeBrowserRuntime,
-  type BrowserRuntimeStatus,
   tryAcquireBrowserGate,
   releaseBrowserGate,
 } from "./web-search-browser.js";
@@ -20,7 +17,25 @@ import {
   type ManagedEngineChoice,
   type EffectiveManagedEngine,
 } from "./engine-auto.js";
+import {
+  OasisBrowserPage,
+  asOasisSession,
+  collectOasisDraggableElements,
+  collectOasisFormExtras,
+  type OasisObservationAperture,
+  mergeOasisDraggableElements,
+  mergeOasisFormExtras,
+  oasisInstallHint,
+  probeOasisRuntime,
+  spatialSnapshotToElements,
+} from "./browser-oasis.js";
 import { isBlockedHostname } from "./skill-remote.js";
+import {
+  cookieDomains,
+  mergeOasisCookieRecords,
+  parseBrowserCookies,
+  type ParseBrowserCookiesResult,
+} from "./browser-cookie-import.js";
 import { assertHandoffOpenUrl } from "./outbound-url.js";
 import {
   resolveSandboxPath,
@@ -29,6 +44,7 @@ import {
   type WorkspaceMountRef,
 } from "./fs-jail.js";
 import { CHAT_MEDIA_MAX_BYTES } from "./chat-media.js";
+import { DOCUMENT_EXPORT_MAX_OUTPUT_BYTES } from "./document-export.js";
 import {
   BROWSER_FORM_FILE_MAX_COUNT,
   deriveBrowserFormFields,
@@ -94,9 +110,15 @@ export type BrowserControlAction =
   | "close"
   | "navigate"
   | "snapshot"
+  | "find"
+  | "scroll"
   | "screenshot"
+  | "print"
+  | "downloads"
   | "act"
   | "text"
+  | "stroke"
+  | "stroke_batch"
   | "wait"
   | "press"
   | "propose_form"
@@ -117,9 +139,15 @@ const ACTIONS = new Set<BrowserControlAction>([
   "close",
   "navigate",
   "snapshot",
+  "find",
+  "scroll",
   "screenshot",
+  "print",
+  "downloads",
   "act",
   "text",
+  "stroke",
+  "stroke_batch",
   "wait",
   "press",
   "propose_form",
@@ -147,7 +175,7 @@ const PRESS_KEYS = new Set([
 const PROFILES = new Set<BrowserProfile>(["managed", "personal", "remote"]);
 
 /** Effective managed engine after Stage E resolve (personal/remote ignore). */
-export type ManagedBrowserEngine = "chromium" | "obscura";
+export type ManagedBrowserEngine = "oasis";
 
 export type { ManagedEngineChoice };
 
@@ -162,17 +190,23 @@ export type BrowserControlConfigFile = {
   updatedAt: string;
 };
 
+export type BrowserCookieImportResult = {
+  imported: number;
+  skipped: number;
+  total: number;
+  domains: string[];
+  source: ParseBrowserCookiesResult["source"];
+};
+
 export type BrowserControlPublicConfig = {
   enabled: boolean;
   unattendedEnabled: boolean;
   ready: boolean;
-  browserRuntime: BrowserRuntimeStatus;
-  browserInstallHint: string;
   managedEngine: ManagedEngineChoice;
   /** Resolved managed engine when available; omitted if neither ready under auto. */
   effectiveManagedEngine?: EffectiveManagedEngine;
-  obscuraRuntime: "ready" | "missing";
-  obscuraInstallHint: string;
+  oasisRuntime?: "ready" | "missing";
+  oasisInstallHint?: string;
   defaultProfile: BrowserProfile;
   personalEnabled: boolean;
   personalCdpEndpoint: string;
@@ -184,15 +218,21 @@ export type BrowserControlPublicConfig = {
   elevatedAcknowledged: boolean;
   unavailableReason?: string;
   updatedAt?: string;
+  managedCookieCount?: number;
+  managedCookieDomains?: string[];
+  cookieImport?: BrowserCookieImportResult;
+  cookieCleared?: boolean;
 };
 
 type PageLike = {
+  /** Set only by the Oasis managed page adapter. */
+  oasis?: true;
   goto(url: string, opts?: { waitUntil?: string; timeout?: number }): Promise<unknown>;
   url(): string;
   title(): Promise<string>;
   content(): Promise<string>;
   innerText(selector: string): Promise<string>;
-  /** Optional Playwright route for SSRF on redirects/subresources. */
+  /** Optional request route for SSRF on redirects/subresources. */
   route?(
     pattern: string,
     handler: (route: {
@@ -207,7 +247,7 @@ type PageLike = {
       click(opts?: { timeout?: number }): Promise<void>;
       fill(text: string, opts?: { timeout?: number }): Promise<void>;
       selectOption(value: string | string[]): Promise<unknown>;
-      /** Playwright — set file input paths (§9.5g.3 / P2-J). */
+      /** Set file input paths (§9.5g.3 / P2-J). */
       setInputFiles?(
         files: string | string[],
         opts?: { timeout?: number },
@@ -245,11 +285,11 @@ type BrowserSession = {
   lastUsedAt: number;
   /** Stage C — which managed engine opened this session (engine switch must recreate). */
   managedEngine?: ManagedBrowserEngine;
-  /** Stage C — stop daemon-owned obscura serve. */
-  stopObscura?: () => Promise<void>;
+  /** Oasis managed engine page (SDK-backed); present only for managedEngine "oasis". */
+  oasisPage?: OasisBrowserPage;
 };
 
-/** Test inject — create a page without launching Chromium. */
+/** Test inject — create a page without launching a browser. */
 export type BrowserPageFactory = () => Promise<PageLike>;
 
 /** Test inject — simulate CDP connect. */
@@ -401,7 +441,7 @@ export function assertBrowserNetworkUrl(raw: string): void {
 
 const SSRF_GUARDED_PAGES = new WeakSet<object>();
 
-/** Install Playwright route that aborts SSRF-unsafe requests (incl. redirects). Idempotent per page. */
+/** Install a request route that aborts SSRF-unsafe requests (incl. redirects). Idempotent per page. */
 export async function installBrowserSsrfGuard(page: PageLike): Promise<void> {
   if (typeof page.route !== "function") return;
   if (SSRF_GUARDED_PAGES.has(page as object)) return;
@@ -548,6 +588,147 @@ export class BrowserControlService {
     return join(this.paths.secretsDir, REMOTE_TOKEN_FILE);
   }
 
+  private managedProfileDir(accountId: string): string {
+    return join(this.paths.stateDir, "browser-profiles", accountId, "managed-oasis");
+  }
+
+  /** Read-only summary for the UI; never returns cookie values. */
+  private async readManagedCookieRecords(accountId: string): Promise<unknown[]> {
+    try {
+      const raw = await readFile(join(this.managedProfileDir(accountId), "cookies.json"), "utf8");
+      const data = JSON.parse(raw) as unknown;
+      return Array.isArray(data) ? data : [];
+    } catch (err) {
+      if (err && typeof err === "object" && (err as { code?: string }).code === "ENOENT") return [];
+      throw err;
+    }
+  }
+
+  /**
+   * Owner-scoped manual cookie import. Stops the account's managed session first
+   * so Oasis flushes its cookie jar; the next browser action reloads the merged
+   * persistent profile. Cookie values never enter the result.
+   */
+  /**
+   * Remove the account's managed-Oasis cookie state (including Oasis's archive
+   * companion/journal files, not merely cookies.json). Also stops the session.
+   */
+  async clearManagedCookies(accountId: string): Promise<boolean> {
+    if (!accountId || /[\\/]|\.\./.test(accountId)) {
+      throw Object.assign(new Error("envoyhome.bad_params: accountId required to clear cookies"), {
+        code: "bad_params",
+      });
+    }
+    await this.stopSession(accountId, "managed");
+    const profileDir = this.managedProfileDir(accountId);
+    let names: string[] = [];
+    try {
+      names = await readdir(profileDir);
+    } catch (err) {
+      if (err && typeof err === "object" && (err as { code?: string }).code === "ENOENT") return false;
+      throw err;
+    }
+    let cleared = false;
+    for (const name of names) {
+      if (name === "cookies.json" || name.startsWith("cookies.json.")) {
+        await rm(join(profileDir, name), { recursive: true, force: true });
+        cleared = true;
+      }
+    }
+    return cleared;
+  }
+
+  /**
+   * Read all cookies from the already-configured personal/remote Chrome CDP
+   * endpoint (Chrome is only the cookie source) and merge them into managed Oasis.
+   */
+  async importCookiesFromChrome(
+    accountId: string,
+    domains?: string[],
+  ): Promise<BrowserCookieImportResult> {
+    if (!this.cfg.elevatedAcknowledgedAt) {
+      throw Object.assign(
+        new Error("envoyhome.bad_params: acknowledge elevated browser risk before Chrome cookie import"),
+        { code: "bad_params" },
+      );
+    }
+    let endpoint: string;
+    if (this.cfg.personal.enabled) {
+      endpoint = assertPersonalCdpEndpoint(this.cfg.personal.cdpEndpoint || DEFAULT_PERSONAL_CDP).href;
+    } else if (this.cfg.remote.enabled && this.cfg.remote.cdpUrl) {
+      endpoint = this.buildRemoteEndpoint();
+    } else {
+      throw Object.assign(
+        new Error("envoyhome.bad_params: enable personal Chrome CDP (or remote CDP) before importing Chrome cookies"),
+        { code: "bad_params" },
+      );
+    }
+    try {
+      const { readChromeCookies } = await import("./browser-cdp.js");
+      const cookies = await readChromeCookies(endpoint);
+      return await this.importManagedCookies(accountId, JSON.stringify(cookies), domains);
+    } catch (err) {
+      if (err && typeof err === "object" && (err as { code?: string }).code === "bad_params") throw err;
+      throw Object.assign(
+        new Error(`envoyhome.tool_unavailable: Chrome CDP cookie import failed: ${
+          err instanceof Error ? err.message : String(err)
+        }`),
+        { code: "tool_unavailable" },
+      );
+    }
+  }
+
+  async importManagedCookies(
+    accountId: string,
+    cookiesText: string,
+    domains?: string[],
+  ): Promise<BrowserCookieImportResult> {
+    if (!accountId || /[\\/]|\.\./.test(accountId)) {
+      throw Object.assign(new Error("envoyhome.bad_params: accountId required for cookie import"), {
+        code: "bad_params",
+      });
+    }
+    const parsed = parseBrowserCookies(cookiesText, { ...(domains ? { domains } : {}) });
+    if (parsed.cookies.length === 0) {
+      throw Object.assign(
+        new Error("envoyhome.bad_params: no valid, unexpired cookies matched the import"),
+        { code: "bad_params" },
+      );
+    }
+    await this.stopSession(accountId, "managed");
+    const profileDir = this.managedProfileDir(accountId);
+    await mkdir(profileDir, { recursive: true });
+    const cookieFile = join(profileDir, "cookies.json");
+    let existing: unknown[] = [];
+    try {
+      const raw = await readFile(cookieFile, "utf8");
+      const data = JSON.parse(raw) as unknown;
+      if (!Array.isArray(data)) throw new Error("cookies.json is not an array");
+      existing = data;
+    } catch (err) {
+      if (!(err && typeof err === "object" && (err as { code?: string }).code === "ENOENT")) {
+        throw Object.assign(
+          new Error(`envoyhome.bad_params: existing managed cookies.json is invalid: ${
+            err instanceof Error ? err.message : String(err)
+          }`),
+          { code: "bad_params" },
+        );
+      }
+    }
+    const merged = mergeOasisCookieRecords(existing, parsed.cookies);
+    const tmp = `${cookieFile}.${process.pid}.${Date.now()}.tmp`;
+    await writeFile(tmp, `${JSON.stringify(merged, null, 2)}
+`, { encoding: "utf8", mode: 0o600 });
+    await rename(tmp, cookieFile);
+    return {
+      imported: parsed.cookies.length,
+      skipped: parsed.skipped,
+      total: merged.length,
+      domains: cookieDomains(merged),
+      source: parsed.source,
+    };
+  }
+
   async load(): Promise<void> {
     try {
       const raw = JSON.parse(
@@ -610,17 +791,11 @@ export class BrowserControlService {
   }
 
   private managedUnavailableReason(
-    choice: ManagedEngineChoice,
-    obscuraHint: string,
-    chromeHint: string,
+    _choice: ManagedEngineChoice,
+    oasisHint: string = oasisInstallHint(),
   ): string {
-    if (choice === "obscura") {
-      return `Managed browser needs Obscura on the daemon host — ${obscuraHint}`;
-    }
-    if (choice === "chromium") {
-      return `Managed browser needs Chromium on the daemon host — ${chromeHint}`;
-    }
-    return `Managed browser needs Obscura or Chromium — Obscura: ${obscuraHint}; Chromium: ${chromeHint}`;
+    // Oasis is the only managed browser engine now.
+    return `Managed browser needs Oasis on the daemon host — ${oasisHint}`;
   }
 
   unattendedAllowed(): boolean {
@@ -657,10 +832,8 @@ export class BrowserControlService {
     );
   }
 
-  async getPublicConfig(): Promise<BrowserControlPublicConfig> {
-    const runtime = await probeBrowserRuntime();
-    const { probeObscuraRuntime } = await import("./web-extract-obscura.js");
-    const obscura = await probeObscuraRuntime();
+  async getPublicConfig(accountId?: string): Promise<BrowserControlPublicConfig> {
+    const oasis = await probeOasisRuntime();
     const readyInfo = this.readyInfo();
     const elevatedAck = !!this.cfg.elevatedAcknowledgedAt;
     const personalEndpoint = this.cfg.personal.cdpEndpoint || DEFAULT_PERSONAL_CDP;
@@ -680,8 +853,7 @@ export class BrowserControlService {
     }
     const defaultProfile = this.cfg.defaultProfile;
     const readiness = applyReadinessOverride({
-      obscuraReady: obscura.status === "ready",
-      chromiumReady: runtime.status === "ready",
+      oasisReady: oasis.status === "ready",
     });
     const effectiveManaged = resolveManagedEngine(this.cfg.managedEngine, readiness);
     // Forced engine with binary missing must not report ready (V-OUT-34).
@@ -696,12 +868,10 @@ export class BrowserControlService {
       enabled: this.cfg.enabled,
       unattendedEnabled: this.cfg.unattendedEnabled,
       ready,
-      browserRuntime: readiness.chromiumReady ? "ready" : "missing",
-      browserInstallHint: runtime.installHint,
       managedEngine: this.cfg.managedEngine,
       ...(effectiveManaged ? { effectiveManagedEngine: effectiveManaged } : {}),
-      obscuraRuntime: readiness.obscuraReady ? "ready" : "missing",
-      obscuraInstallHint: obscura.installHint,
+      oasisRuntime: readiness.oasisReady === true ? "ready" : "missing",
+      oasisInstallHint: oasis.installHint,
       defaultProfile,
       personalEnabled: this.cfg.personal.enabled,
       personalCdpEndpoint: personalEndpoint,
@@ -715,6 +885,15 @@ export class BrowserControlService {
     if (this.cfg.updatedAt && this.cfg.updatedAt !== new Date(0).toISOString()) {
       out.updatedAt = this.cfg.updatedAt;
     }
+    if (accountId) {
+      try {
+        const records = await this.readManagedCookieRecords(accountId);
+        out.managedCookieCount = records.length;
+        out.managedCookieDomains = cookieDomains(records);
+      } catch {
+        // Cookie summary is optional; a corrupt jar must not hide browser settings.
+      }
+    }
     if (!ready) {
       const reason = readyInfo.reason;
       if (!this.cfg.enabled && typeof reason === "string" && reason.length > 0) {
@@ -722,8 +901,7 @@ export class BrowserControlService {
       } else if (defaultProfile === "managed" && !managedReady) {
         out.unavailableReason = this.managedUnavailableReason(
           this.cfg.managedEngine,
-          obscura.installHint,
-          runtime.installHint,
+          oasis.installHint,
         );
       } else if (defaultProfile === "personal" && !elevatedAck) {
         out.unavailableReason = "Acknowledge elevated browser risk in Settings";
@@ -764,6 +942,11 @@ export class BrowserControlService {
     remoteCdpUrl?: string;
     remoteToken?: string | null;
     acknowledgeElevated?: boolean;
+    accountId?: string;
+    cookiesJson?: string;
+    cookieDomains?: string[];
+    chromeCookies?: boolean;
+    clearManagedCookies?: boolean;
   }): Promise<BrowserControlPublicConfig> {
     if (input.acknowledgeElevated === true) {
       this.cfg.elevatedAcknowledgedAt = new Date().toISOString();
@@ -782,7 +965,7 @@ export class BrowserControlService {
       }
       const prev = this.cfg.managedEngine;
       this.cfg.managedEngine = e;
-      // Engine switch must not reuse a Chromium/Obscura session from the other runtime.
+      // Engine switch must not reuse a session from another runtime.
       if (prev !== e) {
         await this.stopAllManagedSessions();
       }
@@ -861,9 +1044,50 @@ export class BrowserControlService {
       }
       this.cfg.defaultProfile = input.defaultProfile;
     }
+    let cookieImport: BrowserCookieImportResult | undefined;
+    let cookieCleared = false;
+    if (input.cookiesJson !== undefined && input.chromeCookies === true) {
+      throw Object.assign(new Error("envoyhome.bad_params: use either cookiesJson or chromeCookies, not both"), {
+        code: "bad_params",
+      });
+    }
+    if (input.clearManagedCookies === true) {
+      if (input.cookiesJson !== undefined || input.chromeCookies === true) {
+        throw Object.assign(new Error("envoyhome.bad_params: use either clearManagedCookies or an import, not both"), {
+          code: "bad_params",
+        });
+      }
+      if (!input.accountId) {
+        throw Object.assign(new Error("envoyhome.bad_params: accountId required to clear cookies"), {
+          code: "bad_params",
+        });
+      }
+      cookieCleared = await this.clearManagedCookies(input.accountId);
+    } else if (input.cookiesJson !== undefined) {
+      if (!input.accountId) {
+        throw Object.assign(new Error("envoyhome.bad_params: accountId required for cookie import"), {
+          code: "bad_params",
+        });
+      }
+      cookieImport = await this.importManagedCookies(
+        input.accountId,
+        input.cookiesJson,
+        input.cookieDomains,
+      );
+    } else if (input.chromeCookies === true) {
+      if (!input.accountId) {
+        throw Object.assign(new Error("envoyhome.bad_params: accountId required for Chrome cookie import"), {
+          code: "bad_params",
+        });
+      }
+      cookieImport = await this.importCookiesFromChrome(input.accountId, input.cookieDomains);
+    }
     this.cfg.updatedAt = new Date().toISOString();
     await this.persistConfig();
-    return this.getPublicConfig();
+    const out = await this.getPublicConfig(input.accountId);
+    if (cookieImport) out.cookieImport = cookieImport;
+    if (cookieCleared) out.cookieCleared = true;
+    return out;
   }
 
   async runTool(
@@ -966,10 +1190,8 @@ export class BrowserControlService {
         ...(pub.effectiveManagedEngine
           ? { effectiveManagedEngine: pub.effectiveManagedEngine }
           : {}),
-        browserRuntime: pub.browserRuntime,
-        browserInstallHint: pub.browserInstallHint,
-        obscuraRuntime: pub.obscuraRuntime,
-        obscuraInstallHint: pub.obscuraInstallHint,
+        ...(pub.oasisRuntime ? { oasisRuntime: pub.oasisRuntime } : {}),
+        ...(pub.oasisInstallHint ? { oasisInstallHint: pub.oasisInstallHint } : {}),
         ready: pub.ready,
         personalReady: pub.personalReady,
         remoteReady: pub.remoteReady,
@@ -984,7 +1206,7 @@ export class BrowserControlService {
       });
     }
 
-    // §9.5i — handoff card needs no Playwright session (https openUrl only).
+    // §9.5i — handoff card needs no browser session (https openUrl only).
     if (action === "propose_handoff") {
       return this.runProposeHandoff(args);
     }
@@ -993,7 +1215,6 @@ export class BrowserControlService {
       const readiness = await probeEngineReadiness();
       const effective = resolveManagedEngine(this.cfg.managedEngine, readiness);
       if (!isHeadlessEngineReady(effective, readiness)) {
-        const { obscuraInstallHint } = await import("./web-extract-obscura.js");
         return JSON.stringify({
           action,
           profile,
@@ -1002,8 +1223,7 @@ export class BrowserControlService {
           error: "runtime_missing",
           browserInstallHint: this.managedUnavailableReason(
             this.cfg.managedEngine,
-            obscuraInstallHint(),
-            browserInstallHint(),
+            oasisInstallHint(),
           ),
         });
       }
@@ -1068,7 +1288,8 @@ export class BrowserControlService {
       const url = assertBrowserNavigateUrl(String(args.url ?? "")).href;
       let page: PageLike;
       let targetId: string;
-      if (action === "open" || !session.focusedId || !session.tabs.has(session.focusedId)) {
+      const wantsNewTab = action === "open" && session.managedEngine !== "oasis";
+      if (wantsNewTab || !session.focusedId || !session.tabs.has(session.focusedId)) {
         page = await this.newPage(session);
         await installBrowserSsrfGuard(page);
         targetId = randomUUID().slice(0, 8);
@@ -1168,6 +1389,38 @@ export class BrowserControlService {
     const page = this.requireFocusedPage(session, args.targetId);
     const targetId = session.focusedId!;
 
+    if (action === "downloads") {
+      if (page.oasis !== true) {
+        throw Object.assign(
+          new Error(
+            "envoyhome.tool_unavailable: downloads action is only available for the managed Oasis profile",
+          ),
+          { code: "tool_unavailable" },
+        );
+      }
+      return await this.runOasisDownloads(page as unknown as OasisBrowserPage, args, profile, targetId);
+    }
+
+    if (action === "find") {
+      if (page.oasis !== true) {
+        throw Object.assign(
+          new Error("envoyhome.tool_unavailable: find action is only available for the managed Oasis profile"),
+          { code: "tool_unavailable" },
+        );
+      }
+      return await this.runOasisFind(page as unknown as OasisBrowserPage, session, args, profile, targetId);
+    }
+
+    if (action === "scroll") {
+      if (page.oasis !== true) {
+        throw Object.assign(
+          new Error("envoyhome.tool_unavailable: scroll action is only available for the managed Oasis profile"),
+          { code: "tool_unavailable" },
+        );
+      }
+      return await this.runOasisScroll(page as unknown as OasisBrowserPage, session, args, profile, targetId);
+    }
+
     if (action === "snapshot") {
       const title = await page.title().catch(() => "");
       const textSample = await page.innerText("body").catch(() => "");
@@ -1177,12 +1430,14 @@ export class BrowserControlService {
         textSample: textSample.slice(0, 2_000),
         mode: "advisory",
       });
+      const aperture = this.parseOasisAperture(args);
       const snap = await this.stampSnapshot(
         session,
         targetId,
         page,
         clampMaxChars(args.maxChars),
         args.includeHidden === true,
+        aperture,
       );
       return JSON.stringify({
         action: "snapshot",
@@ -1223,6 +1478,55 @@ export class BrowserControlService {
     }
 
     if (action === "screenshot") {
+      const ref = typeof args.ref === "string" ? args.ref.trim() : "";
+      if (ref) {
+        if (page.oasis !== true) {
+          throw Object.assign(
+            new Error("envoyhome.tool_unavailable: screenshot ref crops are only available for the managed Oasis profile"),
+            { code: "tool_unavailable" },
+          );
+        }
+        const oasisPage = page as unknown as OasisBrowserPage;
+        if (!oasisPage.hasRef(ref)) {
+          return JSON.stringify({
+            action: "screenshot",
+            profile,
+            targetId,
+            ok: false,
+            error: "stale_ref",
+            message: "ref not found — take a new snapshot",
+          });
+        }
+        let shot: { path: string; bytes: number };
+        try {
+          shot = await this.writeOasisRefScreenshot(oasisPage, accountId, ref, args);
+        } catch (err) {
+          if (err && typeof err === "object" && (err as { code?: string }).code === "bad_params") {
+            throw err;
+          }
+          return JSON.stringify({
+            action: "screenshot",
+            profile,
+            targetId,
+            ok: false,
+            error: "stale_ref",
+            message: `Oasis crop failed — take a new snapshot: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          });
+        }
+        return JSON.stringify({
+          action: "screenshot",
+          profile,
+          targetId,
+          ok: true,
+          ref,
+          crop: true,
+          ...(args.grid ? { grid: args.grid } : {}),
+          path: shot.path,
+          bytes: shot.bytes,
+        });
+      }
       const shot = await this.writeScreenshot(page, accountId, args.fullPage === true);
       return JSON.stringify({
         action: "screenshot",
@@ -1231,6 +1535,39 @@ export class BrowserControlService {
         path: shot.path,
         bytes: shot.bytes,
       });
+    }
+
+    if (action === "stroke" || action === "stroke_batch") {
+      if (page.oasis !== true) {
+        throw Object.assign(
+          new Error("envoyhome.tool_unavailable: stroke actions are only available for the managed Oasis profile"),
+          { code: "tool_unavailable" },
+        );
+      }
+      return await this.runOasisStroke(
+        page as unknown as OasisBrowserPage,
+        session,
+        args,
+        action,
+        profile,
+        targetId,
+      );
+    }
+
+    if (action === "print") {
+      if (page.oasis !== true) {
+        throw Object.assign(
+          new Error("envoyhome.tool_unavailable: print is only available for the managed Oasis profile"),
+          { code: "tool_unavailable" },
+        );
+      }
+      return await this.runOasisPrint(
+        page as unknown as OasisBrowserPage,
+        accountId,
+        args,
+        profile,
+        targetId,
+      );
     }
 
     if (action === "wait") {
@@ -1258,21 +1595,70 @@ export class BrowserControlService {
     });
   }
 
+  /** Parse optional Oasis snapshot aperture args (document/subtree/camera). */
+  private parseOasisAperture(args: Record<string, unknown>): OasisObservationAperture | undefined {
+    if (args.mode === undefined && args.camera === undefined && args.handle === undefined && args.ref === undefined) {
+      return undefined;
+    }
+    const modeRaw = args.mode;
+    let mode: OasisObservationAperture["mode"];
+    if (modeRaw !== undefined) {
+      if (modeRaw !== "viewport" && modeRaw !== "document" && modeRaw !== "subtree") {
+        throw Object.assign(new Error("envoyhome.bad_params: snapshot mode must be viewport|document|subtree"), {
+          code: "bad_params",
+        });
+      }
+      mode = modeRaw;
+    }
+    const handleRaw = args.handle !== undefined ? args.handle : args.ref;
+    const handle = typeof handleRaw === "string" ? handleRaw.trim() : "";
+    if (mode === "subtree" && !handle) {
+      throw Object.assign(new Error("envoyhome.bad_params: snapshot mode=subtree requires handle/ref"), {
+        code: "bad_params",
+      });
+    }
+    if (handle && mode !== "subtree") {
+      throw Object.assign(new Error("envoyhome.bad_params: snapshot handle is only valid with mode=subtree"), {
+        code: "bad_params",
+      });
+    }
+    if (args.camera !== undefined) {
+      const c = args.camera as Record<string, unknown> | null;
+      if (!c || typeof c !== "object") {
+        throw Object.assign(new Error("envoyhome.bad_params: snapshot camera must be {x,y,width,height}"), {
+          code: "bad_params",
+        });
+      }
+      const nums = ["x", "y", "width", "height"].map((k) => Number(c[k]));
+      if (nums.some((n) => !Number.isFinite(n)) || nums[2]! <= 0 || nums[3]! <= 0) {
+        throw Object.assign(new Error("envoyhome.bad_params: snapshot camera requires finite x/y and positive width/height"), {
+          code: "bad_params",
+        });
+      }
+      return { ...(mode ? { mode } : {}), camera: { x: nums[0]!, y: nums[1]!, width: nums[2]!, height: nums[3]! } };
+    }
+    return { ...(mode ? { mode } : {}), ...(handle ? { handle } : {}) };
+  }
+
   private async stampSnapshot(
     session: BrowserSession,
     targetId: string,
     page: PageLike,
     maxChars: number,
     includeHidden: boolean,
+    aperture?: OasisObservationAperture,
   ): Promise<{
     snapshotId: string;
     elements: Array<Record<string, unknown>>;
     truncated: boolean;
+    sketch?: string;
+    sketchTruncated?: boolean;
+    scene?: Record<string, unknown>;
   }> {
     session.snapshotSeq += 1;
     const snapshotId = `s${session.snapshotSeq}`;
     session.snapshotByTab.set(targetId, snapshotId);
-    const built = await this.buildSnapshot(page, maxChars, includeHidden);
+    const built = await this.buildSnapshot(page, maxChars, includeHidden, aperture);
     session.elementsByTab.set(targetId, built.elements);
     return { snapshotId, ...built };
   }
@@ -1464,6 +1850,175 @@ export class BrowserControlService {
     });
   }
 
+  /** Oasis apply_form path: handles + fresh observations between field edits. */
+  private async runOasisApplyForm(
+    page: OasisBrowserPage,
+    session: BrowserSession,
+    input: {
+      profile: BrowserProfile;
+      accountId: string;
+      origin: "attended" | "unattended";
+      targetId: string;
+      currentSnap: string;
+      fields: BrowserFormField[];
+      fieldValues: Record<string, unknown>;
+      beforeUrl: string;
+      submitRef?: string;
+      verify?: unknown;
+    },
+  ): Promise<string> {
+    const { profile, accountId, targetId, currentSnap, fields, fieldValues, beforeUrl } = input;
+    await page.ensureNetworkTracker();
+    const stampedEls = session.elementsByTab.get(targetId) ?? [];
+    const filled: string[] = [];
+    const fail = (
+      error: string,
+      message: string,
+      extra?: Record<string, unknown>,
+    ): string =>
+      JSON.stringify({
+        action: "apply_form",
+        profile,
+        ok: false,
+        error,
+        message,
+        targetId,
+        snapshotId: currentSnap,
+        filled,
+        ...(extra ?? {}),
+      });
+
+    for (const f of fields) {
+      const v = fieldValues[f.id];
+      if (v === undefined || v === null) continue;
+      const meta = stampedEls.find((e) => String(e.ref ?? "") === f.ref);
+      if (!meta) return fail("stale_ref", `ref not found: ${f.ref}`, { fieldId: f.id });
+      const sourceId = String(meta.sourceId ?? "");
+      const obs = await page.observe();
+      if (!obs.available) return fail("stale_ref", "page observation unavailable", { fieldId: f.id });
+      const node = obs.snapshot.nodes.find((n) => n.sourceId === sourceId);
+      if (!node) return fail("stale_ref", `ref not found: ${f.ref}`, { fieldId: f.id });
+      const handle = node.handle;
+      const revision = page.lastRevision;
+
+      if (f.kind === "checkbox") {
+        const want = v === true || v === "true" || v === "1";
+        const isChecked = node.state.checked === true;
+        if (isChecked !== want) {
+          const r = await page.session.clickHandle({ handle, revision });
+          if (r.ok === false) {
+            return fail(r.reason ?? "act_failed", r.message ?? "checkbox click refused", {
+              fieldId: f.id,
+            });
+          }
+        }
+      } else if (f.kind === "select") {
+        const r = await page.selectByValue(handle, String(v));
+        if (!r.ok) return fail("act_failed", r.message, { fieldId: f.id });
+      } else if (f.kind === "file") {
+        const relPaths = parseBrowserFormFilePaths(v);
+        if (relPaths.length === 0) continue;
+        if (relPaths.length > BROWSER_FORM_FILE_MAX_COUNT) {
+          return fail(
+            "file_too_many",
+            `at most ${BROWSER_FORM_FILE_MAX_COUNT} files per field`,
+            { fieldId: f.id },
+          );
+        }
+        if (!f.multiple && relPaths.length > 1) {
+          return fail("file_multiple", "field does not allow multiple files", {
+            fieldId: f.id,
+          });
+        }
+        const absolutes: string[] = [];
+        for (const rel of relPaths) {
+          const fileResult = await this.resolveFormFileAbsolute(
+            accountId,
+            rel,
+            f.accept ? { accept: f.accept } : undefined,
+          );
+          if (!fileResult.ok) {
+            return fail(fileResult.error, fileResult.message, { fieldId: f.id });
+          }
+          absolutes.push(fileResult.absolute);
+        }
+        const r = await page.session.setInputFiles({
+          handle,
+          files: absolutes,
+          revision,
+        });
+        if (r.ok === false) {
+          return fail(r.reason ?? "file_unsupported", r.message ?? "setInputFiles failed", {
+            fieldId: f.id,
+          });
+        }
+      } else {
+        const r = await page.session.typeIntoHandle({
+          handle,
+          text: String(v),
+          revision,
+          clear: true,
+        });
+        if (r.ok === false) {
+          return fail(r.reason ?? "act_failed", r.message ?? "type refused", {
+            fieldId: f.id,
+          });
+        }
+      }
+      filled.push(f.id);
+      // Form fill may re-render controls (SPA). Refresh before the next field.
+      await page.observe();
+    }
+
+    const submitRef = typeof input.submitRef === "string" ? input.submitRef : "";
+    let submitted = false;
+    if (submitRef) {
+      const meta = stampedEls.find((e) => String(e.ref ?? "") === submitRef);
+      if (meta) {
+        const obs = await page.observe();
+        const node = obs.available
+          ? obs.snapshot.nodes.find((n) => n.sourceId === meta.sourceId)
+          : undefined;
+        if (node) {
+          const r = await page.session.clickHandle({
+            handle: node.handle,
+            revision: page.lastRevision,
+          });
+          if (r.ok !== false) submitted = true;
+        }
+      }
+    }
+
+    this.clearTabSnapshot(session, targetId);
+
+    const verifyMode = parseVerifyMode(input.verify, input.origin);
+    let verify: Record<string, unknown> | undefined;
+    if (verifyMode === "text") {
+      let text = await page.innerText("body").catch(() => "");
+      text = (text || "").trim();
+      const truncated = text.length > BROWSER_CONTROL_VERIFY_TEXT_CHARS;
+      if (truncated) text = text.slice(0, BROWSER_CONTROL_VERIFY_TEXT_CHARS);
+      verify = { mode: "text", url: page.url(), text, truncated };
+    } else if (verifyMode === "screenshot") {
+      const shot = await this.writeScreenshot(page as unknown as PageLike, accountId, false);
+      verify = { mode: "screenshot", url: page.url(), path: shot.path, bytes: shot.bytes };
+    }
+
+    return JSON.stringify({
+      action: "apply_form",
+      profile,
+      ok: true,
+      targetId,
+      snapshotId: currentSnap,
+      snapshotConsumed: true,
+      filledCount: filled.length,
+      filledIds: filled,
+      submitted,
+      url: page.url(),
+      ...(verify ? { verify } : {}),
+    });
+  }
+
   private async runApplyForm(
     page: PageLike,
     session: BrowserSession,
@@ -1635,6 +2190,23 @@ export class BrowserControlService {
       }
     }
 
+    if (page.oasis === true) {
+      return await this.runOasisApplyForm(page as unknown as OasisBrowserPage, session, {
+        profile,
+        accountId,
+        origin,
+        targetId,
+        currentSnap,
+        fields,
+        fieldValues,
+        beforeUrl,
+        submitRef:
+          typeof args.submitRef === "string" && args.submitRef.trim()
+            ? args.submitRef.trim()
+            : "",
+        verify: args.verify,
+      });
+    }
     const filled: string[] = [];
     for (const f of fields) {
       const v = fieldValues[f.id];
@@ -2088,6 +2660,7 @@ export class BrowserControlService {
         { code: "tool_unavailable" },
       );
     }
+    if (page.oasis === true) await (page as unknown as OasisBrowserPage).ensureNetworkTracker();
     await page.keyboard.press(key === "Space" ? " " : key);
     // Press can submit forms / change focus — require a fresh snapshot before next act.
     this.clearTabSnapshot(_session, targetId);
@@ -2099,6 +2672,727 @@ export class BrowserControlService {
       targetId,
       url: page.url(),
       snapshotConsumed: true,
+    });
+  }
+
+  /** Browser-tool downloads: list completed Oasis downloads, optionally read text by id. */
+  private async runOasisDownloads(
+    page: OasisBrowserPage,
+    args: Record<string, unknown>,
+    profile: BrowserProfile,
+    targetId: string,
+  ): Promise<string> {
+    let records: Awaited<ReturnType<OasisBrowserPage["listDownloads"]>>;
+    try {
+      records = await page.listDownloads();
+    } catch (err) {
+      return JSON.stringify({
+        action: "downloads",
+        profile,
+        targetId,
+        ok: false,
+        error: "downloads_unavailable",
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+    const summary = (r: (typeof records)[number]) => ({
+      id: r.id,
+      filename: r.suggestedFilename,
+      url: r.url,
+      mimeType: r.mimeType,
+      bytes: r.byteLength,
+      state: r.state,
+      ...(r.error ? { error: r.error } : {}),
+    });
+    const downloads = records.slice(-50).map(summary);
+    const downloadId = String(args.downloadId ?? args.id ?? "").trim();
+    if (!downloadId) {
+      return JSON.stringify({ action: "downloads", profile, targetId, ok: true, downloads });
+    }
+    const record = records.find((r) => r.id === downloadId);
+    if (!record) {
+      return JSON.stringify({
+        action: "downloads",
+        profile,
+        targetId,
+        ok: false,
+        error: "download_not_found",
+        message: "unknown download id — call downloads to list them",
+        downloads,
+      });
+    }
+    if (record.state !== "completed") {
+      return JSON.stringify({
+        action: "downloads",
+        profile,
+        targetId,
+        ok: false,
+        error: "download_not_ready",
+        message: `download state: ${record.state}`,
+        download: summary(record),
+      });
+    }
+    try {
+      const buf = await readFile(record.savedPath);
+      const maxChars = clampMaxChars(args.maxChars);
+      let text = buf.toString("utf8");
+      const truncated = text.length > maxChars;
+      if (truncated) text = text.slice(0, maxChars);
+      return JSON.stringify({
+        action: "downloads",
+        profile,
+        targetId,
+        ok: true,
+        download: summary(record),
+        text,
+        truncated,
+      });
+    } catch (err) {
+      return JSON.stringify({
+        action: "downloads",
+        profile,
+        targetId,
+        ok: false,
+        error: "download_unreadable",
+        message: err instanceof Error ? err.message : String(err),
+        download: summary(record),
+      });
+    }
+  }
+
+  /** Print the current Oasis page to a PDF artifact under output/browser/. */
+  private async runOasisPrint(
+    page: OasisBrowserPage,
+    accountId: string,
+    args: Record<string, unknown>,
+    profile: BrowserProfile,
+    targetId: string,
+  ): Promise<string> {
+    const opts: import("@oasiswww/browser").PdfExportOptions = {};
+    const formats = new Set(["LETTER", "LEGAL", "TABLOID", "A3", "A4", "A5"]);
+    if (args.format !== undefined) {
+      const f = String(args.format).toUpperCase();
+      if (!formats.has(f)) {
+        throw Object.assign(new Error("envoyhome.bad_params: print format must be LETTER|LEGAL|TABLOID|A3|A4|A5"), {
+          code: "bad_params",
+        });
+      }
+      (opts as Record<string, unknown>).format = f;
+    }
+    if (args.pageSize !== undefined && typeof args.pageSize === "object" && args.pageSize) {
+      const p = args.pageSize as Record<string, unknown>;
+      const width = Number(p.width);
+      const height = Number(p.height);
+      if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+        throw Object.assign(new Error("envoyhome.bad_params: print pageSize needs positive width/height"), {
+          code: "bad_params",
+        });
+      }
+      (opts as Record<string, unknown>).pageSize = { width, height };
+    }
+    for (const k of ["paperWidth", "paperHeight", "scale", "marginTop", "marginRight", "marginBottom", "marginLeft"]) {
+      if (args[k] === undefined) continue;
+      const n = Number(args[k]);
+      if (!Number.isFinite(n) || n < 0) {
+        throw Object.assign(new Error(`envoyhome.bad_params: print ${k} must be a finite non-negative number`), {
+          code: "bad_params",
+        });
+      }
+      (opts as Record<string, unknown>)[k] = n;
+    }
+    if (args.margins && typeof args.margins === "object") {
+      const m = args.margins as Record<string, unknown>;
+      const margins: Record<string, number> = {};
+      for (const k of ["top", "right", "bottom", "left"]) {
+        if (m[k] === undefined) continue;
+        const n = Number(m[k]);
+        if (!Number.isFinite(n) || n < 0) {
+          throw Object.assign(new Error(`envoyhome.bad_params: print margins.${k} must be non-negative`), {
+            code: "bad_params",
+          });
+        }
+        margins[k] = n;
+      }
+      if (Object.keys(margins).length) (opts as Record<string, unknown>).margins = margins;
+    }
+    if (args.landscape !== undefined) (opts as Record<string, unknown>).landscape = args.landscape === true;
+    if (args.printBackground !== undefined) (opts as Record<string, unknown>).printBackground = args.printBackground === true;
+    if (args.mediaType === "print" || args.mediaType === "screen") (opts as Record<string, unknown>).mediaType = args.mediaType;
+    if (args.layoutMode === "paged" || args.layoutMode === "continuous") (opts as Record<string, unknown>).layoutMode = args.layoutMode;
+    if (args.layoutWidth === "paper" || args.layoutWidth === "viewport") {
+      (opts as Record<string, unknown>).layoutWidth = args.layoutWidth;
+    } else if (args.layoutWidth !== undefined) {
+      const n = Number(args.layoutWidth);
+      if (!Number.isFinite(n) || n <= 0) {
+        throw Object.assign(new Error("envoyhome.bad_params: print layoutWidth must be paper|viewport or positive CSS px"), {
+          code: "bad_params",
+        });
+      }
+      (opts as Record<string, unknown>).layoutWidth = n;
+    }
+    for (const k of ["shrinkToFit", "wrapScrollableCodeBlocks", "compress"]) {
+      if (args[k] !== undefined) (opts as Record<string, unknown>)[k] = args[k] === true;
+    }
+    if (typeof args.pageRanges === "string") (opts as Record<string, unknown>).pageRanges = args.pageRanges.slice(0, 120);
+    if (typeof args.title === "string") (opts as Record<string, unknown>).title = args.title.slice(0, 200);
+
+    const outDir = join(this.paths.accountFiles(accountId), "output", "browser");
+    await mkdir(outDir, { recursive: true });
+    const fileName = `page-${Date.now()}.pdf`;
+    const abs = join(outDir, fileName);
+    try {
+      const bytes = await page.printPdf(opts);
+      if (bytes.length > DOCUMENT_EXPORT_MAX_OUTPUT_BYTES) {
+        throw Object.assign(
+          new Error(`envoyhome.bad_params: PDF exceeds ${DOCUMENT_EXPORT_MAX_OUTPUT_BYTES} bytes`),
+          { code: "bad_params" },
+        );
+      }
+      await writeFile(abs, bytes);
+      return JSON.stringify({
+        action: "print",
+        profile,
+        targetId,
+        ok: true,
+        path: `output/browser/${fileName}`,
+        bytes: bytes.length,
+        ...(opts.format ? { format: opts.format } : {}),
+        ...(opts.mediaType ? { mediaType: opts.mediaType } : {}),
+        ...(opts.landscape !== undefined ? { landscape: opts.landscape } : {}),
+        ...(opts.pageRanges ? { pageRanges: opts.pageRanges } : {}),
+        url: page.url(),
+      });
+    } catch (err) {
+      if (err && typeof err === "object" && (err as { code?: string }).code === "bad_params") throw err;
+      return JSON.stringify({
+        action: "print",
+        profile,
+        targetId,
+        ok: false,
+        error: "print_failed",
+        message: err instanceof Error ? err.message : String(err),
+        url: page.url(),
+      });
+    }
+  }
+
+  /** Oasis native scene search (`findInScene`), then stamp a fresh snapshot so matches are actionable. */
+  private async runOasisFind(
+    page: OasisBrowserPage,
+    session: BrowserSession,
+    args: Record<string, unknown>,
+    profile: BrowserProfile,
+    targetId: string,
+  ): Promise<string> {
+    const query = typeof args.query === "string" ? args.query.trim() : "";
+    const kind = typeof args.kind === "string" ? args.kind.trim().toUpperCase() : "";
+    if (!query && !kind) {
+      throw Object.assign(new Error("envoyhome.bad_params: find requires query and/or kind"), {
+        code: "bad_params",
+      });
+    }
+    const rawMax = Number(args.maxResults);
+    const maxResults = Number.isFinite(rawMax) ? Math.max(1, Math.min(100, Math.floor(rawMax))) : 25;
+    const snap = await this.stampSnapshot(
+      session,
+      targetId,
+      page,
+      clampMaxChars(args.maxChars),
+      args.includeHidden === true,
+    );
+    const res = await page.findInScene(query, { ...(kind ? { kind } : {}), maxResults });
+    if (!res.available) {
+      return JSON.stringify({
+        action: "find",
+        profile,
+        targetId,
+        ok: false,
+        error: "scene_unavailable",
+        reason: res.reason,
+      });
+    }
+    if (res.revision !== page.lastRevision) {
+      return JSON.stringify({
+        action: "find",
+        profile,
+        targetId,
+        ok: false,
+        error: "stale_revision",
+        message: "page changed during find — take a new snapshot",
+        snapshotId: snap.snapshotId,
+      });
+    }
+    const matches = res.matches.map((m) => ({ ...m, ref: m.handle }));
+    return JSON.stringify({
+      action: "find",
+      profile,
+      targetId,
+      ok: true,
+      query,
+      ...(kind ? { kind } : {}),
+      totalMatches: res.totalMatches,
+      matches,
+      snapshotId: snap.snapshotId,
+      ...(snap.sketch ? { sketch: snap.sketch } : {}),
+      ...(snap.sketchTruncated ? { sketchTruncated: true } : {}),
+    });
+  }
+
+  /** Oasis scroll by absolute x/y or relative delta, then return a new snapshot. */
+  private async runOasisScroll(
+    page: OasisBrowserPage,
+    session: BrowserSession,
+    args: Record<string, unknown>,
+    profile: BrowserProfile,
+    targetId: string,
+  ): Promise<string> {
+    const ref = typeof args.ref === "string" ? args.ref.trim() : "";
+    if (ref) {
+      const align = args.align === "start" ? "start" : "center";
+      const moved = await page.scrollToHandle(ref, align);
+      if (!moved.ok) {
+        return JSON.stringify({
+          action: "scroll",
+          profile,
+          targetId,
+          ok: false,
+          error: "stale_ref",
+          message: moved.message,
+        });
+      }
+      const snap = await this.stampSnapshot(
+        session,
+        targetId,
+        page,
+        clampMaxChars(args.maxChars),
+        args.includeHidden === true,
+      );
+      return JSON.stringify({
+        action: "scroll",
+        profile,
+        targetId,
+        ok: true,
+        scroll: moved.scroll,
+        snapshotId: snap.snapshotId,
+        snapshot: snap,
+      });
+    }
+    const opts: { x?: number; y?: number; deltaX?: number; deltaY?: number } = {};
+    let has = false;
+    for (const key of ["x", "y", "deltaX", "deltaY"] as const) {
+      if (args[key] === undefined) continue;
+      const n = typeof args[key] === "number" ? (args[key] as number) : Number(args[key]);
+      if (!Number.isFinite(n)) {
+        throw Object.assign(new Error(`envoyhome.bad_params: scroll ${key} must be a number`), {
+          code: "bad_params",
+        });
+      }
+      opts[key] = n;
+      has = true;
+    }
+    if (!has) {
+      throw Object.assign(new Error("envoyhome.bad_params: scroll requires ref or x/y/deltaX/deltaY"), {
+        code: "bad_params",
+      });
+    }
+    const r = await page.scrollBy(opts);
+    const snap = await this.stampSnapshot(
+      session,
+      targetId,
+      page,
+      clampMaxChars(args.maxChars),
+      args.includeHidden === true,
+    );
+    return JSON.stringify({
+      action: "scroll",
+      profile,
+      targetId,
+      ok: true,
+      scroll: r.scroll,
+      documentExtent: r.documentExtent,
+      viewport: r.viewport,
+      snapshotId: snap.snapshotId,
+      snapshot: snap,
+    });
+  }
+
+  /** Add a coordinate grid overlay to a PNG crop (surgical visual QA). */
+  private async addGridToPng(bytes: Buffer, grid: boolean | string): Promise<Buffer> {
+    if (bytes.length < 24 || bytes.readUInt32BE(0) !== 0x89504e47) return bytes;
+    const width = bytes.readUInt32BE(16);
+    const height = bytes.readUInt32BE(20);
+    if (width < 1 || height < 1 || width > 4096 || height > 4096) return bytes;
+    let cols = 10;
+    let rows = 10;
+    if (typeof grid === "string") {
+      const m = /^(\d+)x(\d+)$/i.exec(grid.trim());
+      if (m) {
+        cols = Math.max(1, Math.min(20, Number(m[1])));
+        rows = Math.max(1, Math.min(20, Number(m[2])));
+      }
+    }
+    const lines: string[] = [];
+    for (let i = 0; i <= cols; i += 1) {
+      const x = (width * i) / cols;
+      lines.push(`<line x1="${x}" y1="0" x2="${x}" y2="${height}" stroke="#111" stroke-opacity="0.45" stroke-width="1"/>`);
+      lines.push(`<line x1="${x + 1}" y1="0" x2="${x + 1}" y2="${height}" stroke="#fff" stroke-opacity="0.5" stroke-width="1"/>`);
+      if (i < cols) lines.push(`<text x="${x + 3}" y="13" font-size="11" fill="#111">${Math.round((i * 100) / cols)}</text>`);
+    }
+    for (let j = 0; j <= rows; j += 1) {
+      const y = (height * j) / rows;
+      lines.push(`<line x1="0" y1="${y}" x2="${width}" y2="${y}" stroke="#111" stroke-opacity="0.45" stroke-width="1"/>`);
+      lines.push(`<line x1="0" y1="${y + 1}" x2="${width}" y2="${y + 1}" stroke="#fff" stroke-opacity="0.5" stroke-width="1"/>`);
+      if (j > 0 && j < rows) lines.push(`<text x="3" y="${y - 3}" font-size="11" fill="#111">${Math.round((j * 100) / rows)}</text>`);
+    }
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
+      `<image href="data:image/png;base64,${bytes.toString("base64")}" width="${width}" height="${height}"/>` +
+      lines.join("") +
+      `</svg>`;
+    try {
+      const mod = await import("@resvg/resvg-js");
+      const resvg = new mod.Resvg(svg, { fitTo: { mode: "width", value: width } });
+      return Buffer.from(resvg.render().asPng());
+    } catch {
+      return bytes;
+    }
+  }
+
+  /** Write a screenshot cropped to one Oasis handle (surgical crop via renderPng). */
+  private async writeOasisRefScreenshot(
+    page: OasisBrowserPage,
+    accountId: string,
+    ref: string,
+    args: Record<string, unknown>,
+  ): Promise<{ path: string; bytes: number }> {
+    const outDir = join(this.paths.accountFiles(accountId), "output", "browser");
+    await mkdir(outDir, { recursive: true });
+    const fileName = `crop-${Date.now()}.png`;
+    const abs = join(outDir, fileName);
+    const rawPad = Number(args.padding);
+    const rawScale = Number(args.scale);
+    const padding = Number.isFinite(rawPad) ? Math.max(0, Math.min(200, rawPad)) : 8;
+    const scale = Number.isFinite(rawScale) ? Math.max(0.25, Math.min(2, rawScale)) : 1;
+    let bytes = await page.screenshotRegion(ref, abs, { padding, scale });
+    const grid = args.grid === true || typeof args.grid === "string" ? args.grid : false;
+    if (grid) {
+      bytes = await this.addGridToPng(bytes, grid);
+      await writeFile(abs, bytes);
+    }
+    const st = await stat(abs).catch(() => null);
+    if (st && st.size > BROWSER_CONTROL_SCREENSHOT_MAX_BYTES) {
+      await unlink(abs).catch(() => undefined);
+      throw Object.assign(
+        new Error(
+          `envoyhome.bad_params: screenshot exceeds ${BROWSER_CONTROL_SCREENSHOT_MAX_BYTES} bytes`,
+        ),
+        { code: "bad_params" },
+      );
+    }
+    return { path: `output/browser/${fileName}`, bytes: st?.size ?? bytes.length };
+  }
+
+  /** Oasis pen strokes (stroke / stroke_batch) via SDK-level pointer dispatch. */
+  private async runOasisStroke(
+    page: OasisBrowserPage,
+    session: BrowserSession,
+    args: Record<string, unknown>,
+    action: "stroke" | "stroke_batch",
+    profile: BrowserProfile,
+    targetId: string,
+  ): Promise<string> {
+    const currentSnap = session.snapshotByTab.get(targetId);
+    const givenSnap = typeof args.snapshotId === "string" ? args.snapshotId.trim() : "";
+    if (!givenSnap || !currentSnap || givenSnap !== currentSnap) {
+      return JSON.stringify({
+        action,
+        profile,
+        error: "stale_snapshot",
+        message: "snapshotId missing or stale — take a new snapshot before stroke",
+        targetId,
+        expectedSnapshotId: currentSnap ?? null,
+        gotSnapshotId: givenSnap || null,
+      });
+    }
+    const list = action === "stroke_batch" ? (Array.isArray(args.actions) ? args.actions : []) : [args];
+    if (list.length === 0) {
+      throw Object.assign(new Error("envoyhome.bad_params: stroke_batch requires a non-empty actions array"), {
+        code: "bad_params",
+      });
+    }
+    if (list.length > 100) {
+      throw Object.assign(new Error("envoyhome.bad_params: stroke_batch supports at most 100 actions"), {
+        code: "bad_params",
+      });
+    }
+    let strokeCount = 0;
+    let keyCount = 0;
+    let pointsDispatched = 0;
+    let lastPointerType: string | undefined;
+    for (let i = 0; i < list.length; i += 1) {
+      const rec = list[i];
+      if (!rec || typeof rec !== "object") {
+        throw Object.assign(new Error(`envoyhome.bad_params: stroke action ${i} must be an object`), {
+          code: "bad_params",
+        });
+      }
+      const a = rec as Record<string, unknown>;
+      const type = a.type === "pressKey" ? "pressKey" : "stroke";
+      if (type === "pressKey") {
+        const key = String(a.key ?? "");
+        if (!key) {
+          throw Object.assign(new Error(`envoyhome.bad_params: stroke action ${i} pressKey requires key`), {
+            code: "bad_params",
+          });
+        }
+        await page.session.pressKey(key);
+        keyCount += 1;
+        await page.observe();
+        continue;
+      }
+      const points = Array.isArray(a.points) ? (a.points as Array<Record<string, unknown>>) : [];
+      const ref = typeof a.ref === "string" ? a.ref.trim() : typeof a.handle === "string" ? a.handle.trim() : "";
+      const coordinateSpace =
+        a.coordinateSpace === "viewport" || a.coordinateSpace === "document" || a.coordinateSpace === "handle"
+          ? a.coordinateSpace
+          : ref
+            ? "handle"
+            : "viewport";
+      const res = await page.strokeByRef({
+        ...(ref ? { ref } : {}),
+        points: points as never,
+        coordinateSpace,
+        pointerType:
+          a.pointerType === "mouse" || a.pointerType === "touch" || a.pointerType === "pen"
+            ? a.pointerType
+            : "pen",
+        ...(Number.isFinite(Number(a.pointerId)) ? { pointerId: Number(a.pointerId) } : {}),
+        ...(Number.isFinite(Number(a.twist)) ? { twist: Number(a.twist) } : {}),
+        ...(Number.isFinite(Number(a.button)) ? { button: Number(a.button) } : {}),
+        ...(Number.isFinite(Number(a.steps)) ? { steps: Number(a.steps) } : {}),
+        ...(a.curve === "linear" || a.curve === "catmull-rom" || a.curve === "bezier"
+          ? { curve: a.curve }
+          : {}),
+        ...(a.pressureProfile === "taper-both" ||
+        a.pressureProfile === "taper-start" ||
+        a.pressureProfile === "taper-end" ||
+        a.pressureProfile === "flat"
+          ? { pressureProfile: a.pressureProfile }
+          : {}),
+        ...(a.modifiers && typeof a.modifiers === "object"
+          ? { modifiers: a.modifiers as Record<string, boolean> }
+          : {}),
+      });
+      if (!res.ok) {
+        return JSON.stringify({
+          action,
+          profile,
+          targetId,
+          ok: false,
+          error: "stroke_failed",
+          message: res.message,
+          failedIndex: i,
+          strokeCount,
+          keyCount,
+          pointsDispatched,
+        });
+      }
+      strokeCount += 1;
+      pointsDispatched += res.pointsDispatched;
+      lastPointerType = res.pointerType;
+    }
+    this.clearTabSnapshot(session, targetId);
+    return JSON.stringify({
+      action,
+      profile,
+      targetId,
+      ok: true,
+      strokeCount,
+      keyCount,
+      pointsDispatched,
+      ...(strokeCount === 1 && lastPointerType ? { pointerType: lastPointerType } : {}),
+      snapshotConsumed: true,
+      url: page.url(),
+      revision: page.lastRevision,
+    });
+  }
+
+  /** Oasis act path — handles + revisions instead of CSS locators. */
+  private async runOasisAct(
+    page: OasisBrowserPage,
+    session: BrowserSession,
+    input: {
+      profile: BrowserProfile;
+      origin: "attended" | "unattended";
+      accountId: string;
+      targetId: string;
+      snapshotId: string;
+      kind: string;
+      ref: string;
+      args: Record<string, unknown>;
+      beforeUrl: string;
+    },
+  ): Promise<string> {
+    const { profile, origin, accountId, targetId, snapshotId, kind, ref, args } = input;
+    const fail = (error: string, message: string, extra?: Record<string, unknown>) =>
+      JSON.stringify({
+        action: "act",
+        profile,
+        kind,
+        ref,
+        ok: false,
+        targetId,
+        snapshotId,
+        error,
+        message,
+        ...(extra ?? {}),
+      });
+
+    if (!page.hasRef(ref)) {
+      return fail("stale_ref", "ref not found — take a new snapshot");
+    }
+    const revision = page.lastRevision;
+    if (!revision) return fail("stale_ref", "no Oasis observation revision — take a new snapshot");
+    // Wrap fetch/XHR before the action so a following wait until=networkidle sees it.
+    await page.ensureNetworkTracker();
+
+    let actionResult:
+      | { ok?: boolean; reason?: string; message?: string; revision?: string }
+      | undefined;
+
+    if (kind === "click") {
+      const clickOpts: Record<string, unknown> = { handle: ref, revision };
+      for (const k of [
+        "button",
+        "clickCount",
+        "offsetX",
+        "offsetY",
+        "ratioX",
+        "ratioY",
+        "altKey",
+        "ctrlKey",
+        "metaKey",
+        "shiftKey",
+      ]) {
+        if (args[k] !== undefined) clickOpts[k] = args[k];
+      }
+      if (Array.isArray(args.modifiers)) {
+        for (const m of args.modifiers) {
+          const name = String(m).toLowerCase();
+          if (name === "alt" || name === "option") clickOpts.altKey = true;
+          else if (name === "control" || name === "ctrl") clickOpts.ctrlKey = true;
+          else if (name === "meta" || name === "cmd" || name === "command") clickOpts.metaKey = true;
+          else if (name === "shift") clickOpts.shiftKey = true;
+        }
+      }
+      if (typeof clickOpts.clickCount === "number") {
+        clickOpts.clickCount = Math.max(1, Math.min(3, Math.floor(clickOpts.clickCount)));
+      }
+      actionResult = await page.session.clickHandle(clickOpts as never);
+    } else if (kind === "hover") {
+      const hov = await page.hoverHandle(ref);
+      if (!hov.ok) return fail("act_failed", hov.message);
+      actionResult = { ok: true };
+    } else if (kind === "type") {
+      const typeOpts: Record<string, unknown> = {
+        handle: ref,
+        text: String(args.text ?? ""),
+        revision,
+        clear: true,
+      };
+      if (args.keystrokes === true) typeOpts.keystrokes = true;
+      if (args.submit === true) typeOpts.submit = true;
+      actionResult = await page.session.typeIntoHandle(typeOpts as never);
+    } else if (kind === "select") {
+      const sel = await page.selectByValue(ref, String(args.value ?? args.text ?? ""));
+      if (!sel.ok) return fail("act_failed", sel.message);
+      actionResult = { ok: true };
+    } else if (kind === "drag") {
+      const toRef = String(args.toRef ?? "").trim();
+      if (!toRef) {
+        throw Object.assign(new Error("envoyhome.bad_params: drag requires toRef"), {
+          code: "bad_params",
+        });
+      }
+      if (!page.hasRef(toRef)) return fail("stale_ref", "drag target ref not found");
+      const rawSteps = Number(args.steps);
+      const steps = Number.isFinite(rawSteps) ? Math.max(1, Math.min(64, Math.floor(rawSteps))) : 8;
+      const waypoints: Array<{ x: number; y: number }> = [];
+      const rawPath = Array.isArray(args.path) ? args.path : Array.isArray(args.waypoints) ? args.waypoints : [];
+      for (const point of rawPath) {
+        if (!point || typeof point !== "object") {
+          throw Object.assign(new Error("envoyhome.bad_params: drag path entries must be {x,y}"), {
+            code: "bad_params",
+          });
+        }
+        const x = Number((point as Record<string, unknown>).x);
+        const y = Number((point as Record<string, unknown>).y);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+          throw Object.assign(new Error("envoyhome.bad_params: drag path entries need finite x/y"), {
+            code: "bad_params",
+          });
+        }
+        waypoints.push({ x, y });
+      }
+      const dr = await page.dragByHandle(ref, toRef, steps, waypoints);
+      if (!dr.ok) return fail("act_failed", dr.message);
+      actionResult = { ok: true };
+    } else {
+      throw Object.assign(new Error(`envoyhome.bad_params: unknown act kind: ${kind}`), {
+        code: "bad_params",
+      });
+    }
+
+    if (actionResult && actionResult.ok === false) {
+      return fail(
+        actionResult.reason ?? "act_failed",
+        actionResult.message ?? "Oasis action refused",
+      );
+    }
+    if (actionResult?.revision) page.noteActionRevision(actionResult.revision);
+
+    let sceneDiff: string | undefined;
+    try {
+      const delta = await page.diffSince(revision);
+      if (delta.available && delta.baselineMissing === false) {
+        sceneDiff = delta.diff.text.length > 8000 ? delta.diff.text.slice(0, 8000) : delta.diff.text;
+      }
+    } catch {
+      /* diff is additive; never fail the action for it */
+    }
+
+    const verifyMode = parseVerifyMode(args.verify, origin);
+    let verify: Record<string, unknown> | undefined;
+    if (verifyMode === "text") {
+      let text = await page.innerText("body").catch(() => "");
+      text = (text || "").trim();
+      const truncated = text.length > BROWSER_CONTROL_VERIFY_TEXT_CHARS;
+      if (truncated) text = text.slice(0, BROWSER_CONTROL_VERIFY_TEXT_CHARS);
+      verify = { mode: "text", url: page.url(), text, truncated };
+    } else if (verifyMode === "screenshot") {
+      const shot = await this.writeScreenshot(page as unknown as PageLike, accountId, false);
+      verify = {
+        mode: "screenshot",
+        url: page.url(),
+        path: shot.path,
+        bytes: shot.bytes,
+      };
+    }
+
+    this.clearTabSnapshot(session, targetId);
+    return JSON.stringify({
+      action: "act",
+      profile,
+      kind,
+      ref,
+      ok: true,
+      targetId,
+      snapshotId,
+      snapshotConsumed: true,
+      beforeUrl: input.beforeUrl,
+      url: page.url(),
+      ...(verify ? { verify } : { verify: { mode: "none" } }),
+      ...(sceneDiff ? { diff: sceneDiff } : {}),
     });
   }
 
@@ -2174,6 +3468,19 @@ export class BrowserControlService {
         message:
           "Payment / card field refused — use propose_handoff (https Open); Home will not fill card data.",
         url: beforeUrl,
+      });
+    }
+    if (page.oasis === true) {
+      return await this.runOasisAct(page as unknown as OasisBrowserPage, session, {
+        profile,
+        origin,
+        accountId,
+        targetId,
+        snapshotId: currentSnap,
+        kind,
+        ref,
+        args,
+        beforeUrl,
       });
     }
     const selector = ref.startsWith("[data-eh-ref=") ? ref : `[data-eh-ref="${ref}"]`;
@@ -2284,8 +3591,71 @@ export class BrowserControlService {
     page: PageLike,
     maxChars: number,
     includeHidden: boolean,
-  ): Promise<{ elements: Array<Record<string, unknown>>; truncated: boolean }> {
+    aperture?: OasisObservationAperture,
+  ): Promise<{
+    elements: Array<Record<string, unknown>>;
+    truncated: boolean;
+    sketch?: string;
+    sketchTruncated?: boolean;
+    scene?: Record<string, unknown>;
+  }> {
     const cap = BROWSER_CONTROL_SNAPSHOT_ELEMENT_CAP;
+    if (page.oasis === true) {
+      const oasisPage = page as unknown as OasisBrowserPage;
+      const observation = await oasisPage.observe({ ...aperture, includeOffscreenSummary: true });
+      if (!observation.available) return { elements: [], truncated: false };
+      const converted = spatialSnapshotToElements(observation.snapshot, {
+        includeHidden:
+          includeHidden || !!aperture?.camera || observation.snapshot.mode !== "viewport",
+        cap,
+      });
+      mergeOasisFormExtras(converted.elements, await collectOasisFormExtras(oasisPage));
+      if (mergeOasisDraggableElements(observation.snapshot, converted.elements, await collectOasisDraggableElements(oasisPage), cap)) {
+        converted.truncated = true;
+      }
+      let list = converted.elements;
+      let truncated = converted.truncated;
+      if (JSON.stringify(list).length > maxChars) {
+        truncated = true;
+        list = [];
+        for (const el of converted.elements) {
+          const next = [...list, el];
+          if (JSON.stringify(next).length > maxChars) break;
+          list = next;
+        }
+      }
+      let sketch: string | undefined = observation.sketch;
+      let sketchTruncated = false;
+      const sketchBudget = maxChars - JSON.stringify(list).length - 400;
+      if (sketch && sketchBudget > 200) {
+        if (sketch.length > sketchBudget) {
+          sketch = sketch.slice(0, sketchBudget);
+          sketchTruncated = true;
+        }
+      } else if (sketch) {
+        sketch = undefined;
+        sketchTruncated = true;
+      }
+      const scene = {
+        mode: observation.snapshot.mode,
+        subtreeRootHandle: observation.snapshot.subtreeRootHandle,
+        viewport: observation.snapshot.viewport,
+        scroll: observation.snapshot.scroll,
+        documentExtent: observation.snapshot.documentExtent,
+        focusedHandle: observation.snapshot.focusedHandle,
+        offscreenSummary: observation.snapshot.offscreenSummary,
+        orderDivergence: observation.snapshot.orderDivergence,
+        nodeCount: observation.snapshot.nodes.length,
+        truncatedNodeCount: observation.snapshot.truncatedNodeCount,
+      };
+      return {
+        elements: list,
+        truncated,
+        ...(sketch ? { sketch } : {}),
+        ...(sketchTruncated ? { sketchTruncated: true } : {}),
+        scene,
+      };
+    }
     const elements = await page.evaluate(
       ((opts: { cap: number; includeHidden: boolean }) => {
         const roleSel =
@@ -2409,21 +3779,25 @@ export class BrowserControlService {
     const existing = this.sessions.get(key);
     const readiness =
       profile === "managed" ? await probeEngineReadiness() : null;
+    const managedFromFactory = profile === "managed" && !!this.pageFactory;
     const effectiveManaged =
       profile === "managed" && readiness
-        ? resolveManagedEngine(this.cfg.managedEngine, readiness)
+        ? managedFromFactory
+          ? "oasis"
+          : resolveManagedEngine(this.cfg.managedEngine, readiness)
         : null;
     const managedRunnable =
       profile === "managed" && readiness
-        ? isHeadlessEngineReady(effectiveManaged, readiness)
+        ? managedFromFactory
+          ? true
+          : isHeadlessEngineReady(effectiveManaged, readiness)
         : false;
 
     if (existing && existing.profile === profile) {
-      // V-OUT-32 / V-OUT-34: switching effective managed engine must recreate session.
-      // Untagged sessions (pre-field) are treated as chromium.
+      // Oasis is the only managed engine; any legacy session is torn down.
       if (profile === "managed") {
-        const sessionEngine = existing.managedEngine ?? "chromium";
-        const want = effectiveManaged ?? "chromium";
+        const sessionEngine = existing.managedEngine ?? "oasis";
+        const want = effectiveManaged ?? "oasis";
         if (sessionEngine !== want || !managedRunnable) {
           await this.stopSession(accountId, profile);
         } else {
@@ -2453,7 +3827,7 @@ export class BrowserControlService {
         snapshotSeq: 0,
         focusedId: null,
         lastUsedAt: Date.now(),
-        managedEngine: effectiveManaged ?? "chromium",
+        managedEngine: effectiveManaged ?? "oasis",
       };
       this.sessions.set(key, session);
       return session;
@@ -2463,99 +3837,68 @@ export class BrowserControlService {
       return this.connectCdpSession(accountId, profile);
     }
 
-    // Stage C/E — managed Obscura when effective (personal/remote never use this path).
+    // Managed profile requires Oasis (personal/remote have their own path).
     if (!managedRunnable || !effectiveManaged) {
-      const { obscuraInstallHint } = await import("./web-extract-obscura.js");
       throw Object.assign(
         new Error(
           `envoyhome.tool_unavailable: ${this.managedUnavailableReason(
             this.cfg.managedEngine,
-            obscuraInstallHint(),
-            browserInstallHint(),
+            oasisInstallHint(),
           )}`,
         ),
         { code: "tool_unavailable" },
       );
     }
-    if (effectiveManaged === "obscura") {
-      return this.startManagedObscuraSession(accountId, key);
-    }
+    // Oasis is the only managed browser engine.
+    return this.startManagedOasisSession(accountId, key);
+  }
 
-    const pw = await import("playwright");
-    const profileDir = join(this.paths.stateDir, "browser-profiles", accountId, "managed");
+  private async startManagedOasisSession(
+    accountId: string,
+    key: string,
+  ): Promise<BrowserSession> {
+    const mod = await import("@oasiswww/browser");
+    const profileDir = this.managedProfileDir(accountId);
     await mkdir(profileDir, { recursive: true });
-    // Persistent context under stateDir — isolated from Owner daily Chrome (§9.5g).
-    const context = await pw.chromium.launchPersistentContext(profileDir, {
+    const downloadsDir = join(profileDir, "downloads");
+    await mkdir(downloadsDir, { recursive: true });
+
+    const raw = await mod.launch({
       headless: true,
-      args: ["--disable-dev-shm-usage"],
+      profileDir,
+      downloadsDir,
+      viewport: { width: 1280, height: 800 },
       userAgent:
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-      locale: "en-US",
     });
-    const session: BrowserSession = {
+    const oasisSession = asOasisSession(raw);
+    if (!oasisSession) {
+      await (raw as { close?: () => Promise<void> }).close?.().catch(() => undefined);
+      throw Object.assign(
+        new Error("envoyhome.tool_unavailable: Oasis SDK session shape is not compatible"),
+        { code: "tool_unavailable" },
+      );
+    }
+    const page = new OasisBrowserPage(oasisSession);
+    const browserSession: BrowserSession = {
       profile: "managed",
       attachOnly: false,
-      browser: {
-        close: async () => {
-          await context.close().catch(() => undefined);
-        },
+      browser: { close: async () => await page.close() },
+      context: {
+        newPage: async () => page,
+        close: async () => await page.close(),
       },
-      context: context as unknown as BrowserSession["context"],
       tabs: new Map(),
       snapshotByTab: new Map(),
       elementsByTab: new Map(),
       snapshotSeq: 0,
       focusedId: null,
       lastUsedAt: Date.now(),
-      managedEngine: "chromium",
+      managedEngine: "oasis",
+      oasisPage: page,
     };
-    this.sessions.set(key, session);
-    return session;
-  }
-
-  private async startManagedObscuraSession(
-    accountId: string,
-    key: string,
-  ): Promise<BrowserSession> {
-    const { startObscuraServe } = await import("./web-extract-obscura.js");
-    const storageDir = join(
-      this.paths.stateDir,
-      "browser-profiles",
-      accountId,
-      "managed-obscura",
-    );
-    await mkdir(storageDir, { recursive: true });
-    const handle = await startObscuraServe({ storageDir });
-    try {
-      const pw = await import("playwright");
-      const cdpBrowser = await pw.chromium.connectOverCDP(handle.endpoint);
-      const ctxs = cdpBrowser.contexts();
-      const defaultCtx = ctxs[0] ?? (await cdpBrowser.newContext());
-      const session: BrowserSession = {
-        profile: "managed",
-        attachOnly: false,
-        browser: {
-          close: async () => {
-            await cdpBrowser.close().catch(() => undefined);
-          },
-        },
-        context: defaultCtx as unknown as BrowserSession["context"],
-        tabs: new Map(),
-        snapshotByTab: new Map(),
-        elementsByTab: new Map(),
-        snapshotSeq: 0,
-        focusedId: null,
-        lastUsedAt: Date.now(),
-        managedEngine: "obscura",
-        stopObscura: () => handle.stop(),
-      };
-      this.sessions.set(key, session);
-      return session;
-    } catch (err) {
-      // Don't leave a dangling obscura serve if CDP connect fails.
-      await handle.stop().catch(() => undefined);
-      throw err;
-    }
+    this.sessions.set(key, browserSession);
+    return browserSession;
   }
 
   private async connectCdpSession(
@@ -2597,11 +3940,19 @@ export class BrowserControlService {
         close: async () => undefined,
       };
     } else {
-      const pw = await import("playwright");
-      const cdpBrowser = await pw.chromium.connectOverCDP(endpoint);
+      // Elevated profiles: attach to the Owner's real Chrome via raw CDP.
+      const { connectChromeCdp } = await import("./browser-cdp.js");
+      const cdpBrowser = await connectChromeCdp(endpoint);
       browser = cdpBrowser;
       const ctxs = cdpBrowser.contexts();
-      const defaultCtx = ctxs[0] ?? (await cdpBrowser.newContext());
+      const defaultCtx = ctxs[0];
+      if (!defaultCtx) {
+        await cdpBrowser.close().catch(() => undefined);
+        throw Object.assign(
+          new Error("envoyhome.tool_unavailable: Chrome CDP has no usable browser context"),
+          { code: "tool_unavailable" },
+        );
+      }
       context = defaultCtx as unknown as BrowserSession["context"];
     }
 
@@ -2642,9 +3993,6 @@ export class BrowserControlService {
     }
     // connectOverCDP browser.close() disconnects; for attachOnly that is OK.
     await session.browser.close().catch(() => undefined);
-    if (session.stopObscura) {
-      await session.stopObscura().catch(() => undefined);
-    }
   }
 
   private gcIdle(): void {

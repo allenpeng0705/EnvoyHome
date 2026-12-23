@@ -174,7 +174,7 @@
   "connTabWebSearch": "Ricerca web",
   "connTabMcp": "MCP",
   "connTabBrowser": "Browser",
-  "browserControlLede": "Controlli un browser gestito sul computer domestico (Auto preferisce Obscura, altrimenti Chromium), oppure collega Chrome personale / CDP remoto. Disattivato di default.",
+  "browserControlLede": "Control a managed browser on the home computer (managed engine: Oasis), or attach personal Chrome / remote CDP. Off by default.",
   "browserControlEnabled": "Abilita strumento browser",
   "browserControlUnattended": "Consenti profilo gestito per le pianificazioni",
   "browserControlReady": "Pronto",
@@ -205,7 +205,7 @@
   "webSearchEnabled": "Abilita web_search",
   "webSearchProvider": "Provider",
   "webSearchProviderBrowser": "Browser (Bing / Google / Baidu)",
-  "webSearchBrowserPrimaryHint": "Cerca direttamente su Bing/Google/Baidu nel motore headless dell’host daemon (Obscura se pronto, altrimenti Chromium). Le chat con sorveglianza chiedono conferma prima di ogni ricerca.",
+  "webSearchBrowserPrimaryHint": "Searches Bing/Google/Baidu directly in the daemon host headless engine (Oasis). Attended chats ask once before each search.",
   "webSearchApiKey": "API key",
   "webSearchApiKeyHint": "Lasci vuoto per mantenere la chiave attuale",
   "webSearchReady": "Pronto",
@@ -220,39 +220,21 @@
   "webSearchResearchHint": "Disattivato di default. Abilita web_research: approfondisce i primi risultati e restituisce un riepilogo ordinato con link.",
   "webSearchDigDepth": "Profondità di approfondimento (1–10 pagine)",
   "webSearchExtractBackend": "Backend estrazione pagine",
-  "webSearchExtractBackendAuto": "Auto (Obscura se pronto, altrimenti HTTP fetch)",
+  "webSearchExtractBackendAuto": "Auto (Oasis se pronto, altrimenti HTTP fetch)",
   "webSearchExtractBackendFetch": "HTTP fetch",
-  "webSearchExtractBackendObscura": "Obscura (Markdown con JS)",
-  "webSearchExtractBackendHint": "Auto preferisce Obscura se installato sull’host daemon, altrimenti HTTP semplice.",
+  "webSearchExtractBackendHint": "Auto preferisce Oasis se installato sull’host daemon, altrimenti HTTP semplice.",
   "webSearchEffectiveExtract": "Backend di approfondimento effettivo ora",
-  "webSearchObscuraReady": "Obscura pronto sull’host daemon",
-  "webSearchObscuraMissing": "Obscura non installato sull’host daemon",
-  "webSearchObscuraInstallHintNote": "L’installazione avviene sul computer che esegue il daemon (non su questo telefono). Toccare Installa sotto.",
-  "webSearchObscuraDownloading": "Download di Obscura sull’host daemon…",
-  "webSearchObscuraFailed": "Installazione Obscura fallita sull’host daemon",
-  "webSearchObscuraDownloadingNote": "Download in corso sull’host EnvoyHome. Aggiorna lo stato o apri Connessioni sul desktop.",
-  "webSearchObscuraFailedNote": "Installazione non completata — tocca Installa per riprovare.",
-  "webSearchObscuraInstall": "Installa Obscura sull’host",
-  "webSearchObscuraCancel": "Annulla download",
-  "webSearchObscuraRefresh": "Aggiorna stato",
-  "webSearchObscuraNotNow": "Non ora",
-  "webSearchObscuraInstallFailed": "Installazione Obscura fallita",
-  "webSearchObscuraInstallStarted": "Installazione Obscura avviata sull’host daemon.",
-  "webSearchNotReadyOwnerHint": "Installa Obscura sotto (o Chromium più in basso), oppure disattiva il fallback browser per solo DuckDuckGo.",
+  "webSearchNotReadyOwnerHint": "Oasis is not ready on the daemon host. Check the daemon logs or reinstall the desktop app, or turn off browser fallback to use DuckDuckGo only.",
   "webSearchNotReadyMemberHint": "Chiedi al proprietario della casa di sistemare la ricerca web sull’host (Connessioni da un dispositivo owner).",
   "webSearchSerpBrowserEngine": "Motore browser SERP",
-  "webSearchSerpBrowserEngineAuto": "Auto (Obscura se pronto, altrimenti Chromium)",
-  "webSearchSerpBrowserEngineChromium": "Chromium",
-  "webSearchSerpBrowserEngineObscura": "Obscura",
-  "webSearchSerpBrowserEngineHint": "Auto preferisce Obscura per Bing/Google/Baidu, poi Playwright Chromium.",
+  "webSearchSerpBrowserEngineAuto": "Auto (Oasis)",
+  "webSearchSerpBrowserEngineHint": "Oasis fetches Bing/Google/Baidu fixed search pages.",
   "webSearchEffectiveSerp": "Motore SERP effettivo ora",
   "webSearchDaemonHostNote": "Motori e approfondimento girano sul computer domestico che ospita EnvoyHome. Questo telefono solo visualizza e (Owner) modifica le impostazioni condivise.",
   "webSearchEffectiveUnresolved": "non ancora pronto",
   "browserControlManagedEngine": "Motore browser gestito",
-  "browserControlManagedEngineAuto": "Auto (Obscura se pronto, altrimenti Chromium)",
-  "browserControlManagedEngineChromium": "Chromium",
-  "browserControlManagedEngineObscura": "Obscura",
-  "browserControlManagedEngineHint": "Auto preferisce Obscura per il browser gestito. Personale/remoto usano sempre CDP Chrome reale.",
+  "browserControlManagedEngineAuto": "Auto (Oasis)",
+  "browserControlManagedEngineHint": "Managed browser uses Oasis. Personal/remote always use real Chrome CDP.",
   "browserControlEffectiveManaged": "Motore gestito effettivo ora",
   "browserControlDaemonHostNote": "Le sessioni browser girano sul computer domestico. Le impostazioni qui si sincronizzano con desktop Connessioni → Browser.",
   "webSearchEngines": "Motori di ricerca (ordine: Bing → Google → Baidu)",
@@ -261,9 +243,9 @@
   "webSearchEngineBing": "Bing",
   "webSearchEngineGoogle": "Google",
   "webSearchEngineBaidu": "Baidu",
-  "webSearchBrowserReady": "Playwright Chromium pronto sull’host daemon",
-  "webSearchBrowserMissing": "Playwright Chromium non installato sull’host daemon",
-  "webSearchInstallHintNote": "Playwright fa già parte del daemon. Scarichi Chromium sul computer domestico con EnvoyHome (non questo telefono), poi riapra Impostazioni; riavvii il daemon se lo stato resta assente.",
+  "webSearchBrowserReady": "Oasis pronto sull’host daemon",
+  "webSearchBrowserMissing": "Oasis non installato sull’host daemon",
+  "webSearchInstallHintNote": "Oasis is part of the daemon. No separate download is needed; check that the daemon started with --experimental-vm-modules.",
   "webSearchCopyHint": "Copia comando di installazione",
   "webSearchUnattendedBrowser": "Consenti fallback browser per le programmazioni",
   "connPairingHint": "I dispositivi Owner della famiglia possono generare e revocare l’associazione qui. I membri vedono solo lo stato.",
@@ -453,7 +435,7 @@
       }
     }
   },
-  "chatGroundingRuntimeMissingHint": "Installa Obscura o Chromium sull’host EnvoyHome (Connessioni → Ricerca web).",
+  "chatGroundingRuntimeMissingHint": "Installa Oasis o Oasis sull’host EnvoyHome (Connessioni → Ricerca web).",
   "chatGroundingOpenWebSearch": "Apri impostazioni Ricerca web",
   "chatGroundingNone": "Fonte: conoscenza del modello (nessuna ricerca web in questo turno)",
   "chatGroundingSearchHits": "Ricerca web{meta}: {count} risultato/i",
@@ -1238,5 +1220,32 @@
         "type": "String"
       }
     }
-  }
+  },
+  "@approvalsDigestOnly": {
+    "placeholders": {
+      "digest": {
+        "type": "String"
+      }
+    }
+  },
+  "@approvalsExecDigestOnly": {
+    "placeholders": {
+      "digest": {
+        "type": "String"
+      }
+    }
+  },
+  "approvalsExecTitle": "Comando shell (sandbox)",
+  "approvalsHttpFetchTitle": "Recupera pagina web (HTTPS)",
+  "approvalsSandboxWriteTitle": "Modifica file sandbox",
+  "approvalsDigestOnly": "Nessun riepilogo in linguaggio naturale — impronta {digest}. Nega se non riconosci questa azione.",
+  "approvalsExecDigestOnly": "Il modello ha chiesto di eseguire un comando shell ma non ha mostrato il testo (impronta {digest}). Nega se non te lo aspettavi — la ricerca web deve usare web_search, non exec.",
+  "browserControlCookieImportHint": "Reuse an existing login: Import from Chrome reads cookies from the configured Chrome CDP endpoint. No domain filter means all valid cookies are imported.",
+  "browserControlCookieImportFromChrome": "Import from Chrome",
+  "browserControlCookieImportConfirm": "Import cookies from your configured Chrome CDP endpoint into this account's managed Oasis profile? With no domain filter, all valid Chrome cookies are imported; the current Oasis session is stopped.",
+  "browserControlCookieImportDone": "Cookies imported from Chrome.",
+  "browserControlCookieImportClear": "Clear managed Oasis cookies",
+  "browserControlCookieImportClearConfirm": "Clear all cookies in this account's managed Oasis profile? This stops its current Oasis session and removes cookies from signing in inside Oasis.",
+  "browserControlCookieImportClearDone": "Managed Oasis cookies cleared.",
+  "browserControlCookieImportFailed": "Cookie import failed."
 }

@@ -61,12 +61,12 @@ test("V-OUT-6: Brave without key not ready until headless SERP when fallback bro
   const { __setEngineReadinessForTests, __resetEngineReadinessForTests } = await import(
     "../dist/engine-auto.js"
   );
-  __setEngineReadinessForTests({ obscuraReady: false, chromiumReady: false });
+  __setEngineReadinessForTests({});
   const svc = await freshService();
   await svc.setConfig({ provider: "brave" });
   assert.equal((await svc.catalogReadyInfo()).ok, false);
   assert.equal((await svc.getPublicConfig()).fallback, "browser");
-  __setEngineReadinessForTests({ obscuraReady: true, chromiumReady: false });
+  __setEngineReadinessForTests({ oasisReady: true });
   assert.equal((await svc.catalogReadyInfo()).ok, true);
   __resetEngineReadinessForTests();
 });
@@ -141,7 +141,7 @@ test("V-OUT-6: catalogue marks web_search available for default DDG", async () =
   const { __setEngineReadinessForTests, __resetEngineReadinessForTests } = await import(
     "../dist/engine-auto.js"
   );
-  __setEngineReadinessForTests({ obscuraReady: true, chromiumReady: false });
+  __setEngineReadinessForTests({});
   const svc = await freshService();
   const stateDir = dirs[dirs.length - 1]!;
   const logger = new DaemonLogger();
@@ -159,7 +159,7 @@ test("V-OUT-6: catalogue marks web_search available for default DDG", async () =
 
 test("V-OUT-7: zh locale skips DuckDuckGo when browser fallback on", async () => {
   const { __setEngineReadinessForTests } = await import("../dist/engine-auto.js");
-  __setEngineReadinessForTests({ obscuraReady: true, chromiumReady: false });
+  __setEngineReadinessForTests({ oasisReady: true });
   const { __resetBrowserSerpGatesForTests } = await import(
     "../dist/web-search-browser.js"
   );
@@ -192,7 +192,7 @@ test("V-OUT-7: zh locale skips DuckDuckGo when browser fallback on", async () =>
 
 test("V-OUT-7: DuckDuckGo timeout then browser SERP fallback (plain HTTP)", async () => {
   const { __setEngineReadinessForTests } = await import("../dist/engine-auto.js");
-  __setEngineReadinessForTests({ obscuraReady: true, chromiumReady: false });
+  __setEngineReadinessForTests({});
   const { __resetBrowserSerpGatesForTests } = await import(
     "../dist/web-search-browser.js"
   );
@@ -232,7 +232,7 @@ test("zh query without headless: browser fallback soft-fails runSearch (no plain
   const { __setEngineReadinessForTests, __resetEngineReadinessForTests } = await import(
     "../dist/engine-auto.js",
   );
-  __setEngineReadinessForTests({ obscuraReady: false, chromiumReady: false });
+  __setEngineReadinessForTests({});
   const { __resetBrowserSerpGatesForTests } = await import(
     "../dist/web-search-browser.js",
   );

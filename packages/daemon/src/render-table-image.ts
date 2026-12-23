@@ -1,6 +1,6 @@
 /**
  * Styled GFM/table → PNG for decks (Design §9.5k / P2-P).
- * SVG → PNG via @resvg/resvg-js — no Chromium; system fonts for CJK.
+ * SVG → PNG via @resvg/resvg-js — system fonts for CJK.
  */
 
 import { randomBytes } from "node:crypto";

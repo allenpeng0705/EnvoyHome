@@ -310,9 +310,6 @@ function walkDeps(pkg, dest, seen, missing, prefer, parentDir) {
 
 function materializeNodeModules(metafile, out) {
   const names = new Set(externalPackages(metafile));
-  // Dynamic `import("playwright")` must always ship beside the packaged daemon
-  // (Chromium browsers stay Owner opt-in; the npm driver is required).
-  names.add("playwright");
   const dest = join(out, "node_modules");
   mkdirSync(dest, { recursive: true });
   const seen = new Set();

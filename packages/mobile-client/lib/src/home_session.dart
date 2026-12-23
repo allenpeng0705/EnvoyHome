@@ -771,24 +771,6 @@ class EnvoyHomeSession {
   Future<Map<String, dynamic>> getWebSearchConfig() =>
       _call('home.getWebSearchConfig', {});
 
-  Future<Map<String, dynamic>> getObscuraInstallStatus() =>
-      _call('home.getObscuraInstallStatus', {});
-
-  Future<Map<String, dynamic>> installObscura() => _call('home.installObscura', {});
-
-  Future<Map<String, dynamic>> cancelObscuraInstall() =>
-      _call('home.cancelObscuraInstall', {});
-
-  Future<Map<String, dynamic>> setObscuraInstallPreference({
-    bool? declined,
-    bool? auto,
-  }) async {
-    final params = <String, dynamic>{};
-    if (declined != null) params['declined'] = declined;
-    if (auto != null) params['auto'] = auto;
-    return _call('home.setObscuraInstallPreference', params);
-  }
-
   Future<Map<String, dynamic>> setWebSearchConfig({
     bool? enabled,
     String? provider,
@@ -854,6 +836,10 @@ class EnvoyHomeSession {
     String? remoteCdpUrl,
     String? remoteToken,
     bool? acknowledgeElevated,
+    String? accountId,
+    bool? chromeCookies,
+    bool? clearManagedCookies,
+    List<String>? cookieDomains,
   }) async {
     final params = <String, dynamic>{};
     if (enabled != null) params['enabled'] = enabled;
@@ -866,6 +852,10 @@ class EnvoyHomeSession {
     if (remoteCdpUrl != null) params['remoteCdpUrl'] = remoteCdpUrl;
     if (remoteToken != null) params['remoteToken'] = remoteToken;
     if (acknowledgeElevated != null) params['acknowledgeElevated'] = acknowledgeElevated;
+    if (accountId != null) params['accountId'] = accountId;
+    if (chromeCookies != null) params['chromeCookies'] = chromeCookies;
+    if (clearManagedCookies != null) params['clearManagedCookies'] = clearManagedCookies;
+    if (cookieDomains != null) params['cookieDomains'] = cookieDomains;
     return _call('home.setBrowserControlConfig', params);
   }
 

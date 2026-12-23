@@ -48,6 +48,7 @@ Smart home (Home Assistant / MQTT) is **one tool surface** among those capabilit
 ## Table of contents
 
 - [What can it do?](#what-can-it-do)
+- [Managed browser engine: Oasis](#managed-browser-engine-oasis)
 - [How it works](#how-it-works)
 - [In the Envoy family](#in-the-envoy-family)
 - [Getting started](#getting-started)
@@ -86,6 +87,21 @@ Home’s knowledge path is **`knowledge/` Markdown** (search, reindex, promote f
 - **Sessions & helpers** — `message` / session tools / `task` / `spawn_helper`
 - **Owner MCP** — Test-ok + enabled servers appear as `mcp__…` in the catalogue
 - **Smart home (optional)** — `ha_*` / `mqtt_*` when those channels are ready
+
+### Managed browser engine: Oasis
+
+The builtin `browser` tool runs on **Oasis** via its Node SDK — managed Chromium, Obscura and Playwright are gone. `@oasiswww/browser` is an exact dependency of `packages/daemon`; the matching native optional package is installed by pnpm.
+
+- **Platforms:** macOS Apple Silicon (arm64) and Windows x64 only.
+- **Node:** ≥ 22 with `--experimental-vm-modules`. `pnpm run node:dev` and the Tauri launcher already pass it; direct runs must add it.
+- **Enable:** Settings → **Connections → Browser** → enable browser control; choose `Auto` or `Oasis` as the managed engine. The managed profile is isolated under the daemon state directory.
+- **Actions:** `navigate`, `open`, `snapshot`, `find`, `scroll`, `act` (`click` / `type` / `select` / `drag` / `hover`), `text`, `wait`, `press`, `screenshot`, `print`, `downloads`, `stroke`, `stroke_batch`, `tabs`, `focus`, `close`, `propose_form`, `apply_form`, `propose_handoff`, `start`, `stop`, `status`, `doctor`. Snapshots include Oasis SDL (`sketch`) + semantic scene metadata; `find` searches the scene; `screenshot {ref}` takes surgical handle crops; `print` renders the current page to a vector PDF; `act` returns a scene diff.
+- **Documents & files:** dynamic form cards include text/select/checkbox/file fields; `downloads` can list completed downloads and read one as capped text by id.
+- **Known temporary gap:** per-request SSRF interception is pending the Oasis vendor; initial and final URL checks remain.
+- **Not Oasis:** elevated `personal` / `remote` profiles attach to a real Chrome CDP endpoint; they do not use Oasis.
+- **Cookie import:** managed Oasis stays isolated. **Import from Chrome** is the primary path: it reads cookies from the configured personal/remote Chrome CDP endpoint and merges them into this account's managed Oasis profile (optional domain filter); file upload of JSON/`cookies.txt` remains the advanced fallback. Values are never returned to the model.
+
+Full setup, actions, limitations, packaging and upgrade steps: [`docs/oasis-browser.md`](docs/oasis-browser.md). Update the pinned SDK with `pnpm oasis:update <version>` (or `--latest`).
 
 ### Surfaces
 
@@ -280,6 +296,7 @@ Mobile App Store / Play: [`docs/mobile-store-release.md`](docs/mobile-store-rele
 ## Want to read more?
 
 - **Start here:** [`QuickStart.md`](QuickStart.md)
+- **Browser engine:** [`docs/oasis-browser.md`](docs/oasis-browser.md)
 - **Diagrams:** [`docs/screens/`](docs/screens/) (logo · architecture · family)
 - **Harness:** [envoy-harness](https://github.com/allenpeng0705/envoy-harness)
 - **Office (docs/decks):** [`docs/office-live-verify.md`](docs/office-live-verify.md) · `pnpm office:live-verify` (P2-N dogfood-gated)

@@ -20,7 +20,9 @@
   "pairElapsed": "Elapsed {time}",
   "@pairElapsed": {
     "placeholders": {
-      "time": { "type": "String" }
+      "time": {
+        "type": "String"
+      }
     }
   },
   "pairStageInitial": "Starting",
@@ -62,7 +64,9 @@
   "needsYouTitle": "Needs you · {count}",
   "@needsYouTitle": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "needsYouOpenChat": "Review",
@@ -397,21 +401,31 @@
   "mcpServerSubtitle": "{transport} · {status} · {count} tools",
   "@mcpServerSubtitle": {
     "placeholders": {
-      "transport": {"type": "String"},
-      "status": {"type": "String"},
-      "count": {"type": "int"}
+      "transport": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
     }
   },
   "mcpTestOk": "OK — {count} tool(s). Enable when ready.",
   "@mcpTestOk": {
     "placeholders": {
-      "count": {"type": "int"}
+      "count": {
+        "type": "int"
+      }
     }
   },
   "mcpTestFailed": "Failed: {error}",
   "@mcpTestFailed": {
     "placeholders": {
-      "error": {"type": "String"}
+      "error": {
+        "type": "String"
+      }
     }
   },
   "mcpUnknownError": "unknown",
@@ -419,9 +433,15 @@
   "connDeviceSubtitle": "{id} · {accounts}{revokedSuffix}",
   "@connDeviceSubtitle": {
     "placeholders": {
-      "id": {"type": "String"},
-      "accounts": {"type": "String"},
-      "revokedSuffix": {"type": "String"}
+      "id": {
+        "type": "String"
+      },
+      "accounts": {
+        "type": "String"
+      },
+      "revokedSuffix": {
+        "type": "String"
+      }
     }
   },
   "mcpLabel": "Label",
@@ -430,7 +450,7 @@
   "mcpUrl": "URL",
   "mcpAuthToken": "Auth token (optional)",
   "mcpEnv": "Env (KEY=value per line, optional)",
-  "browserControlLede": "Control a managed browser on the home computer (Auto prefers Obscura, else Chromium), or attach personal Chrome / remote CDP. Off by default.",
+  "browserControlLede": "Control a managed browser on the home computer (managed engine: Oasis), or attach personal Chrome / remote CDP. Off by default.",
   "browserControlDaemonHostNote": "Browser sessions run on the home computer. Settings here sync with desktop Connections → Browser.",
   "browserControlEnabled": "Enable browser tool",
   "browserControlUnattended": "Allow managed profile for schedules",
@@ -462,7 +482,7 @@
   "webSearchEnabled": "Enable web_search",
   "webSearchProvider": "Provider",
   "webSearchProviderBrowser": "Browser (Bing / Google / Baidu)",
-  "webSearchBrowserPrimaryHint": "Searches Bing/Google/Baidu directly in the daemon host headless engine (Obscura if ready, else Chromium). Attended chats ask once before each search.",
+  "webSearchBrowserPrimaryHint": "Searches Bing/Google/Baidu directly in the daemon host headless engine (Oasis). Attended chats ask once before each search.",
   "webSearchDaemonHostNote": "Engines and dig run on the home computer that hosts EnvoyHome. This phone only views and (Owner) edits the shared settings.",
   "webSearchEffectiveUnresolved": "not ready yet",
   "webSearchApiKey": "API key",
@@ -479,37 +499,19 @@
   "webSearchResearchHint": "Off by default. Enables web_research: dig into top results and return an organized brief plus links.",
   "webSearchDigDepth": "Dig depth (1–10 pages)",
   "webSearchExtractBackend": "Page extract backend",
-  "webSearchExtractBackendAuto": "Auto (Obscura if ready, else HTTP fetch)",
+  "webSearchExtractBackendAuto": "Auto (Oasis if ready, else HTTP fetch)",
   "webSearchExtractBackendFetch": "HTTP fetch",
-  "webSearchExtractBackendObscura": "Obscura (JS-rendered Markdown)",
-  "webSearchExtractBackendHint": "Auto prefers Obscura when installed on the daemon host, otherwise plain HTTP fetch.",
+  "webSearchExtractBackendHint": "Auto prefers Oasis when installed on the daemon host, otherwise plain HTTP fetch.",
   "webSearchEffectiveExtract": "Effective dig backend now",
-  "webSearchObscuraReady": "Obscura ready on daemon host",
-  "webSearchObscuraMissing": "Obscura not installed on daemon host",
-  "webSearchObscuraInstallHintNote": "Install runs on the home computer that runs the daemon (not this phone). Desktop builds can one-tap Install below.",
-  "webSearchObscuraDownloading": "Downloading Obscura on daemon host…",
-  "webSearchObscuraFailed": "Obscura install failed on daemon host",
-  "webSearchObscuraDownloadingNote": "Download in progress on the EnvoyHome host. Refresh status or open Connections on desktop.",
-  "webSearchObscuraFailedNote": "Install did not finish — tap Install to retry.",
-  "webSearchObscuraInstall": "Install Obscura on host",
-  "webSearchObscuraCancel": "Cancel download",
-  "webSearchObscuraRefresh": "Refresh status",
-  "webSearchObscuraNotNow": "Not now",
-  "webSearchObscuraInstallFailed": "Obscura install failed",
-  "webSearchObscuraInstallStarted": "Obscura install started on the daemon host.",
-  "webSearchNotReadyOwnerHint": "Install Obscura below (or Chromium further down), or turn off browser fallback to use DuckDuckGo only.",
+  "webSearchNotReadyOwnerHint": "Oasis is not ready on the daemon host. Check the daemon logs or reinstall the desktop app, or turn off browser fallback to use DuckDuckGo only.",
   "webSearchNotReadyMemberHint": "Ask the household owner to fix Web search on the EnvoyHome host (Connections on an owner device).",
   "webSearchSerpBrowserEngine": "Browser SERP engine",
-  "webSearchSerpBrowserEngineAuto": "Auto (Obscura if ready, else Chromium)",
-  "webSearchSerpBrowserEngineChromium": "Chromium",
-  "webSearchSerpBrowserEngineObscura": "Obscura",
-  "webSearchSerpBrowserEngineHint": "Auto prefers Obscura for Bing/Google/Baidu, then Playwright Chromium.",
+  "webSearchSerpBrowserEngineAuto": "Auto (Oasis)",
+  "webSearchSerpBrowserEngineHint": "Oasis fetches Bing/Google/Baidu fixed search pages.",
   "webSearchEffectiveSerp": "Effective SERP engine now",
   "browserControlManagedEngine": "Managed browser engine",
-  "browserControlManagedEngineAuto": "Auto (Obscura if ready, else Chromium)",
-  "browserControlManagedEngineChromium": "Chromium",
-  "browserControlManagedEngineObscura": "Obscura",
-  "browserControlManagedEngineHint": "Auto prefers Obscura for managed browser. Personal/remote always use real Chrome CDP.",
+  "browserControlManagedEngineAuto": "Auto (Oasis)",
+  "browserControlManagedEngineHint": "Managed browser uses Oasis. Personal/remote always use real Chrome CDP.",
   "browserControlEffectiveManaged": "Effective managed engine now",
   "webSearchEngines": "Search engines (order: Bing → Google → Baidu)",
   "webSearchEnginesHint": "When browser fallback runs, try checked engines in this order until one returns results.",
@@ -517,9 +519,9 @@
   "webSearchEngineBing": "Bing",
   "webSearchEngineGoogle": "Google",
   "webSearchEngineBaidu": "Baidu",
-  "webSearchBrowserReady": "Playwright Chromium ready on daemon host",
-  "webSearchBrowserMissing": "Playwright Chromium not installed on daemon host",
-  "webSearchInstallHintNote": "Playwright is already part of the daemon. Download Chromium on the home computer that runs EnvoyHome (not this phone), then reopen Settings; restart the daemon if status stays missing.",
+  "webSearchBrowserReady": "Oasis ready on daemon host",
+  "webSearchBrowserMissing": "Oasis not installed on daemon host",
+  "webSearchInstallHintNote": "Oasis is part of the daemon. No separate download is needed; check that the daemon started with --experimental-vm-modules.",
   "webSearchCopyHint": "Copy install command",
   "webSearchUnattendedBrowser": "Allow browser fallback for schedules",
   "connPairingHint": "Household Owner devices can mint and revoke pairing here. Members see status only.",
@@ -683,7 +685,9 @@
   "chatPromotedKnowledge": "Saved to {path}",
   "@chatPromotedKnowledge": {
     "placeholders": {
-      "path": { "type": "String" }
+      "path": {
+        "type": "String"
+      }
     }
   },
   "chatPromoteFailed": "Could not add to Knowledge.",
@@ -705,13 +709,17 @@
   "chatSaveWorkflowTurnDone": "Workflow saved (disabled): {id}",
   "@chatSaveWorkflowTurnDone": {
     "placeholders": {
-      "id": { "type": "String" }
+      "id": {
+        "type": "String"
+      }
     }
   },
   "chatWorkflowAutoSaved": "Workflow auto-saved (disabled): {id}",
   "@chatWorkflowAutoSaved": {
     "placeholders": {
-      "id": { "type": "String" }
+      "id": {
+        "type": "String"
+      }
     }
   },
   "chatOpenWorkflow": "Open",
@@ -755,33 +763,49 @@
       }
     }
   },
-  "chatGroundingRuntimeMissingHint": "Install Obscura or Chromium on the EnvoyHome host (Connections → Web search).",
+  "chatGroundingRuntimeMissingHint": "Install Oasis on the EnvoyHome host (Connections → Web search).",
   "chatGroundingOpenWebSearch": "Open Web search settings",
   "chatGroundingNone": "Source: model knowledge (no web search this turn)",
   "chatGroundingSearchHits": "Web search{meta}: {count} result(s)",
   "@chatGroundingSearchHits": {
     "placeholders": {
-      "meta": { "type": "String" },
-      "count": { "type": "int" }
+      "meta": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
     }
   },
   "chatGroundingSearchEmpty": "Web search{meta}: no results{code}",
   "@chatGroundingSearchEmpty": {
     "placeholders": {
-      "meta": { "type": "String" },
-      "code": { "type": "String" }
+      "meta": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      }
     }
   },
   "chatGroundingResearchHits": "Web research{meta}: {count} link(s)",
   "@chatGroundingResearchHits": {
     "placeholders": {
-      "meta": { "type": "String" },
-      "count": { "type": "int" }
+      "meta": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
     }
   },
   "chatGroundingResearchEmpty": "Web research{meta}: no links",
   "@chatGroundingResearchEmpty": {
-    "placeholders": { "meta": { "type": "String" } }
+    "placeholders": {
+      "meta": {
+        "type": "String"
+      }
+    }
   },
   "chatGroundingExtractOk": "Page extract: success",
   "chatGroundingExtractEmpty": "Page extract: empty or failed",
@@ -903,21 +927,27 @@
   "modelsPoolCloudOnlyShort": "Starting local asks once to switch here to Local only.",
   "@modelsRoutingNow": {
     "placeholders": {
-      "filter": { "type": "String" }
+      "filter": {
+        "type": "String"
+      }
     }
   },
   "modelsOpenRouting": "Change in Routing tab",
   "modelsOfferLocalOnlyBody": "{engine} is ready. Switch Routing to Local only for every profile? Cloud soft-fallback still covers a down local when on.",
   "@modelsOfferLocalOnlyBody": {
     "placeholders": {
-      "engine": { "type": "String" }
+      "engine": {
+        "type": "String"
+      }
     }
   },
   "modelsTestFailed": "Test failed",
   "modelsTestOkResult": "Test OK · {ms} ms",
   "@modelsTestOkResult": {
     "placeholders": {
-      "ms": { "type": "String" }
+      "ms": {
+        "type": "String"
+      }
     }
   },
   "modelsResponding": "responding",
@@ -930,7 +960,9 @@
   "modelsCloudOnlyStartBody": "Routing is Cloud only. Start {engine} and switch every profile to Local only?\n\nCancel keeps Cloud only and does not start the engine.",
   "@modelsCloudOnlyStartBody": {
     "placeholders": {
-      "engine": { "type": "String" }
+      "engine": {
+        "type": "String"
+      }
     }
   },
   "modelsCloudOnlyStartYes": "Start and use Local only",
@@ -1021,8 +1053,12 @@
   "artifactsLoProgress": "{received} / {total}",
   "@artifactsLoProgress": {
     "placeholders": {
-      "received": { "type": "String" },
-      "total": { "type": "String" }
+      "received": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
     }
   },
   "artifactsLoHintCopied": "Install hint copied",
@@ -1046,8 +1082,12 @@
   "artifactsSqlProgress": "{received} / {total}",
   "@artifactsSqlProgress": {
     "placeholders": {
-      "received": { "type": "String" },
-      "total": { "type": "String" }
+      "received": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
     }
   },
   "artifactsSqlToolsReady": "sql_load / sql_query are available to the agent.",
@@ -1100,7 +1140,9 @@
   "choiceCardFilesChosen": "{n} files chosen",
   "@choiceCardFilesChosen": {
     "placeholders": {
-      "n": { "type": "int" }
+      "n": {
+        "type": "int"
+      }
     }
   },
   "choiceCardNoFile": "No file chosen",
@@ -1197,5 +1239,13 @@
   "setupGuidePairLaterCta": "Pair later",
   "setupGuideSkipCta": "Explore first",
   "setupGuideDoneCta": "Got it",
-  "settingsSetupGuideSubtitle": "How to install the desktop app and pair this phone."
+  "settingsSetupGuideSubtitle": "How to install the desktop app and pair this phone.",
+  "browserControlCookieImportHint": "Reuse an existing login: Import from Chrome reads cookies from the configured Chrome CDP endpoint. No domain filter means all valid cookies are imported.",
+  "browserControlCookieImportFromChrome": "Import from Chrome",
+  "browserControlCookieImportConfirm": "Import cookies from your configured Chrome CDP endpoint into this account's managed Oasis profile? With no domain filter, all valid Chrome cookies are imported; the current Oasis session is stopped.",
+  "browserControlCookieImportDone": "Cookies imported from Chrome.",
+  "browserControlCookieImportClear": "Clear managed Oasis cookies",
+  "browserControlCookieImportClearConfirm": "Clear all cookies in this account's managed Oasis profile? This stops its current Oasis session and removes cookies from signing in inside Oasis.",
+  "browserControlCookieImportClearDone": "Managed Oasis cookies cleared.",
+  "browserControlCookieImportFailed": "Cookie import failed."
 }

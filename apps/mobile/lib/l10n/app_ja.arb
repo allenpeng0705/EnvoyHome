@@ -174,7 +174,7 @@
   "connTabWebSearch": "Web 検索",
   "connTabMcp": "MCP",
   "connTabBrowser": "ブラウザ",
-  "browserControlLede": "ホーム PC の管理ブラウザ（Auto は Obscura 優先、なければ Chromium）、または個人 Chrome / リモート CDP を接続。既定はオフ。",
+  "browserControlLede": "Control a managed browser on the home computer (managed engine: Oasis), or attach personal Chrome / remote CDP. Off by default.",
   "browserControlEnabled": "ブラウザツールを有効化",
   "browserControlUnattended": "スケジュールに管理プロファイルを許可",
   "browserControlReady": "準備完了",
@@ -205,7 +205,7 @@
   "webSearchEnabled": "web_search を有効化",
   "webSearchProvider": "プロバイダー",
   "webSearchProviderBrowser": "ブラウザ（Bing / Google / Baidu）",
-  "webSearchBrowserPrimaryHint": "デーモンホストのヘッドレスエンジンで Bing/Google/Baidu を直接検索（Obscura 準備済みなら Obscura、そうでなければ Chromium）。有人チャットは検索前に毎回確認。",
+  "webSearchBrowserPrimaryHint": "Searches Bing/Google/Baidu directly in the daemon host headless engine (Oasis). Attended chats ask once before each search.",
   "webSearchApiKey": "API キー",
   "webSearchApiKeyHint": "空欄のまま現在のキーを維持",
   "webSearchReady": "準備完了",
@@ -220,39 +220,21 @@
   "webSearchResearchHint": "既定はオフ。web_research を有効化：上位結果を深掘りし、整理された要約とリンクを返す。",
   "webSearchDigDepth": "深掘り深度（1〜10 ページ）",
   "webSearchExtractBackend": "ページ抽出バックエンド",
-  "webSearchExtractBackendAuto": "自動（Obscura 準備済みなら Obscura、そうでなければ HTTP 取得）",
+  "webSearchExtractBackendAuto": "自動（Oasis 準備済みなら Oasis、そうでなければ HTTP 取得）",
   "webSearchExtractBackendFetch": "HTTP 取得",
-  "webSearchExtractBackendObscura": "Obscura（JS レンダリング Markdown）",
-  "webSearchExtractBackendHint": "自動はデーモンホストに Obscura があれば優先、そうでなければはプレーン HTTP 取得。",
+  "webSearchExtractBackendHint": "自動はデーモンホストに Oasis があれば優先、そうでなければはプレーン HTTP 取得。",
   "webSearchEffectiveExtract": "現在有効な深掘りバックエンド",
-  "webSearchObscuraReady": "デーモンホストで Obscura 準備完了",
-  "webSearchObscuraMissing": "デーモンホストに Obscura 未インストール",
-  "webSearchObscuraInstallHintNote": "インストールはデーモンを動かすホーム PC で行われます（このスマホではありません）。下のボタンで開始できます。",
-  "webSearchObscuraDownloading": "デーモンホストで Obscura をダウンロード中…",
-  "webSearchObscuraFailed": "デーモンホストでの Obscura インストールに失敗",
-  "webSearchObscuraDownloadingNote": "EnvoyHome ホストでダウンロード中。状態を更新するか、デスクトップの接続を開いてください。",
-  "webSearchObscuraFailedNote": "インストールが完了していません — インストールを再試行してください。",
-  "webSearchObscuraInstall": "ホストに Obscura をインストール",
-  "webSearchObscuraCancel": "ダウンロードをキャンセル",
-  "webSearchObscuraRefresh": "状態を更新",
-  "webSearchObscuraNotNow": "後で",
-  "webSearchObscuraInstallFailed": "Obscura のインストールに失敗",
-  "webSearchObscuraInstallStarted": "デーモンホストで Obscura のインストールを開始しました。",
-  "webSearchNotReadyOwnerHint": "下で Obscura をインストール（または下の Chromium）、またはブラウザフォールバックをオフにして DuckDuckGo のみに。",
+  "webSearchNotReadyOwnerHint": "Oasis is not ready on the daemon host. Check the daemon logs or reinstall the desktop app, or turn off browser fallback to use DuckDuckGo only.",
   "webSearchNotReadyMemberHint": "世帯オーナーに、オーナー端末の「接続 → Web 検索」でホスト側を設定してもらってください。",
   "webSearchSerpBrowserEngine": "ブラウザ SERP エンジン",
-  "webSearchSerpBrowserEngineAuto": "自動（Obscura 準備済みなら Obscura、そうでなければ Chromium）",
-  "webSearchSerpBrowserEngineChromium": "Chromium",
-  "webSearchSerpBrowserEngineObscura": "Obscura",
-  "webSearchSerpBrowserEngineHint": "自動は Bing/Google/Baidu に Obscura を優先、次に Playwright Chromium。",
+  "webSearchSerpBrowserEngineAuto": "Auto (Oasis)",
+  "webSearchSerpBrowserEngineHint": "Oasis fetches Bing/Google/Baidu fixed search pages.",
   "webSearchEffectiveSerp": "現在有効な SERP エンジン",
   "webSearchDaemonHostNote": "エンジンと深掘りは EnvoyHome をホストするホーム PC で実行。このスマホは表示と（オーナーによる）共有設定の編集のみ。",
   "webSearchEffectiveUnresolved": "まだ準備できていません",
   "browserControlManagedEngine": "管理ブラウザエンジン",
-  "browserControlManagedEngineAuto": "自動（Obscura 準備済みなら Obscura、そうでなければ Chromium）",
-  "browserControlManagedEngineChromium": "Chromium",
-  "browserControlManagedEngineObscura": "Obscura",
-  "browserControlManagedEngineHint": "自動は管理ブラウザに Obscura を優先。個人/リモートは常に実 Chrome CDP。",
+  "browserControlManagedEngineAuto": "Auto (Oasis)",
+  "browserControlManagedEngineHint": "Managed browser uses Oasis. Personal/remote always use real Chrome CDP.",
   "browserControlEffectiveManaged": "現在有効な管理エンジン",
   "browserControlDaemonHostNote": "ブラウザセッションはホーム PC で実行。ここの設定はデスクトップの接続 → ブラウザと同期。",
   "webSearchEngines": "検索エンジン（順：Bing → Google → Baidu）",
@@ -261,9 +243,9 @@
   "webSearchEngineBing": "Bing",
   "webSearchEngineGoogle": "Google",
   "webSearchEngineBaidu": "Baidu",
-  "webSearchBrowserReady": "デーモンホストで Playwright Chromium 準備完了",
-  "webSearchBrowserMissing": "デーモンホストに Playwright Chromium 未インストール",
-  "webSearchInstallHintNote": "Playwright はデーモンに含まれます。EnvoyHome を動かすホーム PC（このスマホではない）で Chromium をダウンロードし、設定を開き直し；状態が未準備のままならデーモンを再起動。",
+  "webSearchBrowserReady": "デーモンホストで Oasis 準備完了",
+  "webSearchBrowserMissing": "デーモンホストに Oasis 未インストール",
+  "webSearchInstallHintNote": "Oasis is part of the daemon. No separate download is needed; check that the daemon started with --experimental-vm-modules.",
   "webSearchCopyHint": "インストールコマンドをコピー",
   "webSearchUnattendedBrowser": "スケジュールでブラウザフォールバックを許可",
   "connPairingHint": "世帯オーナーデバイスはここでペアリングを発行・失効できます。メンバーは状態のみ表示。",
@@ -453,7 +435,7 @@
       }
     }
   },
-  "chatGroundingRuntimeMissingHint": "EnvoyHome ホストに Obscura または Chromium をインストール（接続 → Web 検索）。",
+  "chatGroundingRuntimeMissingHint": "EnvoyHome ホストに Oasis または Oasis をインストール（接続 → Web 検索）。",
   "chatGroundingOpenWebSearch": "Web 検索の設定を開く",
   "chatGroundingNone": "出典：モデル知識（このターンではウェブ検索なし）",
   "chatGroundingSearchHits": "ウェブ検索{meta}：{count} 件",
@@ -1238,5 +1220,32 @@
         "type": "String"
       }
     }
-  }
+  },
+  "@approvalsDigestOnly": {
+    "placeholders": {
+      "digest": {
+        "type": "String"
+      }
+    }
+  },
+  "@approvalsExecDigestOnly": {
+    "placeholders": {
+      "digest": {
+        "type": "String"
+      }
+    }
+  },
+  "approvalsExecTitle": "シェルコマンド（サンドボックス）",
+  "approvalsHttpFetchTitle": "Web ページ取得（HTTPS）",
+  "approvalsSandboxWriteTitle": "サンドボックスファイルを変更",
+  "approvalsDigestOnly": "平文の要約はありません — フィンガープリント {digest}。覚えのないアクションなら拒否してください。",
+  "approvalsExecDigestOnly": "モデルはシェルコマンドの実行を求めましたが、コマンド本文がありません（フィンガープリント {digest}）。想定外なら拒否してください — Web 検索は web_search を使うべきで exec ではありません。",
+  "browserControlCookieImportHint": "Reuse an existing login: Import from Chrome reads cookies from the configured Chrome CDP endpoint. No domain filter means all valid cookies are imported.",
+  "browserControlCookieImportFromChrome": "Import from Chrome",
+  "browserControlCookieImportConfirm": "Import cookies from your configured Chrome CDP endpoint into this account's managed Oasis profile? With no domain filter, all valid Chrome cookies are imported; the current Oasis session is stopped.",
+  "browserControlCookieImportDone": "Cookies imported from Chrome.",
+  "browserControlCookieImportClear": "Clear managed Oasis cookies",
+  "browserControlCookieImportClearConfirm": "Clear all cookies in this account's managed Oasis profile? This stops its current Oasis session and removes cookies from signing in inside Oasis.",
+  "browserControlCookieImportClearDone": "Managed Oasis cookies cleared.",
+  "browserControlCookieImportFailed": "Cookie import failed."
 }

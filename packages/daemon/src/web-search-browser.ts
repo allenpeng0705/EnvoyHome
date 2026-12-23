@@ -1,10 +1,6 @@
 // Opt-in headless SERP fallback — Design §9.5f.1 / V-OUT-7.
-// Playwright is optional; probe + dynamic import so the daemon runs without it.
+// Uses the Oasis SDK behind the SERP interface; no external browser driver.
 
-import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { assertPublicHttpsUrl } from "./skill-remote.js";
 import type { WebSearchHit } from "./web-search.js";
 
@@ -26,102 +22,18 @@ function assertSerpPlainFetchUrl(raw: string): string {
 
 export type BrowserSerpEngine = "bing" | "google" | "baidu";
 /** Stage B — which headless engine fetches fixed SERP HTML. */
-export type SerpBrowserEngine = "chromium" | "obscura";
+export type SerpBrowserEngine = "oasis";
 
-/** Chromium / plain-HTTP SERP leg wall clock (Design §9.5f.1). */
+/** Headless SERP leg wall clock (Design §9.5f.1). */
 export const BROWSER_SERP_TIMEOUT_MS = 90_000;
-/** Obscura cold start + Baidu render — budget generously (especially Windows). */
-export const OBSCURA_SERP_TIMEOUT_MS = 120_000;
-export const OBSCURA_SERP_TIMEOUT_WINDOWS_MS = 180_000;
 
 /** Whole browser-leg budget for the resolved headless engine. */
-export function browserSerpLegBudgetMs(serpEngine: SerpBrowserEngine): number {
-  if (serpEngine === "obscura") {
-    return process.platform === "win32"
-      ? OBSCURA_SERP_TIMEOUT_WINDOWS_MS
-      : OBSCURA_SERP_TIMEOUT_MS;
-  }
+export function browserSerpLegBudgetMs(_serpEngine: SerpBrowserEngine): number {
   return BROWSER_SERP_TIMEOUT_MS;
 }
 
 export const BROWSER_SERP_MAX_HITS = 8;
 export const BROWSER_SERP_RATE_MS = 10_000;
-
-export type BrowserRuntimeStatus = "ready" | "missing";
-
-const FALLBACK_BROWSER_INSTALL_HINT = "npx playwright install chromium";
-
-function shellQuote(path: string): string {
-  if (!/[ \t"$`\\]/.test(path)) return path;
-  return `"${path.replace(/(["\\$`])/g, "\\$1")}"`;
-}
-
-/**
- * Resolve the Playwright CLI that matches the daemon's driver.
- * Packaged desktop ships `resources/daemon/node_modules/playwright` but often
- * has no `npx` on PATH — prefer the local CLI so the Chromium version matches.
- */
-export function resolveLocalPlaywrightCli(
-  fromUrl: string = import.meta.url,
-): string | null {
-  const here = dirname(fileURLToPath(fromUrl));
-  const candidates = [
-    join(here, "node_modules", "playwright", "cli.js"),
-    join(here, "..", "node_modules", "playwright", "cli.js"),
-    join(here, "..", "..", "node_modules", "playwright", "cli.js"),
-    // Packaged: dist-daemon/main.mjs → node_modules beside the bundle.
-    join(here, "..", "..", "..", "node_modules", "playwright", "cli.js"),
-  ];
-  for (const p of candidates) {
-    if (existsSync(p)) return p;
-  }
-  try {
-    const req = createRequire(fromUrl);
-    const pkgJson = req.resolve("playwright/package.json");
-    const cli = join(dirname(pkgJson), "cli.js");
-    if (existsSync(cli)) return cli;
-  } catch {
-    /* driver not resolvable */
-  }
-  return null;
-}
-
-/**
- * Owner-facing one-liner (copyable). The npm `playwright` driver is a daemon
- * dependency; Chromium binaries remain Owner opt-in — Design §9.5f.1 / Stage E.
- * Prefer Obscura (bundled / auto-install) when using `auto`; Chromium is the
- * optional SERP/managed fallback. Run on the **daemon host** (not a phone UI).
- * Never silent-download Chromium.
- */
-export function browserInstallHint(): string {
-  const cli = resolveLocalPlaywrightCli();
-  if (cli) {
-    return `node ${shellQuote(cli)} install chromium`;
-  }
-  return FALLBACK_BROWSER_INSTALL_HINT;
-}
-
-/** Probe optional Playwright + Chromium (no launch). */
-export async function probeBrowserRuntime(): Promise<{
-  status: BrowserRuntimeStatus;
-  installHint: string;
-}> {
-  const hint = browserInstallHint();
-  try {
-    const pw = await import("playwright").catch(() => null);
-    if (!pw?.chromium) {
-      return { status: "missing", installHint: hint };
-    }
-    // executablePath throws if browsers not installed.
-    const path = pw.chromium.executablePath();
-    if (!path || typeof path !== "string" || !existsSync(path)) {
-      return { status: "missing", installHint: hint };
-    }
-    return { status: "ready", installHint: hint };
-  } catch {
-    return { status: "missing", installHint: hint };
-  }
-}
 
 export function serpUrl(engine: BrowserSerpEngine, query: string): string {
   const q = encodeURIComponent(query);
@@ -312,7 +224,7 @@ const SERP_PLAIN_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
 /**
- * Lightweight SERP fetch (no Playwright/Obscura). Works for many fixed-template URLs
+ * Lightweight SERP fetch used by Oasis. Works for many fixed-template URLs
  * (e.g. Baidu/Bing) when headless runtime is missing or blocked.
  */
 export async function fetchSerpHtmlPlain(
@@ -431,27 +343,19 @@ export async function acquireBrowserGateForSerp(
 }
 
 async function resolveHeadlessSerpFetch(
-  serpEngine: SerpBrowserEngine,
+  _serpEngine: SerpBrowserEngine,
 ): Promise<BrowserFetchHtml | undefined> {
-  if (serpEngine === "obscura") {
-    const { probeObscuraRuntime, runObscuraFetchHtml } = await import(
-      "./web-extract-obscura.js"
-    );
-    const probe = await probeObscuraRuntime();
-    if (probe.status !== "ready" || !probe.binary) return undefined;
-    const binary = probe.binary;
-    return (url, timeoutMs) => runObscuraFetchHtml(url, timeoutMs, { binary });
-  }
-  const probe = await probeBrowserRuntime();
+  const { probeOasisRuntime } = await import("./browser-oasis.js");
+  const probe = await probeOasisRuntime();
   if (probe.status !== "ready") return undefined;
-  return defaultPlaywrightFetchHtml;
+  return defaultOasisFetchHtml;
 }
 
 export async function runBrowserSerpFallback(input: {
   query: string;
   count: number;
   engines: BrowserSerpEngine[];
-  /** Stage B — default chromium. */
+  /** Stage B — default browser engine. */
   serpBrowserEngine?: SerpBrowserEngine;
   /** Override launch (tests). */
   fetchHtml?: BrowserFetchHtml;
@@ -463,8 +367,7 @@ export async function runBrowserSerpFallback(input: {
 }): Promise<BrowserSerpResult> {
   const clock = input.now ?? Date.now;
   const outerStarted = clock();
-  const serpEngine: SerpBrowserEngine =
-    input.serpBrowserEngine === "obscura" ? "obscura" : "chromium";
+  const serpEngine: SerpBrowserEngine = "oasis";
   const gate = await acquireBrowserGateForSerp(clock, {
     waitRateLimit: input.waitSerpRateLimit === true,
   });
@@ -579,33 +482,38 @@ export async function runBrowserSerpFallback(input: {
   }
 }
 
-async function defaultPlaywrightFetchHtml(url: string, timeoutMs: number): Promise<string> {
-  const pw = await import("playwright");
-  const browser = await pw.chromium.launch({
+async function defaultOasisFetchHtml(
+  url: string,
+  timeoutMs: number,
+): Promise<string> {
+  const mod = await import("@oasiswww/browser");
+  const session = await mod.launch({
     headless: true,
-    args: ["--disable-dev-shm-usage"],
+    viewport: { width: 1280, height: 800 },
+    userAgent:
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
   });
   try {
-    const context = await browser.newContext({
-      userAgent:
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-      locale: "en-US",
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`Oasis SERP timeout after ${timeoutMs}ms`)),
+        timeoutMs,
+      );
     });
-    await context.route("**/*", (route) => {
-      const t = route.request().resourceType();
-      if (t === "image" || t === "media" || t === "font") {
-        return route.abort();
-      }
-      return route.continue();
-    });
-    const page = await context.newPage();
-    page.setDefaultTimeout(timeoutMs);
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs });
-    // Brief settle for late organic nodes.
-    await new Promise((r) => setTimeout(r, Math.min(1500, Math.max(200, timeoutMs / 10))));
-    return await page.content();
+    const html = await Promise.race([
+      (async () => {
+        await session.open(url);
+        // brief settle for late organic nodes (same idea as the old path)
+        await session.wait(Math.min(1500, Math.max(200, timeoutMs / 10)));
+        return await session.html();
+      })(),
+      timeout,
+    ]);
+    clearTimeout(timer);
+    return html;
   } finally {
-    await browser.close().catch(() => undefined);
+    await session.close().catch(() => undefined);
   }
 }
 

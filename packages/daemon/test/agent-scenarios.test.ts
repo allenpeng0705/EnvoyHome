@@ -60,10 +60,7 @@ import {
 } from "./helpers/turn-catalog-stubs.mjs";
 import { searchSandboxFiles } from "../dist/sandbox-fs-browse.js";
 import { exportDocument, isExportFormat } from "../dist/document-export.js";
-import {
-  probeBrowserRuntime,
-  __resetBrowserSerpGatesForTests,
-} from "../dist/web-search-browser.js";
+import { __resetBrowserSerpGatesForTests } from "../dist/web-search-browser.js";
 import { assertBrowserNavigateUrl } from "../dist/browser-control.js";
 import { SkillService } from "../dist/skills.js";
 import { ChannelService } from "../dist/channels/service.js";
@@ -267,23 +264,6 @@ async function listenHtmlFixture(html: string): Promise<{
         server.close((err) => (err ? reject(err) : resolve()));
       }),
   };
-}
-
-async function chromiumFetchLocal(url: string, timeoutMs: number): Promise<string> {
-  const pw = await import("playwright");
-  const browser = await pw.chromium.launch({
-    headless: true,
-    args: ["--disable-dev-shm-usage"],
-  });
-  try {
-    const page = await browser.newPage();
-    page.setDefaultTimeout(timeoutMs);
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs });
-    await new Promise((r) => setTimeout(r, 150));
-    return await page.content();
-  } finally {
-    await browser.close().catch(() => undefined);
-  }
 }
 
 /** Minimal page factory for browser tool scenarios (mirrors browser-control.test). */
@@ -490,19 +470,6 @@ async function applyBrowserSetup(
       ) as never;
     return {};
   }
-  if (setup.browserChromium) {
-    const probe = await probeBrowserRuntime();
-    if (probe.status !== "ready") {
-      if (setup.skipIfChromiumMissing) {
-        return { skipReason: `Chromium missing — ${probe.installHint}` };
-      }
-      throw new Error(`Chromium required: ${probe.installHint}`);
-    }
-    __resetBrowserSerpGatesForTests();
-    await bc.setConfig({ enabled: true });
-    bc.pageFactory = null;
-    return {};
-  }
   return {};
 }
 
@@ -696,14 +663,14 @@ async function applyWebSearchSetup(
     typeof setup.webResearchEnabled === "boolean" ||
     setup.digDepth != null ||
     setup.extractBackend === "fetch" ||
-    setup.extractBackend === "obscura"
+    setup.extractBackend === "oasis"
   ) {
     await ws.setConfig({
       ...(typeof setup.webResearchEnabled === "boolean"
         ? { researchEnabled: setup.webResearchEnabled === true }
         : {}),
       ...(setup.digDepth != null ? { digDepth: Number(setup.digDepth) } : {}),
-      ...(setup.extractBackend === "fetch" || setup.extractBackend === "obscura"
+      ...(setup.extractBackend === "fetch" || setup.extractBackend === "oasis"
         ? { extractBackend: setup.extractBackend }
         : {}),
     });
@@ -733,8 +700,6 @@ async function applyWebSearchSetup(
         approve?: boolean;
         primaryEmpty?: boolean;
         fixture?: "bing" | "google";
-        useChromium?: boolean;
-        skipIfChromiumMissing?: boolean;
         origin?: "attended" | "unattended";
         unattendedBrowser?: boolean;
       }
@@ -744,16 +709,6 @@ async function applyWebSearchSetup(
   }
 
   __resetBrowserSerpGatesForTests();
-  if (fb.useChromium) {
-    const probe = await probeBrowserRuntime();
-    if (probe.status !== "ready") {
-      if (fb.skipIfChromiumMissing) {
-        return { skipReason: `Chromium missing — ${probe.installHint}` };
-      }
-      throw new Error(`Chromium required: ${probe.installHint}`);
-    }
-  }
-
   await ws.setConfig({
     enabled: true,
     fallback: "browser",
@@ -770,15 +725,11 @@ async function applyWebSearchSetup(
 
   const html = fb.fixture === "google" ? GOOGLE_SERP_FIXTURE : BING_SERP_FIXTURE;
   const fixture = await listenHtmlFixture(html);
-  const useChromium = fb.useChromium === true;
   return {
     webSearchExtras: {
       origin: fb.origin === "unattended" ? "unattended" : "attended",
       authorizeBrowserFallback: async () => fb.approve !== false,
-      browserFetchHtml: async (_serpUrl, timeoutMs) => {
-        if (useChromium) return chromiumFetchLocal(fixture.url, timeoutMs);
-        return html;
-      },
+      browserFetchHtml: async () => html,
       ...(extractFetch ? { extractFetch } : {}),
     },
     cleanupExtra: async () => {

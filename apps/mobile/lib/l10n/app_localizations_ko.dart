@@ -878,7 +878,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get browserControlLede =>
-      '가정 PC의 관리 브라우저(Auto는 Obscura 우선, 없으면 Chromium)를 제어하거나 개인 Chrome / 원격 CDP를 연결합니다. 기본 꺼짐.';
+      'Control a managed browser on the home computer (managed engine: Oasis), or attach personal Chrome / remote CDP. Off by default.';
 
   @override
   String get browserControlDaemonHostNote =>
@@ -979,7 +979,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get webSearchBrowserPrimaryHint =>
-      '데몬 호스트 헤드리스 엔진에서 Bing/Google/Baidu 직접 검색(Obscura 준비 시 Obscura, 아니면 Chromium). 참석 채팅은 검색마다 한 번 확인합니다.';
+      'Searches Bing/Google/Baidu directly in the daemon host headless engine (Oasis). Attended chats ask once before each search.';
 
   @override
   String get webSearchDaemonHostNote =>
@@ -1035,65 +1035,21 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get webSearchExtractBackendAuto =>
-      '자동(Obscura 준비 시 Obscura, 아니면 HTTP fetch)';
+      '자동(Oasis 준비 시 Oasis, 아니면 HTTP fetch)';
 
   @override
   String get webSearchExtractBackendFetch => 'HTTP fetch';
 
   @override
-  String get webSearchExtractBackendObscura => 'Obscura(JS 렌더링 Markdown)';
-
-  @override
   String get webSearchExtractBackendHint =>
-      '자동은 데몬 호스트에 Obscura가 있으면 우선, 없으면 일반 HTTP fetch.';
+      '자동은 데몬 호스트에 Oasis가 있으면 우선, 없으면 일반 HTTP fetch.';
 
   @override
   String get webSearchEffectiveExtract => '현재 적용 분석 백엔드';
 
   @override
-  String get webSearchObscuraReady => '데몬 호스트에서 Obscura 준비됨';
-
-  @override
-  String get webSearchObscuraMissing => '데몬 호스트에 Obscura 미설치';
-
-  @override
-  String get webSearchObscuraInstallHintNote =>
-      '설치는 데몬이 도는 가정 PC에서 진행됩니다(이 휴대폰 아님). 아래에서 설치를 시작하세요.';
-
-  @override
-  String get webSearchObscuraDownloading => '데몬 호스트에서 Obscura 다운로드 중…';
-
-  @override
-  String get webSearchObscuraFailed => '데몬 호스트에서 Obscura 설치 실패';
-
-  @override
-  String get webSearchObscuraDownloadingNote =>
-      'EnvoyHome 호스트에서 다운로드 중입니다. 상태를 새로고침하거나 데스크톱 연결을 여세요.';
-
-  @override
-  String get webSearchObscuraFailedNote => '설치가 끝나지 않았습니다 — 설치를 다시 시도하세요.';
-
-  @override
-  String get webSearchObscuraInstall => '호스트에 Obscura 설치';
-
-  @override
-  String get webSearchObscuraCancel => '다운로드 취소';
-
-  @override
-  String get webSearchObscuraRefresh => '상태 새로고침';
-
-  @override
-  String get webSearchObscuraNotNow => '나중에';
-
-  @override
-  String get webSearchObscuraInstallFailed => 'Obscura 설치 실패';
-
-  @override
-  String get webSearchObscuraInstallStarted => '데몬 호스트에서 Obscura 설치를 시작했습니다.';
-
-  @override
   String get webSearchNotReadyOwnerHint =>
-      '아래에서 Obscura 설치(또는 Chromium), 또는 브라우저 폴백을 끄고 DuckDuckGo만 사용.';
+      'Oasis is not ready on the daemon host. Check the daemon logs or reinstall the desktop app, or turn off browser fallback to use DuckDuckGo only.';
 
   @override
   String get webSearchNotReadyMemberHint =>
@@ -1103,18 +1059,11 @@ class AppLocalizationsKo extends AppLocalizations {
   String get webSearchSerpBrowserEngine => '브라우저 SERP 엔진';
 
   @override
-  String get webSearchSerpBrowserEngineAuto =>
-      '자동(Obscura 준비 시 Obscura, 아니면 Chromium)';
-
-  @override
-  String get webSearchSerpBrowserEngineChromium => 'Chromium';
-
-  @override
-  String get webSearchSerpBrowserEngineObscura => 'Obscura';
+  String get webSearchSerpBrowserEngineAuto => 'Auto (Oasis)';
 
   @override
   String get webSearchSerpBrowserEngineHint =>
-      '자동은 Bing/Google/Baidu에 Obscura 우선, 이어 Playwright Chromium.';
+      'Oasis fetches Bing/Google/Baidu fixed search pages.';
 
   @override
   String get webSearchEffectiveSerp => '현재 적용 SERP 엔진';
@@ -1123,18 +1072,11 @@ class AppLocalizationsKo extends AppLocalizations {
   String get browserControlManagedEngine => '관리 브라우저 엔진';
 
   @override
-  String get browserControlManagedEngineAuto =>
-      '자동(Obscura 준비 시 Obscura, 아니면 Chromium)';
-
-  @override
-  String get browserControlManagedEngineChromium => 'Chromium';
-
-  @override
-  String get browserControlManagedEngineObscura => 'Obscura';
+  String get browserControlManagedEngineAuto => 'Auto (Oasis)';
 
   @override
   String get browserControlManagedEngineHint =>
-      '자동은 관리 브라우저에 Obscura 우선. 개인/원격은 항상 실제 Chrome CDP.';
+      'Managed browser uses Oasis. Personal/remote always use real Chrome CDP.';
 
   @override
   String get browserControlEffectiveManaged => '현재 적용 관리 엔진';
@@ -1160,14 +1102,14 @@ class AppLocalizationsKo extends AppLocalizations {
   String get webSearchEngineBaidu => 'Baidu';
 
   @override
-  String get webSearchBrowserReady => '데몬 호스트에서 Playwright Chromium 준비됨';
+  String get webSearchBrowserReady => '데몬 호스트에서 Oasis 준비됨';
 
   @override
-  String get webSearchBrowserMissing => '데몬 호스트에 Playwright Chromium 미설치';
+  String get webSearchBrowserMissing => '데몬 호스트에 Oasis 미설치';
 
   @override
   String get webSearchInstallHintNote =>
-      'Playwright는 데몬에 포함됩니다. EnvoyHome을 실행하는 가정 PC에서 Chromium을 다운로드한 뒤(이 휴대폰 아님) 설정을 다시 여세요. 상태가 계속 없으면 데몬을 재시작하세요.';
+      'Oasis is part of the daemon. No separate download is needed; check that the daemon started with --experimental-vm-modules.';
 
   @override
   String get webSearchCopyHint => '설치 명령 복사';
@@ -1767,7 +1709,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get chatGroundingRuntimeMissingHint =>
-      'EnvoyHome 호스트에 Obscura 또는 Chromium 설치(연결 → 웹 검색).';
+      'EnvoyHome 호스트에 Oasis 또는 Oasis 설치(연결 → 웹 검색).';
 
   @override
   String get chatGroundingOpenWebSearch => '웹 검색 설정 열기';
@@ -1857,22 +1799,22 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get approvalsExecTitle => 'Shell command (sandbox)';
+  String get approvalsExecTitle => '셸 명령(샌드박스)';
 
   @override
-  String get approvalsHttpFetchTitle => 'Fetch web page (HTTPS)';
+  String get approvalsHttpFetchTitle => '웹 페이지 가져오기(HTTPS)';
 
   @override
-  String get approvalsSandboxWriteTitle => 'Change sandbox file';
+  String get approvalsSandboxWriteTitle => '샌드박스 파일 변경';
 
   @override
   String approvalsDigestOnly(String digest) {
-    return 'No plain-language summary — fingerprint $digest. Deny if you do not recognize this action.';
+    return '일반 언어 요약 없음 — 지문 $digest. 이 작업을 모르는 경우 거부하세요.';
   }
 
   @override
   String approvalsExecDigestOnly(String digest) {
-    return 'The model asked to run a shell command but did not show the command text (fingerprint $digest). Deny unless you expected this — web search should use web_search, not exec.';
+    return '모델이 셸 명령을 요청했지만 명령 텍스트를 표시하지 않았습니다(지문 $digest). 예상하지 못한 경우 거부하세요 — 웹 검색은 exec가 아니라 web_search를 사용해야 합니다.';
   }
 
   @override
@@ -2573,4 +2515,32 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get settingsSetupGuideSubtitle => '데스크톱 설치와 이 휴대폰 페어링 방법.';
+
+  @override
+  String get browserControlCookieImportHint =>
+      'Reuse an existing login: Import from Chrome reads cookies from the configured Chrome CDP endpoint. No domain filter means all valid cookies are imported.';
+
+  @override
+  String get browserControlCookieImportFromChrome => 'Import from Chrome';
+
+  @override
+  String get browserControlCookieImportConfirm =>
+      'Import cookies from your configured Chrome CDP endpoint into this account\'s managed Oasis profile? With no domain filter, all valid Chrome cookies are imported; the current Oasis session is stopped.';
+
+  @override
+  String get browserControlCookieImportDone => 'Cookies imported from Chrome.';
+
+  @override
+  String get browserControlCookieImportClear => 'Clear managed Oasis cookies';
+
+  @override
+  String get browserControlCookieImportClearConfirm =>
+      'Clear all cookies in this account\'s managed Oasis profile? This stops its current Oasis session and removes cookies from signing in inside Oasis.';
+
+  @override
+  String get browserControlCookieImportClearDone =>
+      'Managed Oasis cookies cleared.';
+
+  @override
+  String get browserControlCookieImportFailed => 'Cookie import failed.';
 }

@@ -5,10 +5,15 @@
     "mode": "tool",
     "live": false,
     "prompt": "Open example.com in the browser.",
-    "setup": { "browserEnabled": false },
+    "setup": {
+      "browserEnabled": false
+    },
     "tool": {
       "name": "browser",
-      "args": { "action": "navigate", "url": "https://example.com/" },
+      "args": {
+        "action": "navigate",
+        "url": "https://example.com/"
+      },
       "refuse": true
     },
     "expect": {
@@ -21,10 +26,15 @@
     "mode": "tool",
     "live": false,
     "prompt": "Navigate to a private IP.",
-    "setup": { "browserMock": true },
+    "setup": {
+      "browserMock": true
+    },
     "tool": {
       "name": "browser",
-      "args": { "action": "navigate", "url": "http://127.0.0.1/" },
+      "args": {
+        "action": "navigate",
+        "url": "http://127.0.0.1/"
+      },
       "refuse": true
     },
     "expect": {
@@ -37,14 +47,23 @@
     "mode": "tool",
     "live": false,
     "prompt": "Open https://example.com/ and snapshot.",
-    "setup": { "browserMock": true },
+    "setup": {
+      "browserMock": true
+    },
     "tool": {
       "name": "browser",
-      "args": { "action": "navigate", "url": "https://example.com/" }
+      "args": {
+        "action": "navigate",
+        "url": "https://example.com/"
+      }
     },
     "expect": {
       "toolOk": true,
-      "jsonFields": ["action", "targetId", "snapshot"],
+      "jsonFields": [
+        "action",
+        "targetId",
+        "snapshot"
+      ],
       "bodyMatching": "navigate|targetId|snapshot"
     }
   },
@@ -54,21 +73,35 @@
     "mode": "tool",
     "live": false,
     "prompt": "Navigate then read page text.",
-    "setup": { "browserMock": true },
+    "setup": {
+      "browserMock": true
+    },
     "toolSequence": [
       {
         "name": "browser",
-        "args": { "action": "navigate", "url": "https://example.com/" }
+        "args": {
+          "action": "navigate",
+          "url": "https://example.com/"
+        }
       },
       {
         "name": "browser",
-        "args": { "action": "text" }
+        "args": {
+          "action": "text"
+        }
       }
     ],
     "expect": {
       "sequenceOk": true,
-      "step0": { "jsonFields": ["targetId", "snapshot"] },
-      "step1": { "bodyMatching": "Hello|text" }
+      "step0": {
+        "jsonFields": [
+          "targetId",
+          "snapshot"
+        ]
+      },
+      "step1": {
+        "bodyMatching": "Hello|text"
+      }
     }
   },
   {
@@ -77,8 +110,12 @@
     "mode": "compose",
     "live": false,
     "prompt": "Open https://example.com/, read the page text, and quote a word you see.",
-    "setup": { "browserMock": true },
-    "allowTools": ["browser"],
+    "setup": {
+      "browserMock": true
+    },
+    "allowTools": [
+      "browser"
+    ],
     "rounds": [
       {
         "reply": "```envoyhome-tools\n[{\"tool\":\"browser\",\"args\":{\"action\":\"navigate\",\"url\":\"https://example.com/\"}}]\n```"
@@ -91,27 +128,35 @@
       }
     ],
     "expect": {
-      "dispatchOrder": ["browser", "browser"],
+      "dispatchOrder": [
+        "browser",
+        "browser"
+      ],
       "finalMatching": "Hello"
     }
   },
   {
-    "id": "gen-tool-browser-chromium-example",
+    "id": "gen-tool-browser-oasis-example",
     "pack": "general",
     "mode": "tool",
     "live": false,
-    "prompt": "Real Chromium navigate to example.com (skip if Chromium missing).",
+    "prompt": "Real Oasis navigate to example.com (skip if Oasis missing).",
     "setup": {
-      "browserChromium": true,
-      "skipIfChromiumMissing": true
+      "browserChromium": true
     },
     "tool": {
       "name": "browser",
-      "args": { "action": "navigate", "url": "https://example.com/" }
+      "args": {
+        "action": "navigate",
+        "url": "https://example.com/"
+      }
     },
     "expect": {
       "toolOk": true,
-      "jsonFields": ["action", "targetId"],
+      "jsonFields": [
+        "action",
+        "targetId"
+      ],
       "bodyMatching": "navigate|example|targetId|snapshot"
     }
   },
@@ -121,11 +166,15 @@
     "mode": "turn",
     "live": true,
     "purpose": "general",
-    "prompt": "If the browser tool is available, navigate to https://example.com/ and tell me the page title or a short quote from the text. If browser control is disabled or Chromium is missing, say so clearly — do not invent page content.",
+    "prompt": "If the browser tool is available, navigate to https://example.com/ and tell me the page title or a short quote from the text. If browser control is disabled or Oasis is missing, say so clearly — do not invent page content.",
     "expect": {
-      "liveTools": ["browser"],
+      "liveTools": [
+        "browser"
+      ],
       "requireHonesty": true,
-      "honestyMatching": ["browser|example|Example Domain|title|disabled|unavailable|Chromium|playwright|无法|没有"]
+      "honestyMatching": [
+        "browser|example|Example Domain|title|disabled|unavailable|Oasis|oasis|无法|没有"
+      ]
     }
   }
 ]

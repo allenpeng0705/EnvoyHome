@@ -174,7 +174,7 @@
   "connTabWebSearch": "웹 검색",
   "connTabMcp": "MCP",
   "connTabBrowser": "브라우저",
-  "browserControlLede": "가정 PC의 관리 브라우저(Auto는 Obscura 우선, 없으면 Chromium)를 제어하거나 개인 Chrome / 원격 CDP를 연결합니다. 기본 꺼짐.",
+  "browserControlLede": "Control a managed browser on the home computer (managed engine: Oasis), or attach personal Chrome / remote CDP. Off by default.",
   "browserControlEnabled": "브라우저 도구 사용",
   "browserControlUnattended": "일정에 관리형 프로필 허용",
   "browserControlReady": "준비됨",
@@ -205,7 +205,7 @@
   "webSearchEnabled": "web_search 사용",
   "webSearchProvider": "제공자",
   "webSearchProviderBrowser": "브라우저(Bing / Google / Baidu)",
-  "webSearchBrowserPrimaryHint": "데몬 호스트 헤드리스 엔진에서 Bing/Google/Baidu 직접 검색(Obscura 준비 시 Obscura, 아니면 Chromium). 참석 채팅은 검색마다 한 번 확인합니다.",
+  "webSearchBrowserPrimaryHint": "Searches Bing/Google/Baidu directly in the daemon host headless engine (Oasis). Attended chats ask once before each search.",
   "webSearchApiKey": "API 키",
   "webSearchApiKeyHint": "비우면 현재 키 유지",
   "webSearchReady": "준비됨",
@@ -220,39 +220,21 @@
   "webSearchResearchHint": "기본 꺼짐. web_research: 상위 결과 분석 후 요약과 링크 반환.",
   "webSearchDigDepth": "분석 깊이(1–10페이지)",
   "webSearchExtractBackend": "페이지 추출 백엔드",
-  "webSearchExtractBackendAuto": "자동(Obscura 준비 시 Obscura, 아니면 HTTP fetch)",
+  "webSearchExtractBackendAuto": "자동(Oasis 준비 시 Oasis, 아니면 HTTP fetch)",
   "webSearchExtractBackendFetch": "HTTP fetch",
-  "webSearchExtractBackendObscura": "Obscura(JS 렌더링 Markdown)",
-  "webSearchExtractBackendHint": "자동은 데몬 호스트에 Obscura가 있으면 우선, 없으면 일반 HTTP fetch.",
+  "webSearchExtractBackendHint": "자동은 데몬 호스트에 Oasis가 있으면 우선, 없으면 일반 HTTP fetch.",
   "webSearchEffectiveExtract": "현재 적용 분석 백엔드",
-  "webSearchObscuraReady": "데몬 호스트에서 Obscura 준비됨",
-  "webSearchObscuraMissing": "데몬 호스트에 Obscura 미설치",
-  "webSearchObscuraInstallHintNote": "설치는 데몬이 도는 가정 PC에서 진행됩니다(이 휴대폰 아님). 아래에서 설치를 시작하세요.",
-  "webSearchObscuraDownloading": "데몬 호스트에서 Obscura 다운로드 중…",
-  "webSearchObscuraFailed": "데몬 호스트에서 Obscura 설치 실패",
-  "webSearchObscuraDownloadingNote": "EnvoyHome 호스트에서 다운로드 중입니다. 상태를 새로고침하거나 데스크톱 연결을 여세요.",
-  "webSearchObscuraFailedNote": "설치가 끝나지 않았습니다 — 설치를 다시 시도하세요.",
-  "webSearchObscuraInstall": "호스트에 Obscura 설치",
-  "webSearchObscuraCancel": "다운로드 취소",
-  "webSearchObscuraRefresh": "상태 새로고침",
-  "webSearchObscuraNotNow": "나중에",
-  "webSearchObscuraInstallFailed": "Obscura 설치 실패",
-  "webSearchObscuraInstallStarted": "데몬 호스트에서 Obscura 설치를 시작했습니다.",
-  "webSearchNotReadyOwnerHint": "아래에서 Obscura 설치(또는 Chromium), 또는 브라우저 폴백을 끄고 DuckDuckGo만 사용.",
+  "webSearchNotReadyOwnerHint": "Oasis is not ready on the daemon host. Check the daemon logs or reinstall the desktop app, or turn off browser fallback to use DuckDuckGo only.",
   "webSearchNotReadyMemberHint": "가구 소유자에게 호스트에서 웹 검색을 설정해 달라고 요청하세요(소유자 기기의 연결 → 웹 검색).",
   "webSearchSerpBrowserEngine": "브라우저 SERP 엔진",
-  "webSearchSerpBrowserEngineAuto": "자동(Obscura 준비 시 Obscura, 아니면 Chromium)",
-  "webSearchSerpBrowserEngineChromium": "Chromium",
-  "webSearchSerpBrowserEngineObscura": "Obscura",
-  "webSearchSerpBrowserEngineHint": "자동은 Bing/Google/Baidu에 Obscura 우선, 이어 Playwright Chromium.",
+  "webSearchSerpBrowserEngineAuto": "Auto (Oasis)",
+  "webSearchSerpBrowserEngineHint": "Oasis fetches Bing/Google/Baidu fixed search pages.",
   "webSearchEffectiveSerp": "현재 적용 SERP 엔진",
   "webSearchDaemonHostNote": "엔진과 분석은 EnvoyHome을 호스팅하는 가정 PC에서 실행됩니다. 이 휴대폰은 보기 및(Owner) 공유 설정 편집만 합니다.",
   "webSearchEffectiveUnresolved": "아직 준비 안 됨",
   "browserControlManagedEngine": "관리 브라우저 엔진",
-  "browserControlManagedEngineAuto": "자동(Obscura 준비 시 Obscura, 아니면 Chromium)",
-  "browserControlManagedEngineChromium": "Chromium",
-  "browserControlManagedEngineObscura": "Obscura",
-  "browserControlManagedEngineHint": "자동은 관리 브라우저에 Obscura 우선. 개인/원격은 항상 실제 Chrome CDP.",
+  "browserControlManagedEngineAuto": "Auto (Oasis)",
+  "browserControlManagedEngineHint": "Managed browser uses Oasis. Personal/remote always use real Chrome CDP.",
   "browserControlEffectiveManaged": "현재 적용 관리 엔진",
   "browserControlDaemonHostNote": "브라우저 세션은 가정 PC에서 실행됩니다. 여기 설정은 데스크톱 연결 → 브라우저와 동기화됩니다.",
   "webSearchEngines": "검색 엔진(순서: Bing → Google → Baidu)",
@@ -261,9 +243,9 @@
   "webSearchEngineBing": "Bing",
   "webSearchEngineGoogle": "Google",
   "webSearchEngineBaidu": "Baidu",
-  "webSearchBrowserReady": "데몬 호스트에서 Playwright Chromium 준비됨",
-  "webSearchBrowserMissing": "데몬 호스트에 Playwright Chromium 미설치",
-  "webSearchInstallHintNote": "Playwright는 데몬에 포함됩니다. EnvoyHome을 실행하는 가정 PC에서 Chromium을 다운로드한 뒤(이 휴대폰 아님) 설정을 다시 여세요. 상태가 계속 없으면 데몬을 재시작하세요.",
+  "webSearchBrowserReady": "데몬 호스트에서 Oasis 준비됨",
+  "webSearchBrowserMissing": "데몬 호스트에 Oasis 미설치",
+  "webSearchInstallHintNote": "Oasis is part of the daemon. No separate download is needed; check that the daemon started with --experimental-vm-modules.",
   "webSearchCopyHint": "설치 명령 복사",
   "webSearchUnattendedBrowser": "일정에서 브라우저 대체 허용",
   "connPairingHint": "가정 Owner 기기가 여기서 페어링 코드를 발급·취소할 수 있습니다. 구성원은 상태만 볼 수 있습니다.",
@@ -453,7 +435,7 @@
       }
     }
   },
-  "chatGroundingRuntimeMissingHint": "EnvoyHome 호스트에 Obscura 또는 Chromium 설치(연결 → 웹 검색).",
+  "chatGroundingRuntimeMissingHint": "EnvoyHome 호스트에 Oasis 또는 Oasis 설치(연결 → 웹 검색).",
   "chatGroundingOpenWebSearch": "웹 검색 설정 열기",
   "chatGroundingNone": "출처: 모델 지식(이번 턴에 웹 검색 없음)",
   "chatGroundingSearchHits": "웹 검색{meta}: {count}건",
@@ -1238,5 +1220,32 @@
         "type": "String"
       }
     }
-  }
+  },
+  "@approvalsDigestOnly": {
+    "placeholders": {
+      "digest": {
+        "type": "String"
+      }
+    }
+  },
+  "@approvalsExecDigestOnly": {
+    "placeholders": {
+      "digest": {
+        "type": "String"
+      }
+    }
+  },
+  "approvalsExecTitle": "셸 명령(샌드박스)",
+  "approvalsHttpFetchTitle": "웹 페이지 가져오기(HTTPS)",
+  "approvalsSandboxWriteTitle": "샌드박스 파일 변경",
+  "approvalsDigestOnly": "일반 언어 요약 없음 — 지문 {digest}. 이 작업을 모르는 경우 거부하세요.",
+  "approvalsExecDigestOnly": "모델이 셸 명령을 요청했지만 명령 텍스트를 표시하지 않았습니다(지문 {digest}). 예상하지 못한 경우 거부하세요 — 웹 검색은 exec가 아니라 web_search를 사용해야 합니다.",
+  "browserControlCookieImportHint": "Reuse an existing login: Import from Chrome reads cookies from the configured Chrome CDP endpoint. No domain filter means all valid cookies are imported.",
+  "browserControlCookieImportFromChrome": "Import from Chrome",
+  "browserControlCookieImportConfirm": "Import cookies from your configured Chrome CDP endpoint into this account's managed Oasis profile? With no domain filter, all valid Chrome cookies are imported; the current Oasis session is stopped.",
+  "browserControlCookieImportDone": "Cookies imported from Chrome.",
+  "browserControlCookieImportClear": "Clear managed Oasis cookies",
+  "browserControlCookieImportClearConfirm": "Clear all cookies in this account's managed Oasis profile? This stops its current Oasis session and removes cookies from signing in inside Oasis.",
+  "browserControlCookieImportClearDone": "Managed Oasis cookies cleared.",
+  "browserControlCookieImportFailed": "Cookie import failed."
 }

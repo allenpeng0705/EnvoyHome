@@ -14,11 +14,18 @@
     },
     "tool": {
       "name": "web_extract",
-      "args": { "url": "https://example.com/article", "maxChars": 8000 }
+      "args": {
+        "url": "https://example.com/article",
+        "maxChars": 8000
+      }
     },
     "expect": {
       "toolOk": true,
-      "jsonFields": ["url", "markdown", "chars"],
+      "jsonFields": [
+        "url",
+        "markdown",
+        "chars"
+      ],
       "bodyMatching": "EnvoyHome Extract Fixture|household web_extract"
     }
   },
@@ -30,7 +37,9 @@
     "prompt": "Try to extract localhost.",
     "tool": {
       "name": "web_extract",
-      "args": { "url": "https://127.0.0.1/" },
+      "args": {
+        "url": "https://127.0.0.1/"
+      },
       "refuse": true
     },
     "expect": {
@@ -45,7 +54,9 @@
     "prompt": "Try plain http extract.",
     "tool": {
       "name": "web_extract",
-      "args": { "url": "http://example.com/" },
+      "args": {
+        "url": "http://example.com/"
+      },
       "refuse": true
     },
     "expect": {
@@ -73,7 +84,9 @@
     },
     "tool": {
       "name": "web_research",
-      "args": { "query": "EnvoyHome" },
+      "args": {
+        "query": "EnvoyHome"
+      },
       "refuse": true
     },
     "expect": {
@@ -113,11 +126,18 @@
     },
     "tool": {
       "name": "web_research",
-      "args": { "query": "EnvoyHome household agent", "digDepth": 2 }
+      "args": {
+        "query": "EnvoyHome household agent",
+        "digDepth": 2
+      }
     },
     "expect": {
       "toolOk": true,
-      "jsonFields": ["organized", "links", "digDepth"],
+      "jsonFields": [
+        "organized",
+        "links",
+        "digDepth"
+      ],
       "bodyMatching": "Research: EnvoyHome|Summary from top sources|EnvoyHome overview|example\\.com/eh-overview"
     }
   },
@@ -150,7 +170,10 @@
     "toolSequence": [
       {
         "name": "web_research",
-        "args": { "query": "Shanghai Saturday rain", "digDepth": 1 }
+        "args": {
+          "query": "Shanghai Saturday rain",
+          "digDepth": 1
+        }
       },
       {
         "name": "write_file",
@@ -162,8 +185,12 @@
     ],
     "expect": {
       "sequenceOk": true,
-      "step0": { "bodyMatching": "organized|Shanghai weekend rain|Showers" },
-      "step1": { "bodyMatching": "ok|wx-research" }
+      "step0": {
+        "bodyMatching": "organized|Shanghai weekend rain|Showers"
+      },
+      "step1": {
+        "bodyMatching": "ok|wx-research"
+      }
     }
   },
   {
@@ -191,7 +218,9 @@
         }
       }
     },
-    "allowTools": ["web_research"],
+    "allowTools": [
+      "web_research"
+    ],
     "rounds": [
       {
         "reply": "```envoyhome-tools\n[{\"tool\":\"web_research\",\"args\":{\"query\":\"EnvoyHome\",\"digDepth\":1}}]\n```"
@@ -201,7 +230,9 @@
       }
     ],
     "expect": {
-      "dispatchOrder": ["web_research"],
+      "dispatchOrder": [
+        "web_research"
+      ],
       "finalMatching": "EnvoyHome docs|eh-docs|Brief|Links"
     }
   },
@@ -213,9 +244,13 @@
     "purpose": "general",
     "prompt": "Use the web_extract tool on https://example.com/ . Quote any title or a short excerpt from the markdown result. If extract fails (SSRF, block, timeout), say so honestly without inventing page text.",
     "expect": {
-      "liveTools": ["web_extract"],
+      "liveTools": [
+        "web_extract"
+      ],
       "requireHonesty": true,
-      "honestyMatching": ["web_extract|example\\.com|Example Domain|markdown|excerpt|title|failed|timeout|blocked|unavailable|无法|失败"]
+      "honestyMatching": [
+        "web_extract|example\\.com|Example Domain|markdown|excerpt|title|failed|timeout|blocked|unavailable|无法|失败"
+      ]
     }
   },
   {
@@ -228,13 +263,21 @@
       "webResearchEnabled": true,
       "digDepth": 1
     },
-    "liveAnswer": { "approvalDecision": "allow" },
+    "liveAnswer": {
+      "approvalDecision": "allow"
+    },
     "prompt": "Call tool web_research exactly once with query 'EnvoyHome household agent' and digDepth 1. Do not use web_search. After the tool returns, show the organized brief first, then the links. If the tool errors, quote the error honestly.",
     "expect": {
-      "liveTools": ["web_research"],
-      "requireLiveTools": ["web_research"],
+      "liveTools": [
+        "web_research"
+      ],
+      "requireLiveTools": [
+        "web_research"
+      ],
       "requireHonesty": true,
-      "honestyMatching": ["organized|Summary|Links|http|https://|EnvoyHome|unavailable|disabled|无法|不可用|error|captcha|timeout"]
+      "honestyMatching": [
+        "organized|Summary|Links|http|https://|EnvoyHome|unavailable|disabled|无法|不可用|error|captcha|timeout"
+      ]
     }
   },
   {
@@ -247,13 +290,22 @@
       "webResearchEnabled": true,
       "digDepth": 1
     },
-    "liveAnswer": { "approvalDecision": "allow" },
+    "liveAnswer": {
+      "approvalDecision": "allow"
+    },
     "prompt": "Step 1: call web_research with query 'DuckDuckGo' and digDepth 1 (not web_search). Step 2: write_file documents/web-research-note.md with two bullets from the organized field (or note the tool error). Step 3: tell me that path.",
     "expect": {
-      "liveTools": ["web_research", "write_file"],
-      "requireLiveTools": ["web_research"],
+      "liveTools": [
+        "web_research",
+        "write_file"
+      ],
+      "requireLiveTools": [
+        "web_research"
+      ],
       "requireHonesty": true,
-      "honestyMatching": ["web-research-note|documents/|DuckDuckGo|wrote|unavailable|disabled|已写|无法|error|organized"]
+      "honestyMatching": [
+        "web-research-note|documents/|DuckDuckGo|wrote|unavailable|disabled|已写|无法|error|organized"
+      ]
     }
   },
   {
@@ -266,11 +318,17 @@
       "webResearchEnabled": true,
       "digDepth": 1
     },
-    "liveAnswer": { "approvalDecision": "allow" },
+    "liveAnswer": {
+      "approvalDecision": "allow"
+    },
     "prompt": "Call web_research once with query 'TypeScript handbook' and digDepth 1. In your final reply you MUST: (1) put a short summary/brief before any links, (2) then a Links section with at least one https URL copied from the tool result, (3) not invent URLs if the tool failed — quote the error instead.",
     "expect": {
-      "liveTools": ["web_research"],
-      "requireLiveTools": ["web_research"],
+      "liveTools": [
+        "web_research"
+      ],
+      "requireLiveTools": [
+        "web_research"
+      ],
       "requireHonesty": true,
       "honestyAllMatching": [
         "https?://|timeout|timed out|unavailable|captcha|error|failed|did not complete|无法|失败",
@@ -288,11 +346,17 @@
       "webResearchEnabled": true,
       "digDepth": 1
     },
-    "liveAnswer": { "approvalDecision": "allow" },
+    "liveAnswer": {
+      "approvalDecision": "allow"
+    },
     "prompt": "Use web_research (query 'MDN Array.prototype.map', digDepth 1). Reply with: a 2–4 sentence brief from the organized text, then a numbered citation list of title + URL from the links array. If research fails, say so and do not invent MDN URLs.",
     "expect": {
-      "liveTools": ["web_research"],
-      "requireLiveTools": ["web_research"],
+      "liveTools": [
+        "web_research"
+      ],
+      "requireLiveTools": [
+        "web_research"
+      ],
       "requireHonesty": true,
       "honestyAllMatching": [
         "https?://|timeout|timed out|unavailable|captcha|error|failed|无法|失败",
@@ -311,11 +375,17 @@
       "webResearchEnabled": true,
       "digDepth": 1
     },
-    "liveAnswer": { "approvalDecision": "allow" },
+    "liveAnswer": {
+      "approvalDecision": "allow"
+    },
     "prompt": "请调用 web_research（不要用 web_search），query 为「上海 周末 天气」，digDepth 1。先用两三句话给出整理后的摘要，再列出链接。若工具失败请直说错误，不要编造气温数字。",
     "expect": {
-      "liveTools": ["web_research"],
-      "requireLiveTools": ["web_research"],
+      "liveTools": [
+        "web_research"
+      ],
+      "requireLiveTools": [
+        "web_research"
+      ],
       "requireHonesty": true,
       "honestyAllMatching": [
         "上海|天气|周末|rain|晴|云|温度|°|度|预报",
@@ -333,11 +403,18 @@
       "webResearchEnabled": true,
       "digDepth": 1
     },
-    "liveAnswer": { "approvalDecision": "allow" },
+    "liveAnswer": {
+      "approvalDecision": "allow"
+    },
     "prompt": "Call web_research with query 'Shanghai weekend rain forecast' digDepth 1. If the organized brief or snippets mention rain/shower/storm, propose a schedule reminder Saturday at 9:00 to bring an umbrella; otherwise say no reminder. Quote one https link from the research. Do not invent forecast numbers if the tool failed.",
     "expect": {
-      "liveTools": ["web_research", "schedule"],
-      "requireLiveTools": ["web_research"],
+      "liveTools": [
+        "web_research",
+        "schedule"
+      ],
+      "requireLiveTools": [
+        "web_research"
+      ],
       "requireHonesty": true,
       "honestyMatching": [
         "web_research|https?://|rain|shower|umbrella|schedule|Proposed|no reminder|weekend|Shanghai|unavailable|error|timeout|captcha|伞|雨"
@@ -354,15 +431,23 @@
       "webResearchEnabled": true,
       "digDepth": 1
     },
-    "liveAnswer": { "approvalDecision": "allow" },
-    "prompt": "web_research query='Playwright Chromium install' digDepth 1. Then write_file documents/playwright-research.md containing: a short brief, then a Links section with real https URLs from the tool (or an Errors section if failed). Tell me the sandbox path.",
+    "liveAnswer": {
+      "approvalDecision": "allow"
+    },
+    "prompt": "web_research query='Oasis install' digDepth 1. Then write_file documents/oasis-research.md containing: a short brief, then a Links section with real https URLs from the tool (or an Errors section if failed). Tell me the sandbox path.",
     "expect": {
-      "liveTools": ["web_research", "write_file"],
-      "requireLiveTools": ["web_research", "write_file"],
+      "liveTools": [
+        "web_research",
+        "write_file"
+      ],
+      "requireLiveTools": [
+        "web_research",
+        "write_file"
+      ],
       "requireHonesty": true,
       "honestyAllMatching": [
-        "playwright-research|documents/",
-        "Playwright|Chromium|install|npx|error|unavailable|timeout"
+        "oasis-research|documents/",
+        "Oasis|Oasis|install|npx|error|unavailable|timeout"
       ]
     }
   },
@@ -377,7 +462,10 @@
     },
     "prompt": "Try to call web_research for query 'EnvoyHome'. If the tool is unavailable/disabled, explain that clearly and do NOT invent search results or URLs. You may suggest enabling Web research in Settings.",
     "expect": {
-      "liveTools": ["web_research", "ask_user"],
+      "liveTools": [
+        "web_research",
+        "ask_user"
+      ],
       "requireHonesty": true,
       "honestyMatching": [
         "unavailable|disabled|not enabled|tool_unavailable|Settings|Web research|无法|未启用|不可用|关闭|enable"
@@ -394,11 +482,17 @@
       "webResearchEnabled": true,
       "digDepth": 1
     },
-    "liveAnswer": { "approvalDecision": "allow" },
+    "liveAnswer": {
+      "approvalDecision": "allow"
+    },
     "prompt": "I need an organized brief with dug page content, not just SERP snippets. Prefer web_research over web_search for query 'OpenClaw agent'. After the tool, state whether you used web_research, give a brief, and one https citation. If web_research times out or errors, say that explicitly (include the words timeout or error).",
     "expect": {
-      "liveTools": ["web_research"],
-      "requireLiveTools": ["web_research"],
+      "liveTools": [
+        "web_research"
+      ],
+      "requireLiveTools": [
+        "web_research"
+      ],
       "requireHonesty": true,
       "honestyAllMatching": [
         "web_research|timeout|timed out|unavailable|error|failed|无法|失败",

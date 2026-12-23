@@ -1710,7 +1710,7 @@ abstract class AppLocalizations {
   /// No description provided for @browserControlLede.
   ///
   /// In en, this message translates to:
-  /// **'Control a managed browser on the home computer (Auto prefers Obscura, else Chromium), or attach personal Chrome / remote CDP. Off by default.'**
+  /// **'Control a managed browser on the home computer (managed engine: Oasis), or attach personal Chrome / remote CDP. Off by default.'**
   String get browserControlLede;
 
   /// No description provided for @browserControlDaemonHostNote.
@@ -1902,7 +1902,7 @@ abstract class AppLocalizations {
   /// No description provided for @webSearchBrowserPrimaryHint.
   ///
   /// In en, this message translates to:
-  /// **'Searches Bing/Google/Baidu directly in the daemon host headless engine (Obscura if ready, else Chromium). Attended chats ask once before each search.'**
+  /// **'Searches Bing/Google/Baidu directly in the daemon host headless engine (Oasis). Attended chats ask once before each search.'**
   String get webSearchBrowserPrimaryHint;
 
   /// No description provided for @webSearchDaemonHostNote.
@@ -2004,7 +2004,7 @@ abstract class AppLocalizations {
   /// No description provided for @webSearchExtractBackendAuto.
   ///
   /// In en, this message translates to:
-  /// **'Auto (Obscura if ready, else HTTP fetch)'**
+  /// **'Auto (Oasis if ready, else HTTP fetch)'**
   String get webSearchExtractBackendAuto;
 
   /// No description provided for @webSearchExtractBackendFetch.
@@ -2013,16 +2013,10 @@ abstract class AppLocalizations {
   /// **'HTTP fetch'**
   String get webSearchExtractBackendFetch;
 
-  /// No description provided for @webSearchExtractBackendObscura.
-  ///
-  /// In en, this message translates to:
-  /// **'Obscura (JS-rendered Markdown)'**
-  String get webSearchExtractBackendObscura;
-
   /// No description provided for @webSearchExtractBackendHint.
   ///
   /// In en, this message translates to:
-  /// **'Auto prefers Obscura when installed on the daemon host, otherwise plain HTTP fetch.'**
+  /// **'Auto prefers Oasis when installed on the daemon host, otherwise plain HTTP fetch.'**
   String get webSearchExtractBackendHint;
 
   /// No description provided for @webSearchEffectiveExtract.
@@ -2031,88 +2025,10 @@ abstract class AppLocalizations {
   /// **'Effective dig backend now'**
   String get webSearchEffectiveExtract;
 
-  /// No description provided for @webSearchObscuraReady.
-  ///
-  /// In en, this message translates to:
-  /// **'Obscura ready on daemon host'**
-  String get webSearchObscuraReady;
-
-  /// No description provided for @webSearchObscuraMissing.
-  ///
-  /// In en, this message translates to:
-  /// **'Obscura not installed on daemon host'**
-  String get webSearchObscuraMissing;
-
-  /// No description provided for @webSearchObscuraInstallHintNote.
-  ///
-  /// In en, this message translates to:
-  /// **'Install runs on the home computer that runs the daemon (not this phone). Desktop builds can one-tap Install below.'**
-  String get webSearchObscuraInstallHintNote;
-
-  /// No description provided for @webSearchObscuraDownloading.
-  ///
-  /// In en, this message translates to:
-  /// **'Downloading Obscura on daemon host…'**
-  String get webSearchObscuraDownloading;
-
-  /// No description provided for @webSearchObscuraFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Obscura install failed on daemon host'**
-  String get webSearchObscuraFailed;
-
-  /// No description provided for @webSearchObscuraDownloadingNote.
-  ///
-  /// In en, this message translates to:
-  /// **'Download in progress on the EnvoyHome host. Refresh status or open Connections on desktop.'**
-  String get webSearchObscuraDownloadingNote;
-
-  /// No description provided for @webSearchObscuraFailedNote.
-  ///
-  /// In en, this message translates to:
-  /// **'Install did not finish — tap Install to retry.'**
-  String get webSearchObscuraFailedNote;
-
-  /// No description provided for @webSearchObscuraInstall.
-  ///
-  /// In en, this message translates to:
-  /// **'Install Obscura on host'**
-  String get webSearchObscuraInstall;
-
-  /// No description provided for @webSearchObscuraCancel.
-  ///
-  /// In en, this message translates to:
-  /// **'Cancel download'**
-  String get webSearchObscuraCancel;
-
-  /// No description provided for @webSearchObscuraRefresh.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh status'**
-  String get webSearchObscuraRefresh;
-
-  /// No description provided for @webSearchObscuraNotNow.
-  ///
-  /// In en, this message translates to:
-  /// **'Not now'**
-  String get webSearchObscuraNotNow;
-
-  /// No description provided for @webSearchObscuraInstallFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Obscura install failed'**
-  String get webSearchObscuraInstallFailed;
-
-  /// No description provided for @webSearchObscuraInstallStarted.
-  ///
-  /// In en, this message translates to:
-  /// **'Obscura install started on the daemon host.'**
-  String get webSearchObscuraInstallStarted;
-
   /// No description provided for @webSearchNotReadyOwnerHint.
   ///
   /// In en, this message translates to:
-  /// **'Install Obscura below (or Chromium further down), or turn off browser fallback to use DuckDuckGo only.'**
+  /// **'Oasis is not ready on the daemon host. Check the daemon logs or reinstall the desktop app, or turn off browser fallback to use DuckDuckGo only.'**
   String get webSearchNotReadyOwnerHint;
 
   /// No description provided for @webSearchNotReadyMemberHint.
@@ -2130,25 +2046,13 @@ abstract class AppLocalizations {
   /// No description provided for @webSearchSerpBrowserEngineAuto.
   ///
   /// In en, this message translates to:
-  /// **'Auto (Obscura if ready, else Chromium)'**
+  /// **'Auto (Oasis)'**
   String get webSearchSerpBrowserEngineAuto;
-
-  /// No description provided for @webSearchSerpBrowserEngineChromium.
-  ///
-  /// In en, this message translates to:
-  /// **'Chromium'**
-  String get webSearchSerpBrowserEngineChromium;
-
-  /// No description provided for @webSearchSerpBrowserEngineObscura.
-  ///
-  /// In en, this message translates to:
-  /// **'Obscura'**
-  String get webSearchSerpBrowserEngineObscura;
 
   /// No description provided for @webSearchSerpBrowserEngineHint.
   ///
   /// In en, this message translates to:
-  /// **'Auto prefers Obscura for Bing/Google/Baidu, then Playwright Chromium.'**
+  /// **'Oasis fetches Bing/Google/Baidu fixed search pages.'**
   String get webSearchSerpBrowserEngineHint;
 
   /// No description provided for @webSearchEffectiveSerp.
@@ -2166,25 +2070,13 @@ abstract class AppLocalizations {
   /// No description provided for @browserControlManagedEngineAuto.
   ///
   /// In en, this message translates to:
-  /// **'Auto (Obscura if ready, else Chromium)'**
+  /// **'Auto (Oasis)'**
   String get browserControlManagedEngineAuto;
-
-  /// No description provided for @browserControlManagedEngineChromium.
-  ///
-  /// In en, this message translates to:
-  /// **'Chromium'**
-  String get browserControlManagedEngineChromium;
-
-  /// No description provided for @browserControlManagedEngineObscura.
-  ///
-  /// In en, this message translates to:
-  /// **'Obscura'**
-  String get browserControlManagedEngineObscura;
 
   /// No description provided for @browserControlManagedEngineHint.
   ///
   /// In en, this message translates to:
-  /// **'Auto prefers Obscura for managed browser. Personal/remote always use real Chrome CDP.'**
+  /// **'Managed browser uses Oasis. Personal/remote always use real Chrome CDP.'**
   String get browserControlManagedEngineHint;
 
   /// No description provided for @browserControlEffectiveManaged.
@@ -2232,19 +2124,19 @@ abstract class AppLocalizations {
   /// No description provided for @webSearchBrowserReady.
   ///
   /// In en, this message translates to:
-  /// **'Playwright Chromium ready on daemon host'**
+  /// **'Oasis ready on daemon host'**
   String get webSearchBrowserReady;
 
   /// No description provided for @webSearchBrowserMissing.
   ///
   /// In en, this message translates to:
-  /// **'Playwright Chromium not installed on daemon host'**
+  /// **'Oasis not installed on daemon host'**
   String get webSearchBrowserMissing;
 
   /// No description provided for @webSearchInstallHintNote.
   ///
   /// In en, this message translates to:
-  /// **'Playwright is already part of the daemon. Download Chromium on the home computer that runs EnvoyHome (not this phone), then reopen Settings; restart the daemon if status stays missing.'**
+  /// **'Oasis is part of the daemon. No separate download is needed; check that the daemon started with --experimental-vm-modules.'**
   String get webSearchInstallHintNote;
 
   /// No description provided for @webSearchCopyHint.
@@ -3402,7 +3294,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatGroundingRuntimeMissingHint.
   ///
   /// In en, this message translates to:
-  /// **'Install Obscura or Chromium on the EnvoyHome host (Connections → Web search).'**
+  /// **'Install Oasis on the EnvoyHome host (Connections → Web search).'**
   String get chatGroundingRuntimeMissingHint;
 
   /// No description provided for @chatGroundingOpenWebSearch.
@@ -4826,6 +4718,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'How to install the desktop app and pair this phone.'**
   String get settingsSetupGuideSubtitle;
+
+  /// No description provided for @browserControlCookieImportHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Reuse an existing login: Import from Chrome reads cookies from the configured Chrome CDP endpoint. No domain filter means all valid cookies are imported.'**
+  String get browserControlCookieImportHint;
+
+  /// No description provided for @browserControlCookieImportFromChrome.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from Chrome'**
+  String get browserControlCookieImportFromChrome;
+
+  /// No description provided for @browserControlCookieImportConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Import cookies from your configured Chrome CDP endpoint into this account\'s managed Oasis profile? With no domain filter, all valid Chrome cookies are imported; the current Oasis session is stopped.'**
+  String get browserControlCookieImportConfirm;
+
+  /// No description provided for @browserControlCookieImportDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Cookies imported from Chrome.'**
+  String get browserControlCookieImportDone;
+
+  /// No description provided for @browserControlCookieImportClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear managed Oasis cookies'**
+  String get browserControlCookieImportClear;
+
+  /// No description provided for @browserControlCookieImportClearConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all cookies in this account\'s managed Oasis profile? This stops its current Oasis session and removes cookies from signing in inside Oasis.'**
+  String get browserControlCookieImportClearConfirm;
+
+  /// No description provided for @browserControlCookieImportClearDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Managed Oasis cookies cleared.'**
+  String get browserControlCookieImportClearDone;
+
+  /// No description provided for @browserControlCookieImportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Cookie import failed.'**
+  String get browserControlCookieImportFailed;
 }
 
 class _AppLocalizationsDelegate

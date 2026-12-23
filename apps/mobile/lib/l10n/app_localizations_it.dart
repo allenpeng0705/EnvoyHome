@@ -924,7 +924,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get browserControlLede =>
-      'Controlli un browser gestito sul computer domestico (Auto preferisce Obscura, altrimenti Chromium), oppure collega Chrome personale / CDP remoto. Disattivato di default.';
+      'Control a managed browser on the home computer (managed engine: Oasis), or attach personal Chrome / remote CDP. Off by default.';
 
   @override
   String get browserControlDaemonHostNote =>
@@ -1029,7 +1029,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get webSearchBrowserPrimaryHint =>
-      'Cerca direttamente su Bing/Google/Baidu nel motore headless dell’host daemon (Obscura se pronto, altrimenti Chromium). Le chat con sorveglianza chiedono conferma prima di ogni ricerca.';
+      'Searches Bing/Google/Baidu directly in the daemon host headless engine (Oasis). Attended chats ask once before each search.';
 
   @override
   String get webSearchDaemonHostNote =>
@@ -1089,71 +1089,22 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get webSearchExtractBackendAuto =>
-      'Auto (Obscura se pronto, altrimenti HTTP fetch)';
+      'Auto (Oasis se pronto, altrimenti HTTP fetch)';
 
   @override
   String get webSearchExtractBackendFetch => 'HTTP fetch';
 
   @override
-  String get webSearchExtractBackendObscura => 'Obscura (Markdown con JS)';
-
-  @override
   String get webSearchExtractBackendHint =>
-      'Auto preferisce Obscura se installato sull’host daemon, altrimenti HTTP semplice.';
+      'Auto preferisce Oasis se installato sull’host daemon, altrimenti HTTP semplice.';
 
   @override
   String get webSearchEffectiveExtract =>
       'Backend di approfondimento effettivo ora';
 
   @override
-  String get webSearchObscuraReady => 'Obscura pronto sull’host daemon';
-
-  @override
-  String get webSearchObscuraMissing =>
-      'Obscura non installato sull’host daemon';
-
-  @override
-  String get webSearchObscuraInstallHintNote =>
-      'L’installazione avviene sul computer che esegue il daemon (non su questo telefono). Toccare Installa sotto.';
-
-  @override
-  String get webSearchObscuraDownloading =>
-      'Download di Obscura sull’host daemon…';
-
-  @override
-  String get webSearchObscuraFailed =>
-      'Installazione Obscura fallita sull’host daemon';
-
-  @override
-  String get webSearchObscuraDownloadingNote =>
-      'Download in corso sull’host EnvoyHome. Aggiorna lo stato o apri Connessioni sul desktop.';
-
-  @override
-  String get webSearchObscuraFailedNote =>
-      'Installazione non completata — tocca Installa per riprovare.';
-
-  @override
-  String get webSearchObscuraInstall => 'Installa Obscura sull’host';
-
-  @override
-  String get webSearchObscuraCancel => 'Annulla download';
-
-  @override
-  String get webSearchObscuraRefresh => 'Aggiorna stato';
-
-  @override
-  String get webSearchObscuraNotNow => 'Non ora';
-
-  @override
-  String get webSearchObscuraInstallFailed => 'Installazione Obscura fallita';
-
-  @override
-  String get webSearchObscuraInstallStarted =>
-      'Installazione Obscura avviata sull’host daemon.';
-
-  @override
   String get webSearchNotReadyOwnerHint =>
-      'Installa Obscura sotto (o Chromium più in basso), oppure disattiva il fallback browser per solo DuckDuckGo.';
+      'Oasis is not ready on the daemon host. Check the daemon logs or reinstall the desktop app, or turn off browser fallback to use DuckDuckGo only.';
 
   @override
   String get webSearchNotReadyMemberHint =>
@@ -1163,18 +1114,11 @@ class AppLocalizationsIt extends AppLocalizations {
   String get webSearchSerpBrowserEngine => 'Motore browser SERP';
 
   @override
-  String get webSearchSerpBrowserEngineAuto =>
-      'Auto (Obscura se pronto, altrimenti Chromium)';
-
-  @override
-  String get webSearchSerpBrowserEngineChromium => 'Chromium';
-
-  @override
-  String get webSearchSerpBrowserEngineObscura => 'Obscura';
+  String get webSearchSerpBrowserEngineAuto => 'Auto (Oasis)';
 
   @override
   String get webSearchSerpBrowserEngineHint =>
-      'Auto preferisce Obscura per Bing/Google/Baidu, poi Playwright Chromium.';
+      'Oasis fetches Bing/Google/Baidu fixed search pages.';
 
   @override
   String get webSearchEffectiveSerp => 'Motore SERP effettivo ora';
@@ -1183,18 +1127,11 @@ class AppLocalizationsIt extends AppLocalizations {
   String get browserControlManagedEngine => 'Motore browser gestito';
 
   @override
-  String get browserControlManagedEngineAuto =>
-      'Auto (Obscura se pronto, altrimenti Chromium)';
-
-  @override
-  String get browserControlManagedEngineChromium => 'Chromium';
-
-  @override
-  String get browserControlManagedEngineObscura => 'Obscura';
+  String get browserControlManagedEngineAuto => 'Auto (Oasis)';
 
   @override
   String get browserControlManagedEngineHint =>
-      'Auto preferisce Obscura per il browser gestito. Personale/remoto usano sempre CDP Chrome reale.';
+      'Managed browser uses Oasis. Personal/remote always use real Chrome CDP.';
 
   @override
   String get browserControlEffectiveManaged => 'Motore gestito effettivo ora';
@@ -1221,16 +1158,14 @@ class AppLocalizationsIt extends AppLocalizations {
   String get webSearchEngineBaidu => 'Baidu';
 
   @override
-  String get webSearchBrowserReady =>
-      'Playwright Chromium pronto sull’host daemon';
+  String get webSearchBrowserReady => 'Oasis pronto sull’host daemon';
 
   @override
-  String get webSearchBrowserMissing =>
-      'Playwright Chromium non installato sull’host daemon';
+  String get webSearchBrowserMissing => 'Oasis non installato sull’host daemon';
 
   @override
   String get webSearchInstallHintNote =>
-      'Playwright fa già parte del daemon. Scarichi Chromium sul computer domestico con EnvoyHome (non questo telefono), poi riapra Impostazioni; riavvii il daemon se lo stato resta assente.';
+      'Oasis is part of the daemon. No separate download is needed; check that the daemon started with --experimental-vm-modules.';
 
   @override
   String get webSearchCopyHint => 'Copia comando di installazione';
@@ -1843,7 +1778,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get chatGroundingRuntimeMissingHint =>
-      'Installa Obscura o Chromium sull’host EnvoyHome (Connessioni → Ricerca web).';
+      'Installa Oasis o Oasis sull’host EnvoyHome (Connessioni → Ricerca web).';
 
   @override
   String get chatGroundingOpenWebSearch => 'Apri impostazioni Ricerca web';
@@ -1937,22 +1872,22 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
-  String get approvalsExecTitle => 'Shell command (sandbox)';
+  String get approvalsExecTitle => 'Comando shell (sandbox)';
 
   @override
-  String get approvalsHttpFetchTitle => 'Fetch web page (HTTPS)';
+  String get approvalsHttpFetchTitle => 'Recupera pagina web (HTTPS)';
 
   @override
-  String get approvalsSandboxWriteTitle => 'Change sandbox file';
+  String get approvalsSandboxWriteTitle => 'Modifica file sandbox';
 
   @override
   String approvalsDigestOnly(String digest) {
-    return 'No plain-language summary — fingerprint $digest. Deny if you do not recognize this action.';
+    return 'Nessun riepilogo in linguaggio naturale — impronta $digest. Nega se non riconosci questa azione.';
   }
 
   @override
   String approvalsExecDigestOnly(String digest) {
-    return 'The model asked to run a shell command but did not show the command text (fingerprint $digest). Deny unless you expected this — web search should use web_search, not exec.';
+    return 'Il modello ha chiesto di eseguire un comando shell ma non ha mostrato il testo (impronta $digest). Nega se non te lo aspettavi — la ricerca web deve usare web_search, non exec.';
   }
 
   @override
@@ -2669,4 +2604,32 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get settingsSetupGuideSubtitle =>
       'Come installare il desktop e associare questo telefono.';
+
+  @override
+  String get browserControlCookieImportHint =>
+      'Reuse an existing login: Import from Chrome reads cookies from the configured Chrome CDP endpoint. No domain filter means all valid cookies are imported.';
+
+  @override
+  String get browserControlCookieImportFromChrome => 'Import from Chrome';
+
+  @override
+  String get browserControlCookieImportConfirm =>
+      'Import cookies from your configured Chrome CDP endpoint into this account\'s managed Oasis profile? With no domain filter, all valid Chrome cookies are imported; the current Oasis session is stopped.';
+
+  @override
+  String get browserControlCookieImportDone => 'Cookies imported from Chrome.';
+
+  @override
+  String get browserControlCookieImportClear => 'Clear managed Oasis cookies';
+
+  @override
+  String get browserControlCookieImportClearConfirm =>
+      'Clear all cookies in this account\'s managed Oasis profile? This stops its current Oasis session and removes cookies from signing in inside Oasis.';
+
+  @override
+  String get browserControlCookieImportClearDone =>
+      'Managed Oasis cookies cleared.';
+
+  @override
+  String get browserControlCookieImportFailed => 'Cookie import failed.';
 }

@@ -181,7 +181,7 @@
   "connTabWebSearch": "网页搜索",
   "connTabMcp": "MCP",
   "connTabBrowser": "浏览器",
-  "browserControlLede": "在家庭电脑上控制托管浏览器（自动优先 Obscura，否则 Chromium），或连接个人 Chrome / 远程 CDP。默认关闭。",
+  "browserControlLede": "在家庭电脑上控制托管浏览器（托管引擎：Oasis），或连接个人 Chrome / 远程 CDP。默认关闭。",
   "browserControlDaemonHostNote": "浏览器会话在家庭电脑上运行。此处设置与桌面「连接 → 浏览器」同步。",
   "browserControlEnabled": "启用 browser 工具",
   "browserControlUnattended": "允许托管配置用于计划任务",
@@ -213,7 +213,7 @@
   "webSearchEnabled": "启用 web_search",
   "webSearchProvider": "提供商",
   "webSearchProviderBrowser": "浏览器（Bing / Google / Baidu）",
-  "webSearchBrowserPrimaryHint": "直接在守护进程主机的无头引擎打开 Bing/Google/百度（有 Obscura 优先，否则 Chromium）。对话中每次搜索会询问一次。",
+  "webSearchBrowserPrimaryHint": "直接在守护进程主机的无头引擎打开 Bing/Google/百度（使用 Oasis）。对话中每次搜索都会询问一次。",
   "webSearchDaemonHostNote": "搜索引擎与页面深入在运行 EnvoyHome 的家庭电脑上执行。手机只查看并由 Owner 编辑共享设置。",
   "webSearchEffectiveUnresolved": "尚未就绪",
   "webSearchApiKey": "API 密钥",
@@ -230,37 +230,19 @@
   "webSearchResearchHint": "默认关闭。开启后提供 web_research：深入抓取前几条结果，返回整理摘要 + 链接列表。",
   "webSearchDigDepth": "深入条数（1–10）",
   "webSearchExtractBackend": "页面提取后端",
-  "webSearchExtractBackendAuto": "自动（有 Obscura 则用，否则 HTTP）",
+  "webSearchExtractBackendAuto": "自动（有 Oasis 则用，否则 HTTP）",
   "webSearchExtractBackendFetch": "HTTP 抓取",
-  "webSearchExtractBackendObscura": "Obscura（渲染 JS 后转 Markdown）",
-  "webSearchExtractBackendHint": "自动优先用守护进程上的 Obscura，否则纯 HTTP 抓取。",
+  "webSearchExtractBackendHint": "自动优先用守护进程上的 Oasis，否则纯 HTTP 抓取。",
   "webSearchEffectiveExtract": "当前实际提取后端",
-  "webSearchObscuraReady": "守护进程主机上 Obscura 已就绪",
-  "webSearchObscuraMissing": "守护进程主机上未安装 Obscura",
-  "webSearchObscuraInstallHintNote": "安装在运行守护进程的家庭电脑上完成（不是本手机）。下方可远程触发一键安装。",
-  "webSearchObscuraDownloading": "守护进程主机正在下载 Obscura…",
-  "webSearchObscuraFailed": "守护进程主机上 Obscura 安装失败",
-  "webSearchObscuraDownloadingNote": "家庭主机正在下载。可点刷新状态，或在桌面端打开连接。",
-  "webSearchObscuraFailedNote": "安装未完成 — 请重试安装。",
-  "webSearchObscuraInstall": "在主机上安装 Obscura",
-  "webSearchObscuraCancel": "取消下载",
-  "webSearchObscuraRefresh": "刷新状态",
-  "webSearchObscuraNotNow": "暂不",
-  "webSearchObscuraInstallFailed": "Obscura 安装失败",
-  "webSearchObscuraInstallStarted": "已在守护进程主机上开始安装 Obscura。",
-  "webSearchNotReadyOwnerHint": "请在下方安装 Obscura（或安装 Chromium），或关闭浏览器回退以仅使用 DuckDuckGo。",
+  "webSearchNotReadyOwnerHint": "Oasis 在守护进程主机上尚未就绪，请查看 daemon 日志或重新安装桌面版；或关闭浏览器回退以仅使用 DuckDuckGo。",
   "webSearchNotReadyMemberHint": "请让户主在已配对的主人设备上打开「连接 → 网页搜索」完成安装。",
   "webSearchSerpBrowserEngine": "浏览器搜索引擎",
-  "webSearchSerpBrowserEngineAuto": "自动（有 Obscura 则用，否则 Chromium）",
-  "webSearchSerpBrowserEngineChromium": "Chromium",
-  "webSearchSerpBrowserEngineObscura": "Obscura",
-  "webSearchSerpBrowserEngineHint": "自动优先 Obscura 打开 Bing/Google/百度，否则 Playwright Chromium。",
+  "webSearchSerpBrowserEngineAuto": "自动（Oasis）",
+  "webSearchSerpBrowserEngineHint": "Oasis 获取 Bing/Google/百度固定搜索页面。",
   "webSearchEffectiveSerp": "当前实际 SERP 引擎",
   "browserControlManagedEngine": "托管浏览器引擎",
-  "browserControlManagedEngineAuto": "自动（有 Obscura 则用，否则 Chromium）",
-  "browserControlManagedEngineChromium": "Chromium",
-  "browserControlManagedEngineObscura": "Obscura",
-  "browserControlManagedEngineHint": "托管配置自动优先 Obscura。个人/远程始终连接真实 Chrome CDP。",
+  "browserControlManagedEngineAuto": "自动（Oasis）",
+  "browserControlManagedEngineHint": "托管浏览器使用 Oasis。个人/远程始终使用真实 Chrome CDP。",
   "browserControlEffectiveManaged": "当前实际托管引擎",
   "webSearchEngines": "搜索引擎（顺序：Bing → Google → 百度）",
   "webSearchEnginesHint": "浏览器回退时按勾选顺序尝试，直到某个引擎返回结果。",
@@ -268,9 +250,9 @@
   "webSearchEngineBing": "Bing",
   "webSearchEngineGoogle": "Google",
   "webSearchEngineBaidu": "百度",
-  "webSearchBrowserReady": "守护进程主机上 Playwright Chromium 已就绪",
-  "webSearchBrowserMissing": "守护进程主机上未安装 Playwright Chromium",
-  "webSearchInstallHintNote": "Playwright 已随守护进程提供。请在运行 EnvoyHome 的家庭电脑上下载 Chromium（不要在手机上），然后重新打开设置；若状态仍显示未安装，请重启守护进程。",
+  "webSearchBrowserReady": "守护进程主机上 Oasis 已就绪",
+  "webSearchBrowserMissing": "守护进程主机上未安装 Oasis",
+  "webSearchInstallHintNote": "Oasis 已随守护进程提供，无需单独下载；请确认 daemon 使用 --experimental-vm-modules 启动。",
   "webSearchCopyHint": "复制安装命令",
   "webSearchUnattendedBrowser": "允许计划任务使用浏览器回退",
   "connPairingHint": "家庭 Owner 设备可在此签发或撤销配对。成员仅可查看状态。",
@@ -467,33 +449,49 @@
   "chatDeleteMessage": "删除消息",
   "chatCancel": "取消",
   "chatSubscribeFailed": "订阅失败：{error}",
-  "chatGroundingRuntimeMissingHint": "请在运行 EnvoyHome 的家庭主机上安装 Obscura 或 Chromium（连接 → 网页搜索）。",
+  "chatGroundingRuntimeMissingHint": "请在运行 EnvoyHome 的家庭主机上安装 Oasis（连接 → 网页搜索）。",
   "chatGroundingOpenWebSearch": "打开网页搜索设置",
   "chatGroundingNone": "来源：模型知识（本轮未执行网页检索）",
   "chatGroundingSearchHits": "网页检索{meta}：{count} 条结果",
   "@chatGroundingSearchHits": {
     "placeholders": {
-      "meta": { "type": "String" },
-      "count": { "type": "int" }
+      "meta": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
     }
   },
   "chatGroundingSearchEmpty": "网页检索{meta}：无结果{code}",
   "@chatGroundingSearchEmpty": {
     "placeholders": {
-      "meta": { "type": "String" },
-      "code": { "type": "String" }
+      "meta": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      }
     }
   },
   "chatGroundingResearchHits": "深度检索{meta}：{count} 个链接",
   "@chatGroundingResearchHits": {
     "placeholders": {
-      "meta": { "type": "String" },
-      "count": { "type": "int" }
+      "meta": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
     }
   },
   "chatGroundingResearchEmpty": "深度检索{meta}：无链接",
   "@chatGroundingResearchEmpty": {
-    "placeholders": { "meta": { "type": "String" } }
+    "placeholders": {
+      "meta": {
+        "type": "String"
+      }
+    }
   },
   "chatGroundingExtractOk": "网页提取：成功",
   "chatGroundingExtractEmpty": "网页提取：无内容或失败",
@@ -606,7 +604,9 @@
   "modelsRoutingNow": "对话路由：{filter}",
   "@modelsRoutingNow": {
     "placeholders": {
-      "filter": { "type": "String" }
+      "filter": {
+        "type": "String"
+      }
     }
   },
   "modelsPoolCloudOnlyShort": "启动本地引擎时会询问是否改为「仅本地」。",
@@ -614,14 +614,18 @@
   "modelsOfferLocalOnlyBody": "{engine} 已就绪。是否将所有配置文件的路由切换为「仅本地」？开启软回退时，云端仍可在本地故障时兜底。",
   "@modelsOfferLocalOnlyBody": {
     "placeholders": {
-      "engine": { "type": "String" }
+      "engine": {
+        "type": "String"
+      }
     }
   },
   "modelsTestFailed": "测试失败",
   "modelsTestOkResult": "测试通过 · {ms} ms",
   "@modelsTestOkResult": {
     "placeholders": {
-      "ms": { "type": "String" }
+      "ms": {
+        "type": "String"
+      }
     }
   },
   "modelsStrata": "Strata",
@@ -641,7 +645,9 @@
   "modelsCloudOnlyStartBody": "当前路由为「仅云端」。要启动 {engine} 并将所有配置文件切换为「仅本地」吗？\n\n取消则保持「仅云端」，不会启动本地引擎。",
   "@modelsCloudOnlyStartBody": {
     "placeholders": {
-      "engine": { "type": "String" }
+      "engine": {
+        "type": "String"
+      }
     }
   },
   "modelsCloudOnlyStartYes": "启动并使用仅本地",
@@ -1219,5 +1225,27 @@
       }
     }
   },
-  "needsYouOpenChat": "查看"
+  "needsYouOpenChat": "查看",
+  "@chatSaveWorkflowTurnDone": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "@chatWorkflowAutoSaved": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "browserControlCookieImportHint": "复用现有登录：从 Chrome 导入会读取已配置的 Chrome CDP 端点 Cookie。不设域名筛选将导入全部有效 Cookie。",
+  "browserControlCookieImportFromChrome": "从 Chrome 导入",
+  "browserControlCookieImportConfirm": "从已配置的 Chrome CDP 端点导入 Cookie 到此账号的托管 Oasis 配置？不设域名筛选会导入全部有效 Chrome Cookie，并停止当前 Oasis 会话。",
+  "browserControlCookieImportDone": "已从 Chrome 导入 Cookie。",
+  "browserControlCookieImportClear": "清除托管 Oasis Cookie",
+  "browserControlCookieImportClearConfirm": "清除此账号托管 Oasis 配置中的所有 Cookie？这会停止当前 Oasis 会话，并移除在 Oasis 中登录产生的 Cookie。",
+  "browserControlCookieImportClearDone": "已清除托管 Oasis Cookie。",
+  "browserControlCookieImportFailed": "Cookie 导入失败。"
 }

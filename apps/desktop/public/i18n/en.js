@@ -1,4 +1,3 @@
-/** English (source of truth for keys). */
 export default {
   "app.name": "EnvoyHome",
   "app.lede": "Home agent control plane",
@@ -59,7 +58,7 @@ export default {
   "nav.mqtt": "MQTT",
   "nav.webSearch": "Web search",
   "nav.browserControl": "Browser",
-  "browserControl.lede": "Control a managed Chromium tab, or (Owner) attach to personal Chrome / a remote CDP host. Off by default.",
+  "browserControl.lede": "Control a managed Oasis tab, or (Owner) attach to personal Chrome / a remote CDP host. Off by default.",
   "browserControl.enabled": "Enable browser tool",
   "browserControl.unattended": "Allow managed profile for schedules (needs grant)",
   "browserControl.ready": "Ready",
@@ -68,10 +67,8 @@ export default {
   "browserControl.saveFailed": "Could not save browser control settings.",
   "browserControl.defaultProfile": "Default profile",
   "browserControl.managedEngine": "Managed browser engine",
-  "browserControl.managedEngine.auto": "Auto (Obscura if ready, else Chromium)",
-  "browserControl.managedEngine.chromium": "Chromium",
-  "browserControl.managedEngine.obscura": "Obscura",
-  "browserControl.managedEngineHint": "Isolated managed profile only. Auto prefers bundled Obscura, then Chromium. Personal/remote always use real Chrome CDP.",
+  "browserControl.managedEngine.auto": "Auto (Oasis)",
+  "browserControl.managedEngineHint": "Managed profile uses Oasis only. Personal/remote always use real Chrome CDP.",
   "browserControl.effectiveManaged": "Effective now",
   "browserControl.profileManaged": "Managed (isolated)",
   "browserControl.profilePersonal": "Personal Chrome (local CDP)",
@@ -91,7 +88,7 @@ export default {
   "browserControl.tokenPlaceholder": "Leave blank to keep",
   "browserControl.remoteReady": "Remote CDP up",
   "browserControl.remoteNotReady": "Remote CDP down",
-  "webSearch.lede": "Search runs on this home computer (not phones). Default: DuckDuckGo, then Bing/Google/Baidu in Obscura or Chromium when needed (no API key). Brave and Tavily need an Owner API key. Chat shows a provenance footer — “no results” means treat the reply as model knowledge.",
+  "webSearch.lede": "Search runs on this home computer (not phones). Default: DuckDuckGo, then Bing/Google/Baidu in Oasis when needed (no API key). Brave and Tavily need an Owner API key. Chat shows a provenance footer — “no results” means treat the reply as model knowledge.",
   "webSearch.enabled": "Enable web_search tool",
   "webSearch.provider": "Provider",
   "webSearch.provider.duckduckgo": "DuckDuckGo (no key)",
@@ -106,16 +103,16 @@ export default {
   "webSearch.provider.browser": "Browser (Bing / Google / Baidu)",
   "webSearch.browserFallback": "Browser fallback (Bing/Google/Baidu when API/DDG fails or is unset)",
   "webSearch.browserFallbackHint": "On by default for zero-config search. Attended chats ask before the browser leg. Prefer Brave/Tavily when quality matters — SERP pages may CAPTCHA or block.",
-  "webSearch.browserPrimaryHint": "Searches Bing/Google/Baidu directly in headless Chromium (no DuckDuckGo). Attended chats ask once before each search. Needs Chromium on the daemon host.",
+  "webSearch.browserPrimaryHint": "Searches Bing/Google/Baidu directly in headless Oasis (no DuckDuckGo). Attended chats ask once before each search.",
   "webSearch.engines": "Search engines (order: Bing → Google → Baidu)",
   "webSearch.enginesHint": "Try checked engines in this order until one returns results.",
   "webSearch.enginesRequired": "Pick at least one of Bing, Google, or Baidu.",
   "webSearch.engine.bing": "Bing",
   "webSearch.engine.google": "Google",
   "webSearch.engine.baidu": "Baidu",
-  "webSearch.browserReady": "Playwright Chromium ready on daemon host",
-  "webSearch.browserMissing": "Playwright Chromium not installed on daemon host",
-  "webSearch.installHintNote": "Playwright is already part of the daemon. Download Chromium on the home computer that runs EnvoyHome (not on your phone), then reopen this page; restart the daemon if status stays missing:",
+  "webSearch.browserReady": "Oasis ready on daemon host",
+  "webSearch.browserMissing": "Oasis not installed on daemon host",
+  "webSearch.installHintNote": "Oasis ships with the daemon. No separate browser download is needed.",
   "webSearch.copyHint": "Copy install command",
   "webSearch.hintCopied": "Install command copied",
   "webSearch.unattendedBrowser": "Allow browser fallback for schedules (needs web_search grant)",
@@ -123,38 +120,13 @@ export default {
   "webSearch.researchHint": "Off by default. Enables the web_research tool: dig into top results and return an organized brief plus links.",
   "webSearch.digDepth": "Dig depth (1–10 pages)",
   "webSearch.extractBackend": "Page extract backend (web_extract / research dig)",
-  "webSearch.extractBackend.auto": "Auto (Obscura if ready, else HTTP fetch)",
+  "webSearch.extractBackend.auto": "Auto (Oasis if ready, else HTTP fetch)",
   "webSearch.extractBackend.fetch": "HTTP fetch",
-  "webSearch.extractBackend.obscura": "Obscura (JS-rendered Markdown)",
-  "webSearch.extractBackendHint": "Auto prefers Obscura when installed (desktop bundle or first-boot). Otherwise plain HTTP fetch. Chromium is not used for dig.",
+  "webSearch.extractBackendHint": "Auto prefers Oasis when available; otherwise plain HTTP fetch.",
   "webSearch.effectiveExtract": "Effective dig backend now",
-  "webSearch.obscuraReady": "Obscura ready on daemon host",
-  "webSearch.obscuraMissing": "Obscura not installed on daemon host",
-  "webSearch.obscuraDownloading": "Downloading Obscura…",
-  "webSearch.obscuraFailed": "Obscura install failed",
-  "webSearch.obscuraTitle": "Obscura (browser search & page extract)",
-  "webSearch.obscuraWhy":
-    "Headless browser for Bing/Google/Baidu search fallback and richer page extracts. Desktop ships it or downloads once on the daemon host (~70 MB).",
-  "webSearch.obscuraReadyNote": "Obscura is ready ({size}).",
-  "webSearch.obscuraReadyGeneric": "installed",
-  "webSearch.obscuraMissingNote":
-    "Not installed yet — use Install below or wait for first-boot auto-install.",
-  "webSearch.obscuraDownloadingNote": "Download in progress on the home computer running the daemon…",
-  "webSearch.obscuraFailedNote": "Install did not finish — retry Install or check the error below.",
-  "webSearch.obscuraInstall": "Install Obscura",
-  "webSearch.obscuraCancel": "Cancel download",
-  "webSearch.obscuraRefresh": "Refresh status",
-  "webSearch.obscuraNotNow": "Not now",
-  "webSearch.obscuraInstallFailed": "Obscura install failed",
-  "webSearch.chromiumInstall": "Copy Chromium install command",
-  "webSearch.chromiumInstallNote":
-    "Chromium is not bundled — paste the command into Terminal on the daemon host, then Refresh this page.",
-  "webSearch.obscuraInstallHintNote": "Advanced: set ENVOYHOME_OBSCURA to a local binary or use PATH instead of managed install:",
   "webSearch.serpBrowserEngine": "Browser SERP engine (Bing/Google/Baidu)",
-  "webSearch.serpBrowserEngine.auto": "Auto (Obscura if ready, else Chromium)",
-  "webSearch.serpBrowserEngine.chromium": "Chromium",
-  "webSearch.serpBrowserEngine.obscura": "Obscura",
-  "webSearch.serpBrowserEngineHint": "Auto prefers Obscura for fixed search pages, then Playwright Chromium. Owner may force either engine.",
+  "webSearch.serpBrowserEngine.auto": "Auto (Oasis)",
+  "webSearch.serpBrowserEngineHint": "Oasis fetches the fixed search pages.",
   "webSearch.effectiveSerp": "Effective SERP engine now",
   "webSearch.saveFailed": "Could not save web search settings.",
   "nav.llm": "LLM",
@@ -173,14 +145,12 @@ export default {
   "scenes.title": "Household scenes",
   "scenes.hint": "Ready-made When → do automations (they become household rules). Not a second hub — actuation still uses HA/MQTT tools and Approvals.",
   "scenes.howtoTitle": "What are Scenes?",
-  "scenes.howtoWhat":
-    "Scenes are ready-made When → do templates for this home. Creating one writes a household rule (scene:…) on the shared clock — not a second hub. Actuation still goes through HA/MQTT tools.",
+  "scenes.howtoWhat": "Scenes are ready-made When → do templates for this home. Creating one writes a household rule (scene:…) on the shared clock — not a second hub. Actuation still goes through HA/MQTT tools.",
   "scenes.howtoCan": "What you can do:",
   "scenes.howtoCan1": "Pick a morning, night, evening, custom, or presence leave/arrive template.",
   "scenes.howtoCan2": "Edit the agent prompt (or notify text) before creating.",
   "scenes.howtoCan3": "Authorize On/Off for bound lights/switches so unattended runs do not open Approvals.",
-  "scenes.howtoCan4":
-    "Presence templates need Privacy Mode with smart-home egress blocked; locks and safety devices stay attended-only.",
+  "scenes.howtoCan4": "Presence templates need Privacy Mode with smart-home egress blocked; locks and safety devices stay attended-only.",
   "scenes.none": "No scenes yet — pick a template below.",
   "scenes.addTitle": "Add scene",
   "scenes.template": "Template",
@@ -210,8 +180,7 @@ export default {
   "scenes.tplCustom": "Custom",
   "scenes.tplCustomHint": "Your own name, schedule or presence trigger, and agent instructions. Presence still needs Privacy Mode + a bound sensor.",
   "scenes.unattendedTitle": "When this runs unattended",
-  "scenes.unattendedHint":
-    "No approval prompts at fire time. Authorize On/Off for bound lights/switches here. Locks and other safety devices cannot run unattended.",
+  "scenes.unattendedHint": "No approval prompts at fire time. Authorize On/Off for bound lights/switches here. Locks and other safety devices cannot run unattended.",
   "scenes.unattendedOn": "On",
   "scenes.unattendedOff": "Off",
   "scenes.unattendedNone": "No grantable bound lights/switches — bind HA devices under Smart home, or leave empty (agent can still run without actuating).",
@@ -219,13 +188,11 @@ export default {
   "heartbeat.title": "Heartbeat",
   "heartbeat.hint": "Owner opt-in ambient check. Silent HEARTBEAT_OK replies are not pushed to chat.",
   "heartbeat.howtoTitle": "What is Heartbeat?",
-  "heartbeat.howtoWhat":
-    "Heartbeat is an Owner opt-in ambient check that runs on an interval. When nothing needs attention, the agent replies HEARTBEAT_OK and that silent reply is not pushed to chat.",
+  "heartbeat.howtoWhat": "Heartbeat is an Owner opt-in ambient check that runs on an interval. When nothing needs attention, the agent replies HEARTBEAT_OK and that silent reply is not pushed to chat.",
   "heartbeat.howtoCan": "What you can do:",
   "heartbeat.howtoCan1": "Enable or disable the check for this profile.",
   "heartbeat.howtoCan2": "Set how often it runs (Doctor warns below the minimum — cost).",
-  "heartbeat.howtoCan3":
-    "Customize the monitor prompt. Recurring tasks belong in Schedules or Household rules — Heartbeat should not invent WHEN.",
+  "heartbeat.howtoCan3": "Customize the monitor prompt. Recurring tasks belong in Schedules or Household rules — Heartbeat should not invent WHEN.",
   "heartbeat.enabled": "Enable heartbeat",
   "heartbeat.everyMin": "Interval (minutes)",
   "heartbeat.minHint": "Doctor warns below {min} minutes (cost).",
@@ -233,11 +200,9 @@ export default {
   "heartbeat.save": "Save heartbeat",
   "heartbeat.saved": "Heartbeat saved.",
   "standing.title": "Household rules",
-  "standing.hint":
-    "Always-on When → do rules for this profile. Time-based rules also show under Jobs. Use Scenes for ready-made templates; use the Chat tab for one-off reminders.",
+  "standing.hint": "Always-on When → do rules for this profile. Time-based rules also show under Jobs. Use Scenes for ready-made templates; use the Chat tab for one-off reminders.",
   "standing.howtoTitle": "What are Household rules?",
-  "standing.howtoWhat":
-    "Always-on When → do policies for this profile. Time-based rules also show under Jobs. Use Scenes for ready-made templates; use the Chat tab for one-off reminders. Jobs/Chat share the household clock; Household rules are durable policies that may hitch a ride on that clock.",
+  "standing.howtoWhat": "Always-on When → do policies for this profile. Time-based rules also show under Jobs. Use Scenes for ready-made templates; use the Chat tab for one-off reminders. Jobs/Chat share the household clock; Household rules are durable policies that may hitch a ride on that clock.",
   "standing.howtoCan": "What you can do — and common patterns:",
   "standing.howtoCan1": "Add a repeating agent turn with a schedule expression (this profile’s timezone).",
   "standing.howtoCan2": "Authorize On/Off for bound lights/switches so fire time never opens Approvals.",
@@ -246,8 +211,7 @@ export default {
   "standing.exampleTime": "Every day at 07:00 — agent runs a short good-morning check (also available as a Scene).",
   "standing.exampleEvent": "When a bound occupancy sensor says the house is empty — propose lights off / lock via Approvals. Presence Scenes also need Privacy Mode; nothing auto-locks without your rules and grants.",
   "standing.exampleNotify": "Weekdays at 18:00 — send a simple evening check-in notify (no full agent turn).",
-  "standing.vsSchedules":
-    "Schedules = reminders and the shared clock. Household rules = durable policies (time or home events) that may hitch a ride on that clock.",
+  "standing.vsSchedules": "Schedules = reminders and the shared clock. Household rules = durable policies (time or home events) that may hitch a ride on that clock.",
   "standing.none": "No household rules yet.",
   "standing.disabled": "disabled",
   "standing.enable": "Enable",
@@ -257,10 +221,8 @@ export default {
   "standing.addTitle": "Add a time-based rule",
   "standing.name": "Name",
   "standing.cron": "When (advanced schedule)",
-  "standing.cronExplain":
-    "A short code that says when to run. Five fields, separated by spaces, in this profile’s timezone (System → Profiles).",
-  "standing.cronFields":
-    "Order: minute (0–59) · hour (0–23) · day of month (1–31 or *) · month (1–12 or *) · weekday (0 or 7 = Sunday, 1 = Monday … 6 = Saturday, or *).",
+  "standing.cronExplain": "A short code that says when to run. Five fields, separated by spaces, in this profile’s timezone (System → Profiles).",
+  "standing.cronFields": "Order: minute (0–59) · hour (0–23) · day of month (1–31 or *) · month (1–12 or *) · weekday (0 or 7 = Sunday, 1 = Monday … 6 = Saturday, or *).",
   "standing.cronStar": "* means “any”. Lists use commas (1,3,5). Ranges use dashes (1-5). Steps use a slash (*/15 = every 15).",
   "standing.cronExamplesTitle": "Examples — click to fill",
   "standing.cronExDaily": "Every day at 07:00",
@@ -271,14 +233,12 @@ export default {
   "standing.cronExMondayVal": "30 18 * * 1",
   "standing.cronExHourly": "Every 2 hours on the hour",
   "standing.cronExHourlyVal": "0 */2 * * *",
-  "standing.cronTip":
-    "Easier path: ask in Schedules chat (“remind me every weekday at 9”). Use this field only when you need an exact repeating pattern.",
+  "standing.cronTip": "Easier path: ask in Schedules chat (“remind me every weekday at 9”). Use this field only when you need an exact repeating pattern.",
   "standing.cronPlaceholder": "0 9 * * *",
   "standing.prompt": "What should the agent do?",
   "standing.add": "Add rule",
   "standing.unattendedTitle": "When this runs unattended",
-  "standing.unattendedHint":
-    "No approval prompts at fire time. Authorize On/Off for bound lights/switches here. Locks and safety devices stay attended-only.",
+  "standing.unattendedHint": "No approval prompts at fire time. Authorize On/Off for bound lights/switches here. Locks and safety devices stay attended-only.",
   "standing.grantsFailed": "Could not save unattended grants ({error}). The rule was not kept.",
   "mediaGen.title": "Image generate",
   "mediaGen.hint": "Owner opt-in for image_generate (OpenAI Images API). Privacy Mode still blocks. Daily cap applies.",
@@ -317,36 +277,27 @@ export default {
   "profile.displayNamePlaceholder": "e.g. Alice",
   "profile.continue": "Continue",
   "setupGuide.title": "Set up EnvoyHome",
-  "setupGuide.introFirst":
-    "Chat needs a model. Add a cloud provider or enable Local Model on this computer — then optionally pair a phone.",
-  "setupGuide.intro":
-    "How to configure a model and pair a phone. You can open this guide anytime from System → This machine.",
+  "setupGuide.introFirst": "Chat needs a model. Add a cloud provider or enable Local Model on this computer — then optionally pair a phone.",
+  "setupGuide.intro": "How to configure a model and pair a phone. You can open this guide anytime from System → This machine.",
   "setupGuide.stepCloudTitle": "Add a cloud provider",
-  "setupGuide.stepCloudBody":
-    "OpenAI-compatible, Anthropic, DeepSeek, and other presets. Paste an API key and pick a model.",
+  "setupGuide.stepCloudBody": "OpenAI-compatible, Anthropic, DeepSeek, and other presets. Paste an API key and pick a model.",
   "setupGuide.stepCloudCta": "Open Models",
   "setupGuide.stepLocalTitle": "Or run Local Model",
-  "setupGuide.stepLocalBody":
-    "Download a GGUF or connect Ollama on this machine — no cloud key required.",
+  "setupGuide.stepLocalBody": "Download a GGUF or connect Ollama on this machine — no cloud key required.",
   "setupGuide.stepLocalCta": "Open Local Model",
   "setupGuide.stepPhoneTitle": "Pair a phone (optional)",
-  "setupGuide.stepPhoneBody":
-    "Show a pairing QR so EnvoyHome on your phone can reach this desktop over LAN or mesh/relays.",
+  "setupGuide.stepPhoneBody": "Show a pairing QR so EnvoyHome on your phone can reach this desktop over LAN or mesh/relays.",
   "setupGuide.stepPhoneCta": "Open Pairing",
   "setupGuide.stepLoTitle": "Print-quality document exports",
-  "setupGuide.stepLoBody":
-    "EnvoyHome can install LibreOffice on this home computer (~1 GB, stays local) so Word, Excel, PowerPoint, and PDF exports look print-ready. Without it, exports still work with a simpler layout — we never send your documents to the cloud for conversion.",
+  "setupGuide.stepLoBody": "EnvoyHome can install LibreOffice on this home computer (~1 GB, stays local) so Word, Excel, PowerPoint, and PDF exports look print-ready. Without it, exports still work with a simpler layout — we never send your documents to the cloud for conversion.",
   "setupGuide.stepLoCta": "Open Files (LibreOffice)",
-  "setupGuide.note":
-    "You only need one of cloud or local to chat. Phone pairing and LibreOffice can wait.",
+  "setupGuide.note": "You only need one of cloud or local to chat. Phone pairing and LibreOffice can wait.",
   "setupGuide.skipCta": "Explore first",
   "setupGuide.doneCta": "Got it",
   "setupGuide.openCta": "Show setup guide",
-  "setupGuide.settingsHint":
-    "First-launch checklist for models and phone pairing — open it again whenever you need it.",
+  "setupGuide.settingsHint": "First-launch checklist for models and phone pairing — open it again whenever you need it.",
   "profile.title": "Profiles",
-  "profile.intro":
-    "People in this household. Memory, models, and chat stay separate per profile. Workspace folders let the agent reach host dirs via workspace/<id>/…",
+  "profile.intro": "People in this household. Memory, models, and chat stay separate per profile. Workspace folders let the agent reach host dirs via workspace/<id>/…",
   "profile.transferPick": "Transfer ownership to…",
   "profile.transferGo": "Transfer",
   "profile.empty": "No profiles yet.",
@@ -360,8 +311,7 @@ export default {
   "profile.ownerBadge": "Owner",
   "profile.transferOwnerTo": "Transfer ownership to {name}",
   "profile.transferOwnerTitle": "Transfer household Owner?",
-  "profile.transferOwnerConfirmBody":
-    "Make {name} the household Owner. They will control pairing, bindings, and household Settings. You can reverse this later from their profile.",
+  "profile.transferOwnerConfirmBody": "Make {name} the household Owner. They will control pairing, bindings, and household Settings. You can reverse this later from their profile.",
   "profile.transferOwnerConfirm": "Transfer",
   "profile.transferOwnerDone": "Household Owner is now {name}",
   "profile.transferOwnerFailed": "Could not transfer ownership",
@@ -369,8 +319,7 @@ export default {
   "profile.pick": "Pick a profile.",
   "profile.openProfiles": "Open Profiles",
   "profile.workspaceTitle": "Workspace folders",
-  "profile.workspaceHint":
-    "Host folders outside the private sandbox. Add project dirs (or the computer root for whole-machine access from a paired phone).",
+  "profile.workspaceHint": "Host folders outside the private sandbox. Add project dirs (or the computer root for whole-machine access from a paired phone).",
   "profile.workspaceUnset": "Sandbox only — no host folders yet",
   "profile.workspaceAddRow": "Add a folder",
   "profile.workspaceSet": "Configured",
@@ -394,12 +343,10 @@ export default {
   "profile.workspaceFailed": "Could not update workspace",
   "profile.workspacePickerUnavailable": "Folder picker needs the EnvoyHome desktop app",
   "profile.workspaceRootConfirmTitle": "Allow whole-computer access?",
-  "profile.workspaceRootConfirmBody":
-    "This lets the agent read (and write, if selected) files under the computer root via workspace/… paths — including from your paired phone. Continue only if you trust this profile’s tool approvals.",
+  "profile.workspaceRootConfirmBody": "This lets the agent read (and write, if selected) files under the computer root via workspace/… paths — including from your paired phone. Continue only if you trust this profile’s tool approvals.",
   "profile.workspaceRootConfirmOk": "Allow whole machine",
   "profile.workspaceCrossConfirmTitle": "Add workspace folder for another profile?",
-  "profile.workspaceCrossConfirmBody":
-    "This adds a host folder for {name}. Continue only if you intend to configure their workspace.",
+  "profile.workspaceCrossConfirmBody": "This adds a host folder for {name}. Continue only if you intend to configure their workspace.",
   "profile.workspaceInactive": "Inactive (filesystem-root only applies to Owner)",
   "profile.workspaceMountId": "as {id}",
   "profile.rename": "Rename",
@@ -418,8 +365,7 @@ export default {
   "profile.timeZoneFailed": "Could not set time zone",
   "profile.delete": "Delete",
   "profile.deleteTitle": "Delete profile?",
-  "profile.deleteBody":
-    "Delete {name}? Their sandbox and workspace config are removed. This cannot be undone.",
+  "profile.deleteBody": "Delete {name}? Their sandbox and workspace config are removed. This cannot be undone.",
   "profile.deleteConfirm": "Delete",
   "profile.deleteDone": "Deleted {name}",
   "profile.deleteFailed": "Could not delete profile",
@@ -431,10 +377,8 @@ export default {
   "chat.saveWorkflowTurn": "Save last turn as workflow",
   "chat.saveWorkflowTurnNone": "No finished turn to save — run a chat turn with tools first.",
   "chat.saveWorkflowTurnConfirmTitle": "Save as workflow?",
-  "chat.saveWorkflowTurnConfirmBody":
-    "Creates a disabled workflow from the last turn’s tool steps. Review and enable it under Workflows.",
-  "chat.saveWorkflowSuggestKeyword":
-    "Add a spoken keyword phrase (workflow stays disabled until you turn it on)",
+  "chat.saveWorkflowTurnConfirmBody": "Creates a disabled workflow from the last turn’s tool steps. Review and enable it under Workflows.",
+  "chat.saveWorkflowSuggestKeyword": "Add a spoken keyword phrase (workflow stays disabled until you turn it on)",
   "chat.saveWorkflowTurnDone": "Workflow saved (disabled): {id}",
   "chat.workflowAutoSaved": "Workflow auto-saved (disabled): {id}",
   "chat.openWorkflow": "Open in Workflows",
@@ -478,8 +422,7 @@ export default {
   "chat.archivedBack": "Back to chats",
   "chat.archivedEmpty": "No archived chats.",
   "chat.removeAction": "Delete chat",
-  "chat.archiveConfirm":
-    "Archive this chat?\n\nIt disappears from the Chats list, but the transcript stays on disk under this profile. Open Archived anytime to restore or delete. Archive does not erase messages.",
+  "chat.archiveConfirm": "Archive this chat?\n\nIt disappears from the Chats list, but the transcript stays on disk under this profile. Open Archived anytime to restore or delete. Archive does not erase messages.",
   "chat.removeConfirm": "Permanently delete this chat and all its messages? This cannot be undone.",
   "chat.noSession": "No active chat session yet.",
   "chat.deleteNoId": "This message cannot be deleted yet.",
@@ -549,10 +492,8 @@ export default {
   "chat.sessionLabel": "Desktop loopback turn · session",
   "chat.sessionPending": "(opens on first send)",
   "pairing.title": "Pair devices",
-  "pairing.meshIntro":
-    "Invite a household phone over EnvoyMesh. Choose which profile the phone may act as, then share the QR (or hostname). No IM channel required.",
-  "pairing.note":
-    "Pairing lets a phone reach this home. The code carries the address and a token — keep it on screen only while the other device is scanning or joining.",
+  "pairing.meshIntro": "Invite a household phone over EnvoyMesh. Choose which profile the phone may act as, then share the QR (or hostname). No IM channel required.",
+  "pairing.note": "Pairing lets a phone reach this home. The code carries the address and a token — keep it on screen only while the other device is scanning or joining.",
   "pairing.inviteProfile": "Invite for profile",
   "pairing.inviteProfileDetail": "The phone joins as this household member. Change it before scanning a new code.",
   "pairing.phonesTitle": "Phones",
@@ -563,12 +504,9 @@ export default {
   "pairing.qrTitle": "Scan a QR code",
   "pairing.qrPrimary": "Recommended",
   "pairing.qrDetail": "Open EnvoyHome on the phone, choose Scan QR, and point the camera at this code.",
-  "pairing.qrMeshHosting":
-    "This code includes mesh + community relay routes (same shape as EnvoyDev / EnvoyMesh).",
-  "pairing.qrMeshUnavailable":
-    "Mesh peer is not hosting yet — wait until hosting is ready, then show a new code. A LAN-only QR cannot reconnect off Wi‑Fi.",
-  "pairing.qrMeshRequired":
-    "Cannot mint a phone QR without mesh hosting (homeNodePeerId + relay bootstrap). Check Advanced → mesh hosting, then try again.",
+  "pairing.qrMeshHosting": "This code includes mesh + community relay routes (same shape as EnvoyDev / EnvoyMesh).",
+  "pairing.qrMeshUnavailable": "Mesh peer is not hosting yet — wait until hosting is ready, then show a new code. A LAN-only QR cannot reconnect off Wi‑Fi.",
+  "pairing.qrMeshRequired": "Cannot mint a phone QR without mesh hosting (homeNodePeerId + relay bootstrap). Check Advanced → mesh hosting, then try again.",
   "pairing.qrBusy": "Preparing pairing code…",
   "pairing.qrAction": "Show a new code",
   "pairing.qrAlt": "Pairing code",
@@ -581,16 +519,13 @@ export default {
   "pairing.close": "Done",
   "pairing.secret": "The code is a secret — anyone who has it can reach this machine.",
   "pairing.manualTitle": "Connect with hostname",
-  "pairing.manualDetail":
-    "When this machine has a public hostname or IP (or a reachable LAN address), give the phone host:port and a short token. Same two fields as Add host on the phone.",
+  "pairing.manualDetail": "When this machine has a public hostname or IP (or a reachable LAN address), give the phone host:port and a short token. Same two fields as Add host on the phone.",
   "pairing.manualAddress": "Address",
-  "pairing.manualAddressDetail":
-    "Public hostname or IP, then the daemon port — written as host:port (for example home.example.com:4780).",
+  "pairing.manualAddressDetail": "Public hostname or IP, then the daemon port — written as host:port (for example home.example.com:4780).",
   "pairing.manualAddressPlaceholder": "home.example.com:4780",
   "pairing.manualLanHint": "On this Wi-Fi you can also use {address}.",
   "pairing.manualToken": "Token",
-  "pairing.manualTokenDetail":
-    "8–10 letters or digits you choose. Anyone who has it can reach this machine until you revoke the code.",
+  "pairing.manualTokenDetail": "8–10 letters or digits you choose. Anyone who has it can reach this machine until you revoke the code.",
   "pairing.manualTokenPlaceholder": "8–10 characters",
   "pairing.manualTokenLength": "Use 8–10 letters or digits.",
   "pairing.manualTokenCharset": "Letters and digits only.",
@@ -598,27 +533,20 @@ export default {
   "pairing.manualAction": "Create pairing values",
   "pairing.manualBusy": "Creating…",
   "pairing.sshTitle": "Reach it through an SSH hop",
-  "pairing.sshDetail":
-    "When the phone cannot open the daemon’s host:port directly, it can tunnel over SSH. Prerequisite: the phone must already be able to SSH somewhere — this hop does not create the first path to your home.",
-  "pairing.sshPrerequisite":
-    "You need an SSH endpoint the phone can already dial (SSH port-forward on the router, Tailscale/VPN address, or a public host that runs SSH). If nothing is reachable for SSH, use QR on the same network or set up Tailscale first — then come back here.",
+  "pairing.sshDetail": "When the phone cannot open the daemon’s host:port directly, it can tunnel over SSH. Prerequisite: the phone must already be able to SSH somewhere — this hop does not create the first path to your home.",
+  "pairing.sshPrerequisite": "You need an SSH endpoint the phone can already dial (SSH port-forward on the router, Tailscale/VPN address, or a public host that runs SSH). If nothing is reachable for SSH, use QR on the same network or set up Tailscale first — then come back here.",
   "pairing.sshHost": "SSH host",
-  "pairing.sshHostDetail":
-    "That already-reachable SSH address — e.g. DynDNS/public IP with port 22 forwarded, or a Tailscale name/IP. A bare LAN hostname only works when the phone is on the same Wi‑Fi.",
+  "pairing.sshHostDetail": "That already-reachable SSH address — e.g. DynDNS/public IP with port 22 forwarded, or a Tailscale name/IP. A bare LAN hostname only works when the phone is on the same Wi‑Fi.",
   "pairing.sshPort": "SSH port",
   "pairing.sshPortDetail": "22, unless your SSH server listens somewhere else.",
   "pairing.sshUser": "SSH user",
   "pairing.sshUserDetail": "Optional — the phone assumes root when this is left blank.",
   "pairing.sshDaemon": "Daemon address",
-  "pairing.sshDaemonDetail":
-    "Where the daemon listens as seen on the SSH machine after login — almost always {address}. The tunnel ends there; the phone never needs the daemon port on the public internet.",
-  "pairing.sshDaemonUnknown":
-    "Where the daemon listens as seen on the SSH machine after login — usually 127.0.0.1 and this daemon’s port.",
+  "pairing.sshDaemonDetail": "Where the daemon listens as seen on the SSH machine after login — almost always {address}. The tunnel ends there; the phone never needs the daemon port on the public internet.",
+  "pairing.sshDaemonUnknown": "Where the daemon listens as seen on the SSH machine after login — usually 127.0.0.1 and this daemon’s port.",
   "pairing.sshToken": "Token",
-  "pairing.sshTokenDetail":
-    "Optional on the phone: the tunnel arrives on this machine's loopback, which the daemon trusts without one. If you want a credential, use a short token from Connect with hostname — not the long secret inside a QR code.",
-  "pairing.sshNotInCode":
-    "Guidance only on desktop — fill Add host → SSH on the phone. The QR / hostname codes above do not embed an SSH hop.",
+  "pairing.sshTokenDetail": "Optional on the phone: the tunnel arrives on this machine's loopback, which the daemon trusts without one. If you want a credential, use a short token from Connect with hostname — not the long secret inside a QR code.",
+  "pairing.sshNotInCode": "Guidance only on desktop — fill Add host → SSH on the phone. The QR / hostname codes above do not embed an SSH hop.",
   "pairing.codesTitle": "Phones",
   "pairing.noDevices": "No phones paired yet — scan the QR above to invite one.",
   "pairing.profiles": "profile: {list}",
@@ -642,16 +570,12 @@ export default {
   "approvals.execTitle": "Shell command (sandbox)",
   "approvals.httpFetchTitle": "Fetch web page (HTTPS)",
   "approvals.sandboxWriteTitle": "Change sandbox file",
-  "approvals.digestOnly":
-    "No plain-language summary — fingerprint {digest}. Deny if you do not recognize this action.",
-  "approvals.execDigestOnly":
-    "The model asked to run a shell command but did not show the command text (fingerprint {digest}). Deny unless you expected this — web search should use web_search, not exec.",
+  "approvals.digestOnly": "No plain-language summary — fingerprint {digest}. Deny if you do not recognize this action.",
+  "approvals.execDigestOnly": "The model asked to run a shell command but did not show the command text (fingerprint {digest}). Deny unless you expected this — web search should use web_search, not exec.",
   "channels.title": "Channels (optional)",
-  "channels.hint":
-    "Optional. Household phones use Pair devices over EnvoyMesh. Enable Telegram or other IM only if you want chat bots as another way in.",
+  "channels.hint": "Optional. Household phones use Pair devices over EnvoyMesh. Enable Telegram or other IM only if you want chat bots as another way in.",
   "channels.introTitle": "Channels",
-  "channels.introLede":
-    "Optional Chat bots (Telegram, Discord, Slack, Feishu, DingTalk, WeCom) — DM / 1:1 text only. Phones should use Pair devices. Not Home chat or smart-home hubs.",
+  "channels.introLede": "Optional Chat bots (Telegram, Discord, Slack, Feishu, DingTalk, WeCom) — DM / 1:1 text only. Phones should use Pair devices. Not Home chat or smart-home hubs.",
   "channels.introItemPhones": "Phones: use Pair devices (EnvoyMesh). No bot required.",
   "channels.introItemTelegram": "Telegram: create a bot with @BotFather, paste the token, then enable.",
   "channels.introItemDiscord": "Discord: Developer Portal bot token; DM the bot (guild messages are ignored).",
@@ -659,41 +583,34 @@ export default {
   "channels.introItemBind": "Each person who DMs a bot must be linked to a household profile.",
   "channels.introItemChat": "Bound senders open attended Chat turns — same Approvals path as desktop Chat.",
   "channels.linkSectionTitle": "Link a sender to a profile",
-  "channels.linkSectionLede":
-    "A connection alone is not enough: each person who DMs a bot must be linked to a household profile. Unbound senders get a reply with their sender ID — paste it here.",
+  "channels.linkSectionLede": "A connection alone is not enough: each person who DMs a bot must be linked to a household profile. Unbound senders get a reply with their sender ID — paste it here.",
   "channels.linkIntroItemDm": "DM / 1:1 the enabled bot from that person’s account.",
   "channels.linkIntroItemId": "If unbound, the bot replies with a sender ID (platform user id).",
   "channels.linkIntroItemPick": "Choose the channel, paste the ID, pick the profile — one sender maps to one profile.",
   "channels.linkIntroItemMulti": "The same bot can link many profiles (family members); each sender is separate.",
   "channels.connectionsSectionTitle": "Connections",
-  "channels.connectionsSectionLede":
-    "Paste credentials for each Chat bot, then Enable. Only enabled connections appear in the link form above.",
+  "channels.connectionsSectionLede": "Paste credentials for each Chat bot, then Enable. Only enabled connections appear in the link form above.",
   "channels.discordConnectTitle": "Discord (Chat / DM)",
-  "channels.discordConnectBody":
-    "Create an application at Discord Developer Portal → Bot → copy the token. DMs work for Chat without Message Content Intent.",
+  "channels.discordConnectBody": "Create an application at Discord Developer Portal → Bot → copy the token. DMs work for Chat without Message Content Intent.",
   "channels.discordHint": "Chat only: the bot listens to DMs (not group DMs or guild channels).",
   "channels.telegramHint": "Chat only: private messages to the bot. Group chats are ignored.",
   "channels.slackConnectTitle": "Slack (Chat / DM)",
-  "channels.slackConnectBody":
-    "Create a Slack app with Socket Mode. Need Bot token (xoxb-) and App-Level token (xapp- with connections:write). Subscribe to message.im.",
+  "channels.slackConnectBody": "Create a Slack app with Socket Mode. Need Bot token (xoxb-) and App-Level token (xapp- with connections:write). Subscribe to message.im.",
   "channels.slackHint": "Chat only: DMs via Socket Mode. Channel messages are ignored.",
   "channels.appToken": "App-level token (xapp-…)",
   "channels.feishuConnectTitle": "Feishu / Lark (Chat)",
-  "channels.feishuConnectBody":
-    "Create a Feishu/Lark app; paste App ID + App Secret. Enable im.message.receive_v1; long connection for Chat.",
+  "channels.feishuConnectBody": "Create a Feishu/Lark app; paste App ID + App Secret. Enable im.message.receive_v1; long connection for Chat.",
   "channels.feishuHint": "Chat only: p2p messages. Group chats are ignored.",
   "channels.appId": "App ID",
   "channels.appSecret": "App Secret",
   "channels.dingtalkConnectTitle": "DingTalk (Chat)",
-  "channels.dingtalkConnectBody":
-    "Create a DingTalk robot app; paste Client ID + Client Secret. Stream Mode receives 1:1 sessions.",
+  "channels.dingtalkConnectBody": "Create a DingTalk robot app; paste Client ID + Client Secret. Stream Mode receives 1:1 sessions.",
   "channels.dingtalkHint": "Chat only: 单聊. Group messages are ignored.",
   "channels.clientId": "Client ID",
   "channels.clientSecret": "Client Secret",
   "channels.streamUrl": "Stream URL (optional)",
   "channels.wecomConnectTitle": "WeCom (企业微信 Chat)",
-  "channels.wecomConnectBody":
-    "Corp ID + Secret + Agent ID. Inbound uses 微信客服 kf/sync_msg; replies use kf/send_msg (same external_userid).",
+  "channels.wecomConnectBody": "Corp ID + Secret + Agent ID. Inbound uses 微信客服 kf/sync_msg; replies use kf/send_msg (same external_userid).",
   "channels.wecomHint": "Chat only: set Open KF ID if pairing replies fail before the first inbound carries open_kfid.",
   "channels.corpId": "Corp ID",
   "channels.wecomSecret": "Secret",
@@ -703,18 +620,15 @@ export default {
   "channels.savedOkGeneric": "{name} saved and enabled.",
   "channels.enabledOkGeneric": "{name} enabled.",
   "channels.disabledOkGeneric": "{name} disabled.",
-  "channels.bindChatHint":
-    "Only enabled connections are listed. Leave channel account as default unless you run multiple bots of the same kind.",
+  "channels.bindChatHint": "Only enabled connections are listed. Leave channel account as default unless you run multiple bots of the same kind.",
   "channels.bindNoChannels": "No enabled channels",
   "channels.bindNeedChannel": "Enable a connection under Connections below first — only enabled bots appear here.",
   "channels.guide": "More detail:",
   "channels.statusUnknown": "Not configured yet",
   "channels.connectTitle": "Connect Telegram",
-  "channels.connectBody":
-    "In Telegram, open @BotFather → /newbot, then paste the bot token below. Saving enables the channel.",
+  "channels.connectBody": "In Telegram, open @BotFather → /newbot, then paste the bot token below. Saving enables the channel.",
   "channels.tokenKeep": "Leave blank to keep a previously saved token",
-  "channels.autoSaveHint":
-    "Credentials save automatically. Press Enable to start the connection, Disable to stop — secrets are kept either way. Leave secret fields blank to keep previously saved values.",
+  "channels.autoSaveHint": "Credentials save automatically. Press Enable to start the connection, Disable to stop — secrets are kept either way. Leave secret fields blank to keep previously saved values.",
   "channels.advanced": "Advanced",
   "channels.bindTitle": "Link a sender to a profile",
   "channels.bindingsTitle": "Linked senders",
@@ -738,15 +652,13 @@ export default {
   "channels.enable": "Enable",
   "channels.disable": "Disable",
   "channels.bindTelegram": "Link a sender to a profile",
-  "channels.bindTelegramHint":
-    "DM your bot in Telegram. If unbound, it replies with a numeric sender ID — paste that here and choose a profile.",
+  "channels.bindTelegramHint": "DM your bot in Telegram. If unbound, it replies with a numeric sender ID — paste that here and choose a profile.",
   "channels.senderId": "Sender ID",
   "channels.bind": "Link sender",
   "channels.noTelegramBindings": "No linked senders yet.",
   "channels.mqtt": "MQTT (event-source, read-only)",
   "channels.mqttIntroTitle": "MQTT",
-  "channels.mqttIntroLede":
-    "MQTT is a lightweight pub/sub bus for IoT devices (Zigbee2MQTT, ESPHome, Tasmota, sensors, and more). Connect EnvoyHome to your broker so topics can feed the agent and publishes can go through Approvals — same gated path as Home Assistant.",
+  "channels.mqttIntroLede": "MQTT is a lightweight pub/sub bus for IoT devices (Zigbee2MQTT, ESPHome, Tasmota, sensors, and more). Connect EnvoyHome to your broker so topics can feed the agent and publishes can go through Approvals — same gated path as Home Assistant.",
   "channels.mqttIntroItemBus": "Generic device bus — not tied to one vendor or to Home Assistant.",
   "channels.mqttIntroItemNotBroker": "EnvoyHome is not a broker. Run Mosquitto (or another broker) yourself, then paste its URL here.",
   "channels.mqttIntroItemTools": "Agent tools: subscribe / read / publish. Publish is admin — Allow in Approvals before anything is sent.",
@@ -762,11 +674,9 @@ export default {
   "channels.mqttTestOk": "Broker is reachable (TCP). Pub/sub I/O is still limited.",
   "channels.mqttTestFail": "Could not reach {url}. Is Mosquitto (or your broker) running?",
   "channels.mqttInstallTitle": "Need a broker? Where to download / install",
-  "channels.mqttInstallBody":
-    "EnvoyHome is not an MQTT broker. Install one elsewhere, then paste its URL here. Prefer a read-only user for this channel.",
+  "channels.mqttInstallBody": "EnvoyHome is not an MQTT broker. Install one elsewhere, then paste its URL here. Prefer a read-only user for this channel.",
   "channels.mqttInstallMosquitto": "Eclipse Mosquitto (packages / Docker):",
-  "channels.mqttInstallHaAddon":
-    "Or use Home Assistant’s MQTT integration / Mosquitto add-on if you already run HA.",
+  "channels.mqttInstallHaAddon": "Or use Home Assistant’s MQTT integration / Mosquitto add-on if you already run HA.",
   "channels.mqttInstallLocal": "typical local broker URL after install",
   "channels.brokerUrl": "Broker URL",
   "channels.username": "Username",
@@ -780,24 +690,20 @@ export default {
   "channels.mqttStatusUnknown": "Not configured yet",
   "channels.mqttStatusDemoOn": "demo running",
   "channels.mqttDemoTitle": "Demo MQTT",
-  "channels.mqttDemoBody":
-    "No broker yet? Start the demo MQTT — fills Broker URL + user/pass automatically, same Chat / Home chat / Approvals path as a real broker. The browser panel is only the device UI for the demo. Runs alongside Demo HA.",
+  "channels.mqttDemoBody": "No broker yet? Start the demo MQTT — fills Broker URL + user/pass automatically, same Chat / Home chat / Approvals path as a real broker. The browser panel is only the device UI for the demo. Runs alongside Demo HA.",
   "channels.mqttDemoStart": "Start demo MQTT",
   "channels.mqttDemoStop": "Stop demo MQTT",
   "channels.mqttDemoOpenPanel": "Open device panel",
-  "channels.mqttDemoStarted":
-    "Demo MQTT ready — Home chat unlocked (same path as a real broker). Device panel opened.",
+  "channels.mqttDemoStarted": "Demo MQTT ready — Home chat unlocked (same path as a real broker). Device panel opened.",
   "channels.mqttDemoStopped": "Demo MQTT stopped.",
   "channels.mqttDemoFailed": "Could not start demo MQTT",
-  "channels.mqttDemoStaleDaemon":
-    "Daemon is outdated — quit and reopen EnvoyHome, then try Start demo MQTT again.",
+  "channels.mqttDemoStaleDaemon": "Daemon is outdated — quit and reopen EnvoyHome, then try Start demo MQTT again.",
   "channels.mqttDemoNotRunning": "Demo MQTT is not running — click Start demo MQTT first.",
   "channels.mqttDemoPanelOpenFailed": "Could not open panel ({url})",
   "channels.mqttRealTitle": "Or connect a real broker:",
   "channels.ha": "Home Assistant (event-source, read-only token)",
   "channels.haIntroTitle": "Home Assistant",
-  "channels.haIntroLede":
-    "Connect EnvoyHome to your Home Assistant hub so you can control the house in natural language. EnvoyHome is the gated AI layer — HA stays the device brain. We do not replace Home Assistant.",
+  "channels.haIntroLede": "Connect EnvoyHome to your Home Assistant hub so you can control the house in natural language. EnvoyHome is the gated AI layer — HA stays the device brain. We do not replace Home Assistant.",
   "channels.haIntroItemChat": "Ask in Chat or Home chat — turn lights on, set climate, open covers, and more.",
   "channels.haIntroItemApprovals": "Nothing moves until you Allow it in Approvals (safety locks always ask).",
   "channels.haIntroItemHomeChat": "Home chat unlocks once a hub is connected (demo or real).",
@@ -832,13 +738,10 @@ export default {
   "channels.haStatusDemoOn": "demo running",
   "channels.haRealTitle": "Or connect your Home Assistant hub (must already be running):",
   "channels.haInstallTitle": "Need Home Assistant? Where to download / install",
-  "channels.haInstallBody":
-    "EnvoyHome does not ship HA. Install Home Assistant on a Pi, mini PC, VM, or Docker, then connect with the root URL and a long-lived token.",
+  "channels.haInstallBody": "EnvoyHome does not ship HA. Install Home Assistant on a Pi, mini PC, VM, or Docker, then connect with the root URL and a long-lived token.",
   "channels.haInstallOs": "Official install (OS / VM / Container):",
-  "channels.haInstallDocker":
-    "Docker / NAS: use the Container path on the same install page.",
-  "channels.haInstallToken":
-    "After setup: HA Profile → Security → Long-Lived Access Tokens → create one for EnvoyHome.",
+  "channels.haInstallDocker": "Docker / NAS: use the Container path on the same install page.",
+  "channels.haInstallToken": "After setup: HA Profile → Security → Long-Lived Access Tokens → create one for EnvoyHome.",
   "channels.haInstallUrl": "typical Base URL after install (or use your LAN IP)",
   "channels.baseUrl": "Base URL",
   "channels.accessToken": "Access token",
@@ -860,19 +763,15 @@ export default {
   "models.noGgufWarnDownload": "No .gguf model on disk yet.\n\nDownload the recommended model ({model}) and enable EnvoyHome Local?",
   "models.connectOllama": "Connect to Ollama",
   "models.disable": "Disable",
-  "models.poolCloudOnly":
-    "Routing is Cloud only — Start will ask once to switch to Local only.",
+  "models.poolCloudOnly": "Routing is Cloud only — Start will ask once to switch to Local only.",
   "models.poolCloudOnlyShort": "Starting local asks once to switch here to Local only.",
   "models.localRoutingContext": "Chat routing: {mode}",
-  "models.localQuickHint":
-    "Download a model, then press Start on a row — or Start above to run the active GGUF.",
+  "models.localQuickHint": "Download a model, then press Start on a row — or Start above to run the active GGUF.",
   "models.cloudOnlyStartTitle": "Start local model?",
-  "models.cloudOnlyStartBody":
-    "Routing is Cloud only. Start {engine} and switch every profile to Local only?\n\nCancel keeps Cloud only and does not start the local engine.",
+  "models.cloudOnlyStartBody": "Routing is Cloud only. Start {engine} and switch every profile to Local only?\n\nCancel keeps Cloud only and does not start the local engine.",
   "models.cloudOnlyStartYes": "Start and use Local only",
   "models.cloudOnlyStartNo": "Cancel",
-  "models.localHint":
-    "One household local engine at a time for chat — Strata (large packs), llama.cpp, or Ollama. Pair with LLM → Routing: Cloud only, Smart Routing, or Local only (shared). Cloud + Smart Routing can still use web tools on this home; check chat’s web provenance line when search matters.",
+  "models.localHint": "One household local engine at a time for chat — Strata (large packs), llama.cpp, or Ollama. Pair with LLM → Routing: Cloud only, Smart Routing, or Local only (shared). Cloud + Smart Routing can still use web tools on this home; check chat’s web provenance line when search matters.",
   "models.engineCollapsed": "collapsed",
   "models.engineStrata": "Strata — big local models",
   "models.engineStrataDesc": "Preferred large local chat on :18794. Install → download a pack → Start.",
@@ -929,15 +828,12 @@ export default {
   "models.strataRunningIdle": "Running — press Start for chat",
   "models.strataHintInstall": "Install the CLI, download a pack, then Start.",
   "models.strataHintStart": "Start runs the engine (if needed) and selects it for chat.",
-  "models.strataHintStartWarm":
-    "Engine is already up — Start selects Strata for chat.",
+  "models.strataHintStartWarm": "Engine is already up — Start selects Strata for chat.",
   "models.strataHintStarting": "Loading the model — this can take several minutes.",
   "models.strataHintStop": "Stop shuts down Strata and deselects it for chat.",
-  "models.strataHintStartRestart":
-    "Selected for chat but the engine is off — Start runs it again.",
+  "models.strataHintStartRestart": "Selected for chat but the engine is off — Start runs it again.",
   "models.strataHintInstalling": "Installing the Strata CLI — use Cancel to abort.",
-  "models.strataHintDownloading":
-    "Downloading a pack — progress is on the model row below.",
+  "models.strataHintDownloading": "Downloading a pack — progress is on the model row below.",
   "models.strataHintWorking": "Working… see status above.",
   "models.strataHintBorrowed": "Port :18794 is in use by another process.",
   "models.localChatEngine": "Chat engine",
@@ -994,8 +890,7 @@ export default {
   "models.leTabHf": "HuggingFace",
   "models.noRecommendation": "No hardware recommendation available yet.",
   "models.hfBrowse": "Browse HuggingFace",
-  "models.hfBrowseHint":
-    "Search GGUF repos or use quick chips (Qwen3.8 4B distill, 27B, Qwen3 4B). Click a result to list files, or paste a resolve/blob …/*.gguf URL.",
+  "models.hfBrowseHint": "Search GGUF repos or use quick chips (Qwen3.8 4B distill, 27B, Qwen3 4B). Click a result to list files, or paste a resolve/blob …/*.gguf URL.",
   "models.hfSearchPlaceholder": "e.g. Qwen3.8-4B, Qwen3-4B-Instruct, Qwen3.5",
   "models.hfQuickLabel": "Quick search",
   "models.hfQuickQwen384b": "Qwen3.8 4B",
@@ -1129,8 +1024,7 @@ export default {
   "memory.flushEnabled": "Flush enabled",
   "memory.reviewEnabled": "Review enabled",
   "memory.workflowAutoSaveFromAgent": "Auto-save chat pipelines as workflows",
-  "memory.workflowAutoSaveHint":
-    "After a successful attended chat with two or more workflow tools (or when you say “save as workflow”), EnvoyHome saves a disabled workflow to this account. Explicit Save in Workflows is unchanged.",
+  "memory.workflowAutoSaveHint": "After a successful attended chat with two or more workflow tools (or when you say “save as workflow”), EnvoyHome saves a disabled workflow to this account. Explicit Save in Workflows is unchanged.",
   "memory.sessionRetention": "Session retention (days)",
   "memory.saveSettings": "Save memory settings",
   "memory.caps": "Standing notes",
@@ -1211,8 +1105,7 @@ export default {
   "memory.embedEnabledToast": "Embed engine enabled.",
   "memory.embedDisabledToast": "Embed engine disabled.",
   "memory.identityTitle": "EnvoyHome identity",
-  "memory.identityHint":
-    "How EnvoyHome introduces itself. Edit freely. Chat can propose additions under Learned (accept in Pending). It never claims to be the underlying model brand.",
+  "memory.identityHint": "How EnvoyHome introduces itself. Edit freely. Chat can propose additions under Learned (accept in Pending). It never claims to be the underlying model brand.",
   "memory.identitySave": "Save identity",
   "memory.identitySaved": "Identity saved.",
   "memory.identityReset": "Reset to default",
@@ -1283,20 +1176,16 @@ export default {
   "workflows.title": "Workflows",
   "workflows.reload": "Reload",
   "workflows.none": "No workflows yet. Click New workflow to add one.",
-  "workflows.listHint":
-    "Your saved workflows. Sample demos live under How to write a workflow below — trying a sample keeps its copy under that card, not here.",
+  "workflows.listHint": "Your saved workflows. Sample demos live under How to write a workflow below — trying a sample keeps its copy under that card, not here.",
   "workflows.new": "New workflow",
   "workflows.createTitle": "New workflow",
-  "workflows.createHint":
-    "Use Diagram to draw steps, or YAML for full control. Or describe the flow and Draft with AI. Set a unique id, then Validate and Save.",
+  "workflows.createHint": "Use Diagram to draw steps, or YAML for full control. Or describe the flow and Draft with AI. Set a unique id, then Validate and Save.",
   "workflows.editTitle": "Edit workflow",
-  "workflows.editHint":
-    "Edit in Diagram or YAML, Validate, then Save. Saving with the same id replaces this workflow. YAML is what gets stored.",
+  "workflows.editHint": "Edit in Diagram or YAML, Validate, then Save. Saving with the same id replaces this workflow. YAML is what gets stored.",
   "workflows.cancel": "Cancel",
   "workflows.close": "Close",
   "workflows.whoCanUse": "Who can use this",
-  "workflows.whoCanUseHint":
-    "Everyone = all profiles. This profile only = only the selected account (overlay). Same id as a global workflow overrides it for that profile.",
+  "workflows.whoCanUseHint": "Everyone = all profiles. This profile only = only the selected account (overlay). Same id as a global workflow overrides it for that profile.",
   "workflows.scopeGlobalEveryone": "Everyone (global)",
   "workflows.scopeAccountOnly": "This profile only",
   "workflows.audienceEveryone": "Everyone",
@@ -1305,13 +1194,11 @@ export default {
   "workflows.modeDiagram": "Diagram",
   "workflows.modeYaml": "YAML",
   "workflows.draftLabel": "Describe the workflow",
-  "workflows.draftPlaceholder":
-    "Describe trigger + steps, e.g. When someone says “evening wrap-up”, classify chores vs guests, draft a short summary, then save notes/evening.txt (and notes/chores.txt only if chores).",
+  "workflows.draftPlaceholder": "Describe trigger + steps, e.g. When someone says “evening wrap-up”, classify chores vs guests, draft a short summary, then save notes/evening.txt (and notes/chores.txt only if chores).",
   "workflows.draftAction": "Draft with AI",
   "workflows.reviseAction": "Revise with AI",
   "workflows.draftShortcut": "⌘/Ctrl+Enter",
-  "workflows.draftHint":
-    "Name the trigger (keyword, schedule, or event) and what each step should do — tools, files, or branches. The model proposes YAML; review in Diagram or YAML, then Validate and Save. Nothing is written until you Save. After a draft, describe changes and Revise with AI.",
+  "workflows.draftHint": "Name the trigger (keyword, schedule, or event) and what each step should do — tools, files, or branches. The model proposes YAML; review in Diagram or YAML, then Validate and Save. Nothing is written until you Save. After a draft, describe changes and Revise with AI.",
   "workflows.draftNeedText": "Describe the trigger and steps first.",
   "workflows.draftWorking": "Drafting…",
   "workflows.reviseWorking": "Revising…",
@@ -1357,10 +1244,8 @@ export default {
   "workflows.canvasZoomResetShort": "Reset",
   "workflows.yamlLabel": "Workflow YAML",
   "workflows.toolsTitle": "Browse tool catalogue",
-  "workflows.toolsSummary":
-    "Built-in {builtin} · Skills {skill} · Smart home {smarthome} · MCP {mcp}",
-  "workflows.toolsHint":
-    "Only ready tools: builtins, verified skills, HA/MQTT when that channel is enabled, and Owner MCP after Test-ok + enable. sql_load/sql_query need DuckDB under System → Files. Timed runs live under Schedules. Not-ready tools are listed separately and cannot be inserted.",
+  "workflows.toolsSummary": "Built-in {builtin} · Skills {skill} · Smart home {smarthome} · MCP {mcp}",
+  "workflows.toolsHint": "Only ready tools: builtins, verified skills, HA/MQTT when that channel is enabled, and Owner MCP after Test-ok + enable. sql_load/sql_query need DuckDB under System → Files. Timed runs live under Schedules. Not-ready tools are listed separately and cannot be inserted.",
   "workflows.toolsFilter": "Filter tools",
   "workflows.toolsFilterPlaceholder": "Filter by name or summary…",
   "workflows.toolsEmpty": "No tools match.",
@@ -1372,8 +1257,7 @@ export default {
   "workflows.toolsAvailable": "ready",
   "workflows.toolsUnavailable": "not ready",
   "workflows.toolsUnavailableTitle": "Not ready yet",
-  "workflows.toolsUnavailableHint":
-    "These tools stay out of timed runs until ready (e.g. Install DuckDB under System → Files, or enable a channel). They cannot be inserted while unavailable.",
+  "workflows.toolsUnavailableHint": "These tools stay out of timed runs until ready (e.g. Install DuckDB under System → Files, or enable a channel). They cannot be inserted while unavailable.",
   "workflows.toolsInsert": "Insert",
   "workflows.toolsInsertBar": "Insert tool step",
   "workflows.toolsPickPlaceholder": "Type or pick a tool name…",
@@ -1400,75 +1284,47 @@ export default {
   "workflows.howtoTestInput": "Demo test: please classify as normal and keep the reply short.",
   "workflows.howtoTestOk": "Sample run finished for {id}.",
   "workflows.howtoTestFail": "Sample run reported failures for {id} (see diagram + results below).",
-  "workflows.howtoTestSaved":
-    "Kept under this sample as {id} (demo only — never auto-matches keywords).",
+  "workflows.howtoTestSaved": "Kept under this sample as {id} (demo only — never auto-matches keywords).",
   "workflows.howtoViewYaml": "View YAML",
   "workflows.howtoPreviewHint": "Diagram preview — Open in editor to customize",
-  "workflows.howtoLoaded":
-    "Sample loaded for practice — modify and Try sample. Save stays off while id is demo_*. Rename the id to keep your own workflow.",
-  "workflows.howtoLoadedComplex":
-    "Complex sample loaded for practice. Modify and Try sample — Save is off for demo_* ids. Rename the id if you want to keep your own workflow.",
+  "workflows.howtoLoaded": "Sample loaded for practice — modify and Try sample. Save stays off while id is demo_*. Rename the id to keep your own workflow.",
+  "workflows.howtoLoadedComplex": "Complex sample loaded for practice. Modify and Try sample — Save is off for demo_* ids. Rename the id if you want to keep your own workflow.",
   "workflows.demoPracticeTitle": "Practice sample",
-  "workflows.demoPracticeHint":
-    "Modify freely and use Try sample. Demos are not saved as production workflows. To keep your edits, change id away from demo_*, then Save.",
+  "workflows.demoPracticeHint": "Modify freely and use Try sample. Demos are not saved as production workflows. To keep your edits, change id away from demo_*, then Save.",
   "workflows.demoPracticeTried": "Practice run finished — diagram below shows step results. Nothing was added to your main workflow list.",
-  "workflows.demoNoSave":
-    "demo_* ids are practice-only and cannot be Saved. Change the id to a new name, then Save as your own workflow.",
+  "workflows.demoNoSave": "demo_* ids are practice-only and cannot be Saved. Change the id to a new name, then Save as your own workflow.",
   "workflows.howtoComplex": "Complex sample (recommended demo)",
-  "workflows.howtoComplexWhat":
-    "What it does: When someone says “household intake” or “log note”, the agent classifies the note (chores / guest / urgent), drafts a summary and action list in parallel, merges them, always saves a log file, and optionally writes a chores file or an urgent flag.",
-  "workflows.howtoComplexHint":
-    "What you’ll see: parallel LLM fan-out → join:all barrier → always-save + conditional branches. Practice only — use Try sample (needs a profile + model) or Open in editor.",
+  "workflows.howtoComplexWhat": "What it does: When someone says “household intake” or “log note”, the agent classifies the note (chores / guest / urgent), drafts a summary and action list in parallel, merges them, always saves a log file, and optionally writes a chores file or an urgent flag.",
+  "workflows.howtoComplexHint": "What you’ll see: parallel LLM fan-out → join:all barrier → always-save + conditional branches. Practice only — use Try sample (needs a profile + model) or Open in editor.",
   "workflows.howtoLinear": "Linear sample",
-  "workflows.howtoLinearWhat":
-    "What it does: When someone asks for a “morning brief”, the agent drafts a one-line brief, invents a short title, then saves the brief to notes/morning-brief.txt.",
-  "workflows.howtoLinearHint":
-    "What you’ll see: three nodes in a straight line (draft → title → save). No branches — the simplest multi-step path.",
+  "workflows.howtoLinearWhat": "What it does: When someone asks for a “morning brief”, the agent drafts a one-line brief, invents a short title, then saves the brief to notes/morning-brief.txt.",
+  "workflows.howtoLinearHint": "What you’ll see: three nodes in a straight line (draft → title → save). No branches — the simplest multi-step path.",
   "workflows.howtoBranch": "Simple branch sample",
-  "workflows.howtoBranchWhat":
-    "What it does: When someone mentions “intake” or “ticket”, an LLM classifies the message as normal or urgent, then writes a different file for each path.",
-  "workflows.howtoBranchHint":
-    "What you’ll see: one classify node with two when-edges (normal vs urgent). No join — only one branch runs.",
+  "workflows.howtoBranchWhat": "What it does: When someone mentions “intake” or “ticket”, an LLM classifies the message as normal or urgent, then writes a different file for each path.",
+  "workflows.howtoBranchHint": "What you’ll see: one classify node with two when-edges (normal vs urgent). No join — only one branch runs.",
   "workflows.howtoDocs": "Document summarize sample",
-  "workflows.howtoDocsWhat":
-    "What it does: When someone asks to “summarize document”, the agent extracts Word/PDF/Excel at documents/report.docx to Markdown (anydoc), summarizes it, then exports a Summary.docx.",
-  "workflows.howtoDocsHint":
-    "What you’ll see: extract_document → llm_summarize ({{step.extract.text}}) → export_document. Put a file at documents/report.docx first (or change sourcePath). Practice only.",
-  "workflows.howtoLoadedDocs":
-    "Document sample opened in the editor. Rename the id before Save. Ensure documents/report.docx exists (or edit sourcePath).",
+  "workflows.howtoDocsWhat": "What it does: When someone asks to “summarize document”, the agent extracts Word/PDF/Excel at documents/report.docx to Markdown (anydoc), summarizes it, then exports a Summary.docx.",
+  "workflows.howtoDocsHint": "What you’ll see: extract_document → llm_summarize ({{step.extract.text}}) → export_document. Put a file at documents/report.docx first (or change sourcePath). Practice only.",
+  "workflows.howtoLoadedDocs": "Document sample opened in the editor. Rename the id before Save. Ensure documents/report.docx exists (or edit sourcePath).",
   "workflows.howtoDeck": "Deck from data sample",
-  "workflows.howtoDeckWhat":
-    "What it does: Prep a small sales table (normalize / filter / top_n or a pipeline), render a bar chart PNG (and optionally Mermaid/table PNGs), then export a pptx with visual-fidelity layouts plus speaker notes. Prefer core → local SQL (DuckDB when ready) → Owner MCP for remote/SaaS BI.",
-  "workflows.howtoDeckHint":
-    "What you’ll see: table_transform (prep ops / pipeline) → chart_table (fixed output/charts/demo-sales.png) → export_document pptx. Joins/SQL: Install DuckDB under System → Files, then sql_load / sql_query. Remote sheets: Owner MCP. Practice only.",
+  "workflows.howtoDeckWhat": "What it does: Prep a small sales table (normalize / filter / top_n or a pipeline), render a bar chart PNG (and optionally Mermaid/table PNGs), then export a pptx with visual-fidelity layouts plus speaker notes. Prefer core → local SQL (DuckDB when ready) → Owner MCP for remote/SaaS BI.",
+  "workflows.howtoDeckHint": "What you’ll see: table_transform (prep ops / pipeline) → chart_table (fixed output/charts/demo-sales.png) → export_document pptx. Joins/SQL: Install DuckDB under System → Files, then sql_load / sql_query. Remote sheets: Owner MCP. Practice only.",
   "workflows.howtoDataPipeline": "Data pipeline sample",
-  "workflows.howtoDataPipelineWhat":
-    "What it does: Normalize a small sales table, chart it, then export CSV + XLSX — the same core path as samples/workflows/reference_data_pipeline.yml (Design §7.2.1).",
-  "workflows.howtoDataPipelineHint":
-    "What you’ll see: table_transform → chart_table (args_from preview) → export_document (csv + xlsx). For CSV ingest + sql_* see the repo sample reference_data_pipeline_sql.yml. Practice only.",
-  "workflows.howtoLoadedDataPipeline":
-    "Data pipeline sample opened in the editor. Rename the id before Save. Match the repo reference under samples/workflows/ when you want documents/sample-sales.csv.",
-  "workflows.howtoLoadedDeck":
-    "Deck/data sample opened in the editor. Rename the id before Save. Chart path is fixed at output/charts/demo-sales.png so the pptx step can embed it.",
+  "workflows.howtoDataPipelineWhat": "What it does: Normalize a small sales table, chart it, then export CSV + XLSX — the same core path as samples/workflows/reference_data_pipeline.yml (Design §7.2.1).",
+  "workflows.howtoDataPipelineHint": "What you’ll see: table_transform → chart_table (args_from preview) → export_document (csv + xlsx). For CSV ingest + sql_* see the repo sample reference_data_pipeline_sql.yml. Practice only.",
+  "workflows.howtoLoadedDataPipeline": "Data pipeline sample opened in the editor. Rename the id before Save. Match the repo reference under samples/workflows/ when you want documents/sample-sales.csv.",
+  "workflows.howtoLoadedDeck": "Deck/data sample opened in the editor. Rename the id before Save. Chart path is fixed at output/charts/demo-sales.png so the pptx step can embed it.",
   "workflows.howtoSql": "SQL join sample (DuckDB)",
-  "workflows.howtoSqlWhat":
-    "What it does: Load two local CSVs with sql_load, join them with sql_query, then chart the result. Requires DuckDB ready under System → Files.",
-  "workflows.howtoSqlHint":
-    "What you’ll see: sql_load ×2 → sql_query → chart_table. Put sample CSVs at documents/sales.csv and documents/regions.csv (or edit paths). Practice only.",
-  "workflows.howtoLoadedSql":
-    "SQL join sample opened in the editor. Rename the id before Save. Needs DuckDB ready and the two source CSVs in the jail.",
-  "workflows.howtoSqlNeedDuckdb":
-    "DuckDB is not ready — Install under System → Files first. sql_load / sql_query stay out of the catalogue until then.",
+  "workflows.howtoSqlWhat": "What it does: Load two local CSVs with sql_load, join them with sql_query, then chart the result. Requires DuckDB ready under System → Files.",
+  "workflows.howtoSqlHint": "What you’ll see: sql_load ×2 → sql_query → chart_table. Put sample CSVs at documents/sales.csv and documents/regions.csv (or edit paths). Practice only.",
+  "workflows.howtoLoadedSql": "SQL join sample opened in the editor. Rename the id before Save. Needs DuckDB ready and the two source CSVs in the jail.",
+  "workflows.howtoSqlNeedDuckdb": "DuckDB is not ready — Install under System → Files first. sql_load / sql_query stay out of the catalogue until then.",
   "workflows.howtoSqlInstall": "Install DuckDB in Files",
   "workflows.howtoWeb": "Web clip sample",
-  "workflows.howtoWebWhat":
-    "What it does: When someone asks to “clip page” / “summarize url”, the agent fetches https://example.com/ to Markdown (web_extract), summarizes it, saves documents/web-clip.md, then promotes that file into knowledge/.",
-  "workflows.howtoWebHint":
-    "What you’ll see: web_extract → llm_summarize ({{step.extract.markdown}}) → write_file → promote_knowledge. Enable Web search under Connections first. Change the URL in YAML as needed. Practice only.",
-  "workflows.howtoLoadedWeb":
-    "Web clip sample opened in the editor. Rename the id before Save. Enable Connections → Web search (extract uses fetch/Obscura).",
-  "workflows.howtoHint":
-    "Each card is a sample. Try sample runs the built-in version once. Open in editor to tweak and try — Save stays off for demo_* ids (rename the id to keep your own workflow).",
+  "workflows.howtoWebWhat": "What it does: When someone asks to “clip page” / “summarize url”, the agent fetches https://example.com/ to Markdown (web_extract), summarizes it, saves documents/web-clip.md, then promotes that file into knowledge/.",
+  "workflows.howtoWebHint": "What you’ll see: web_extract → llm_summarize ({{step.extract.markdown}}) → write_file → promote_knowledge. Enable Web search under Connections first. Change the URL in YAML as needed. Practice only.",
+  "workflows.howtoLoadedWeb": "Web clip sample opened in the editor. Rename the id before Save. Enable Connections → Web search (extract uses fetch/Oasis).",
+  "workflows.howtoHint": "Each card is a sample. Try sample runs the built-in version once. Open in editor to tweak and try — Save stays off for demo_* ids (rename the id to keep your own workflow).",
   "workflows.debug": "Raw list response",
   "workflows.validate": "Validate",
   "workflows.save": "Save",
@@ -1482,14 +1338,12 @@ export default {
   "workflows.disabled": "off",
   "jobs.title": "Jobs",
   "jobs.howtoTitle": "What are Schedules?",
-  "jobs.howtoWhat":
-    "Schedules are timed jobs on the daemon clock: reminders, workflow runs, tool calls, or short agent turns. They share the household clock with time-based Household rules and Scenes.",
+  "jobs.howtoWhat": "Schedules are timed jobs on the daemon clock: reminders, workflow runs, tool calls, or short agent turns. They share the household clock with time-based Household rules and Scenes.",
   "jobs.howtoCan": "What you can do:",
   "jobs.howtoCan1": "Describe When in everyday language — Preview checks the parse; Create arms it (vague times are refused).",
   "jobs.howtoCan2": "Choose Reminder, Workflow, Tool, or Agent for what runs when it fires.",
   "jobs.howtoCan3": "Manage Repeating vs Once lists; History shows recent runs.",
-  "jobs.howtoCan4":
-    "Ask in Schedules chat for one-off reminders. Reminders notify over EnvoyMesh + push; workflows/tools/agent still follow Approvals and grants.",
+  "jobs.howtoCan4": "Ask in Schedules chat for one-off reminders. Reminders notify over EnvoyMesh + push; workflows/tools/agent still follow Approvals and grants.",
   "jobs.propose": "Propose",
   "jobs.natural": "Natural language",
   "jobs.proposeAction": "Propose schedule",
@@ -1642,8 +1496,7 @@ export default {
   "artifacts.openFailed": "Could not open this file.",
   "artifacts.tooLarge": "This file is larger than the 8 MB in-app open limit. Ask the agent for a smaller export, or open it on the home machine.",
   "artifacts.binaryHint": "This file type isn’t previewable here. Download it to open in another app, or ask the home agent for a text or markdown export.",
-  "artifacts.hint":
-    "Opens in-app over your home connection (no public URL needed). Empty until the agent produces a file.",
+  "artifacts.hint": "Opens in-app over your home connection (no public URL needed). Empty until the agent produces a file.",
   "artifacts.none": "No shared files yet.",
   "artifacts.loTitle": "Print-quality exports (LibreOffice)",
   "artifacts.loReady": "LibreOffice ready",
@@ -1651,18 +1504,12 @@ export default {
   "artifacts.loDownloading": "Downloading LibreOffice…",
   "artifacts.loFailed": "LibreOffice install failed",
   "artifacts.loReadyGeneric": "LibreOffice",
-  "artifacts.loWhy":
-    "EnvoyHome can make Word, Excel, PowerPoint, and PDF exports print-ready by installing LibreOffice on this home computer (~1 GB, stays local). Without it, exports still work with a simpler layout. We never send your documents to the cloud for conversion.",
-  "artifacts.loReadyNote":
-    "{version} — export_document uses print-quality layout when available.",
-  "artifacts.loMissingNote":
-    "Exports still work with a simpler layout. Install LibreOffice here (recommended) or with the command below.",
-  "artifacts.loFailedNote":
-    "Automatic install did not finish. Retry below, or install LibreOffice yourself with the command.",
-  "artifacts.loDownloadingNote":
-    "Download in progress — you can keep chatting. Exports use a simpler layout until this finishes.",
-  "artifacts.loInstallNote":
-    "Or install yourself on this home computer (not on your phone):",
+  "artifacts.loWhy": "EnvoyHome can make Word, Excel, PowerPoint, and PDF exports print-ready by installing LibreOffice on this home computer (~1 GB, stays local). Without it, exports still work with a simpler layout. We never send your documents to the cloud for conversion.",
+  "artifacts.loReadyNote": "{version} — export_document uses print-quality layout when available.",
+  "artifacts.loMissingNote": "Exports still work with a simpler layout. Install LibreOffice here (recommended) or with the command below.",
+  "artifacts.loFailedNote": "Automatic install did not finish. Retry below, or install LibreOffice yourself with the command.",
+  "artifacts.loDownloadingNote": "Download in progress — you can keep chatting. Exports use a simpler layout until this finishes.",
+  "artifacts.loInstallNote": "Or install yourself on this home computer (not on your phone):",
   "artifacts.loCopyHint": "Copy install command",
   "artifacts.loHintCopied": "Install command copied",
   "artifacts.loRefresh": "Refresh status",
@@ -1670,8 +1517,7 @@ export default {
   "artifacts.loCancel": "Cancel download",
   "artifacts.loNotNow": "Not now",
   "artifacts.loProgress": "{received} / {total}",
-  "artifacts.loOpenNudge":
-    "This export used structure-only layout. For print quality, install LibreOffice under System → Files on the home computer.",
+  "artifacts.loOpenNudge": "This export used structure-only layout. For print quality, install LibreOffice under System → Files on the home computer.",
   "artifacts.sqlTitle": "Offline SQL (DuckDB)",
   "artifacts.sqlReady": "DuckDB ready",
   "artifacts.sqlMissing": "Not installed (optional)",
@@ -1679,21 +1525,16 @@ export default {
   "artifacts.sqlFailed": "DuckDB install failed",
   "artifacts.sqlCancelled": "Download cancelled",
   "artifacts.sqlReadyGeneric": "DuckDB",
-  "artifacts.sqlWhy":
-    "Install DuckDB (~20–40 MB) for offline SQL joins on jail files. Never automatic — you choose Install. Prefer core table tools → local SQL → Owner MCP for remote BI. Privacy Mode keeps local SQL; remote MCP stays blocked.",
+  "artifacts.sqlWhy": "Install DuckDB (~20–40 MB) for offline SQL joins on jail files. Never automatic — you choose Install. Prefer core table tools → local SQL → Owner MCP for remote BI. Privacy Mode keeps local SQL; remote MCP stays blocked.",
   "artifacts.sqlHint": "Owner Install only — never silent on boot.",
   "artifacts.sqlReadyNote": "Ready — {version}. sql_load / sql_query are available to the agent.",
-  "artifacts.sqlMissingNote":
-    "Optional. Without it, use table_transform or Owner MCP for remote BI.",
+  "artifacts.sqlMissingNote": "Optional. Without it, use table_transform or Owner MCP for remote BI.",
   "artifacts.sqlDownloadingNote": "Downloading on this home computer — stays local.",
   "artifacts.sqlFailedNote": "Install failed — retry Install, or set ENVOYHOME_DUCKDB (copy below).",
   "artifacts.sqlCancelledNote": "Download cancelled — Install again when ready.",
-  "artifacts.sqlToolsReady":
-    "sql_load / sql_query are in the agent catalogue. Prefer table_transform first for tidy prep.",
-  "artifacts.sqlToolsAbsent":
-    "sql_load / sql_query stay out of the agent catalogue until DuckDB is ready.",
-  "artifacts.sqlInstallNote":
-    "Or point at a local DuckDB CLI (absolute path) with ENVOYHOME_DUCKDB:",
+  "artifacts.sqlToolsReady": "sql_load / sql_query are in the agent catalogue. Prefer table_transform first for tidy prep.",
+  "artifacts.sqlToolsAbsent": "sql_load / sql_query stay out of the agent catalogue until DuckDB is ready.",
+  "artifacts.sqlInstallNote": "Or point at a local DuckDB CLI (absolute path) with ENVOYHOME_DUCKDB:",
   "artifacts.sqlCopyHint": "Copy env override",
   "artifacts.sqlHintCopied": "Copied ENVOYHOME_DUCKDB example",
   "artifacts.sqlProgress": "{received} / {total}",
@@ -1701,8 +1542,7 @@ export default {
   "artifacts.sqlInstall": "Install DuckDB",
   "artifacts.sqlCancel": "Cancel download",
   "artifacts.dataPreferTitle": "Data paths (prefer in order)",
-  "artifacts.dataPreferStrip":
-    "1) Core table tools always on (clean → chart → deck) · 2) DuckDB for offline joins / SQL · 3) Owner MCP for cloud sheets / SaaS BI.",
+  "artifacts.dataPreferStrip": "1) Core table tools always on (clean → chart → deck) · 2) DuckDB for offline joins / SQL · 3) Owner MCP for cloud sheets / SaaS BI.",
   "artifacts.dataPreferJoinNeed": "Needed for offline joins in chat.",
   "artifacts.dataBrowseTables": "Browse output/tables",
   "artifacts.dataBrowseCharts": "Browse output/charts",
@@ -1714,12 +1554,9 @@ export default {
   "chat.dataAssistAsk": "Ask about this table",
   "chat.dataAssistJoin": "Join / SQL",
   "chat.dataAssistInstallDuckdb": "Install DuckDB…",
-  "chat.dataAssistCleanSeed":
-    "Clean the attached spreadsheet with table_transform (normalize / filter / pipeline as needed), then chart_table, and show me the Open chips for the CSV and chart.",
-  "chat.dataAssistAskSeed":
-    "What's in the attached spreadsheet? Summarize columns, row count, and a few sample rows.",
-  "chat.dataAssistJoinSeed":
-    "Load the attached spreadsheet with sql_load, then use sql_query to answer (join if I attach more tables). Show Open chips for any result CSV.",
+  "chat.dataAssistCleanSeed": "Clean the attached spreadsheet with table_transform (normalize / filter / pipeline as needed), then chart_table, and show me the Open chips for the CSV and chart.",
+  "chat.dataAssistAskSeed": "What's in the attached spreadsheet? Summarize columns, row count, and a few sample rows.",
+  "chat.dataAssistJoinSeed": "Load the attached spreadsheet with sql_load, then use sql_query to answer (join if I attach more tables). Show Open chips for any result CSV.",
   "smarthome.title": "Smart home",
   "smarthome.objectsTitle": "Devices",
   "smarthome.health": "Integration health",
@@ -1799,8 +1636,7 @@ export default {
   "advanced.hint": "Connection, background service, and standing approvals for this computer.",
   "advanced.privacyHint": "Privacy Mode is per profile under Models → Routing.",
   "privacyMode.title": "Privacy Mode",
-  "privacyMode.hint":
-    "Forces local inference and blocks cloud tools (search, browser, remote MCP, image generate). Local DuckDB / sql_load / sql_query still work on this machine. Owner-scope.",
+  "privacyMode.hint": "Forces local inference and blocks cloud tools (search, browser, remote MCP, image generate). Local DuckDB / sql_load / sql_query still work on this machine. Owner-scope.",
   "privacyMode.enabled": "Enable Privacy Mode",
   "privacyMode.blockEgress": "Also block smart-home actuation & event-source notify",
   "privacyMode.egressHint": "When on, HA/MQTT actuation and event-source outbound are refused (V-P2-PRIV-2).",
@@ -1818,8 +1654,7 @@ export default {
   "advanced.turnLiveness": "Turn path",
   "advanced.turnLivenessOk": "OK",
   "advanced.turnLivenessStale": "Stale — supervisor may restart",
-  "advanced.turnLivenessValue":
-    "{internal} internal / {errors} total consecutive errors · recent ok {ok} / err {fail}",
+  "advanced.turnLivenessValue": "{internal} internal / {errors} total consecutive errors · recent ok {ok} / err {fail}",
   "advanced.wsPort": "WebSocket port",
   "advanced.httpPort": "HTTP port",
   "advanced.publicBaseUrl": "Public base URL",
@@ -1902,4 +1737,22 @@ export default {
   "approvals.answerFailed": "Could not answer approval",
   "approvals.grantsHint": "Standing grants for this profile. Pending requests appear inline in the chat thread after the turn that needs them.",
   "approvals.grantRevoked": "Grant revoked",
+  "browserControl.cookieImportTitle": "Managed Oasis cookies",
+  "browserControl.cookieImportHint": "Reuse an existing login in managed Oasis. Import from your configured Chrome CDP endpoint, or upload a cookie file. Cookies stay in this account's isolated Oasis profile and never go to the model.",
+  "browserControl.cookieImportCurrent": "Managed cookies: {count} across {domains}",
+  "browserControl.cookieImportNone": "No managed cookies stored for this account yet.",
+  "browserControl.cookieImportFile": "Cookie file (JSON export or cookies.txt)",
+  "browserControl.cookieImportDomains": "Optional domain filter (comma-separated)",
+  "browserControl.cookieImportButton": "Import cookie file",
+  "browserControl.cookieImportConfirm": "Import these cookies into your managed Oasis profile? This replaces matching cookies and stops the account's current Oasis session. Cookie values are bearer login credentials.",
+  "browserControl.cookieImportSecurity": "Only use a source you trust. Cookie values are bearer login credentials; they are Owner-controlled, account-scoped, stored with 0600 permissions, and never sent to the model.",
+  "browserControl.cookieImportDone": "Imported {imported} cookie(s); managed profile now has {total}.",
+  "browserControl.cookieImportFailed": "Cookie import failed.",
+  "browserControl.cookieImportFromChrome": "Import from Chrome",
+  "browserControl.cookieImportFromChromeHint": "Reads cookies from the configured personal/remote Chrome CDP endpoint and merges them into this account's managed Oasis profile. Chrome is only the cookie source; Oasis remains the browser.",
+  "browserControl.cookieImportFromChromeConfirm": "Import cookies from your configured Chrome CDP endpoint into this account's managed Oasis profile? This replaces matching cookies and stops its current Oasis session.",
+  "browserControl.cookieImportAllWarning": "Leave the domain filter empty to import every valid cookie from the source.",
+  "browserControl.cookieImportClear": "Clear managed Oasis cookies",
+  "browserControl.cookieImportClearConfirm": "Clear all cookies in this account's managed Oasis profile? This stops the current Oasis session and also removes cookies from signing in inside Oasis.",
+  "browserControl.cookieImportClearDone": "Managed Oasis cookies cleared."
 };

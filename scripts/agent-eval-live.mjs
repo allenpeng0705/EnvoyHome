@@ -358,7 +358,7 @@ async function applySetupWebResearch(client, setup) {
   if (setup.digDepth != null && Number.isFinite(Number(setup.digDepth))) {
     params.digDepth = Math.min(10, Math.max(1, Math.floor(Number(setup.digDepth))));
   }
-  if (setup.extractBackend === "fetch" || setup.extractBackend === "obscura") {
+  if (setup.extractBackend === "fetch" || setup.extractBackend === "oasis") {
     params.extractBackend = setup.extractBackend;
   }
   const res = await client.rpc("home.setWebSearchConfig", params, 30_000);

@@ -1,5 +1,7 @@
 # Analysis: model-routing peers (for EnvoyHome §8)
 
+> Historical research snapshot. Engine names retired by the 2026-12-23 Oasis migration may appear; current behavior is defined by the Design and `docs/oasis-browser.md`.
+
 **Status:** Research snapshot 2026-10-09. **Does not Normative.** Design §8 wins.  
 **Peers surveyed:** `../ClawRouter`, `../claude-code-router`, `../router` (Weave), `../Switchyard`, `../semantic-router`, HomeClaw `hybrid_router`, OpenHuman hints, Laya/Jev (System One), envoy-harness `DecisionClient`.
 

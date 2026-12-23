@@ -1,6 +1,6 @@
 /**
  * Managed DuckDB CLI install (Design §9.5k / P2-S1).
- * Owner-explicit only — NEVER silent first-boot (unlike LO/Obscura).
+ * Owner-explicit only — NEVER silent first-boot.
  */
 
 import {

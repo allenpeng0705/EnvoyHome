@@ -21,6 +21,8 @@ Overview and design links: [`README.md`](README.md) · [`README.zh-CN.md`](READM
 
 - macOS or Linux (desktop Tauri path is exercised on macOS)
 - **Node.js ≥ 22** and **pnpm** (`packageManager` in root `package.json`)
+- **Browser tool (Oasis):** macOS Apple Silicon (arm64) or Windows x64, and Node with `--experimental-vm-modules` (the daemon `dev` script and Tauri launcher pass it automatically). No Chromium, Obscura or Playwright install is needed.
+- **Package-time Oasis refresh (optional):** set `ENVOYHOME_OASIS_UPDATE=latest` (or an exact version) when running either build-desktop script to pin/build/test the newest Oasis; default packaging uses the committed pin.
 - Sibling checkouts beside this repo (see below)
 - Desktop: [Rust](https://rustup.rs/) + [Tauri CLI prerequisites](https://v2.tauri.app/start/prerequisites/) for `tauri:dev` / `tauri:build`
 - Mobile (optional): [Flutter](https://docs.flutter.dev/get-started/install) stable, Xcode and/or Android SDK
@@ -78,6 +80,23 @@ Defaults (Design §2.4):
 |----------|-----|
 | WebSocket | `ws://127.0.0.1:4780/ws` |
 | Health | `http://127.0.0.1:4781/health` |
+
+### Enable the browser tool (Oasis)
+
+`@oasiswww/browser` is a normal dependency of the daemon, with a matching
+optional native package installed by `pnpm install`. There is no Chromium,
+Obscura, Playwright, or browser binary download.
+
+1. Start the daemon with `pnpm run node:dev` (includes `--experimental-vm-modules`), or use the desktop app whose Tauri launcher adds the flag.
+2. In the desktop app open **Connections → Browser** and enable browser control.
+3. Keep the managed engine on **Auto** (or **Oasis**) and confirm the runtime line says **Oasis ready**.
+
+The browser tool then supports navigate/open/snapshot/act (click, type, select, drag),
+text, waits, press, screenshots, downloads, dynamic forms/file upload, and handoff.
+Per-request SSRF interception is a known temporary gap (initial/final URL checks remain).
+Supported Oasis platforms are macOS arm64 and Windows x64 only.
+
+Full reference: [`docs/oasis-browser.md`](docs/oasis-browser.md).
 
 ## 5. Run the UI
 
@@ -165,7 +184,8 @@ pnpm run smoke:v1
 pnpm run doctor:fresh
 pnpm run docs:lint
 pnpm --filter @envoyhome/desktop test
-pnpm --filter @envoyhome/desktop test:ux   # needs: pnpm exec playwright install chromium
+pnpm --filter @envoyhome/daemon run test:browser-oasis   # live Oasis tests (adds --experimental-vm-modules)
+pnpm oasis:update <version>                         # bump pinned Oasis SDK (updates lockfile, builds, tests)
 ```
 
 ## Troubleshooting
@@ -175,6 +195,8 @@ pnpm --filter @envoyhome/desktop test:ux   # needs: pnpm exec playwright install
 | `peers-check` fails | Sibling missing, not a git checkout, or wrong branch |
 | `pnpm install` weirdness under CI | `unset CI` / `env -u CI` (conventions R9) |
 | Desktop “Connecting…” forever | Daemon up? `curl -s http://127.0.0.1:4781/health` |
+| Browser says Oasis missing | Supported host (macOS arm64 / Windows x64)? Started with `--experimental-vm-modules`? `pnpm install` ran? See [`docs/oasis-browser.md`](docs/oasis-browser.md) |
+| Oasis tests all skipped | Run them through `pnpm --filter @envoyhome/daemon run test:browser-oasis` (it passes the VM-modules flag) |
 | Mobile cannot pair | Same LAN / correct host; URI has `app=EnvoyHome`; desktop mint not revoked |
 | Icons stale after branding change | Rebuild Tauri / reinstall Flutter app; pack under `apps/branding/store/` |
 

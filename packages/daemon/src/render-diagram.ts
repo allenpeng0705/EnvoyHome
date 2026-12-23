@@ -1,6 +1,6 @@
 /**
  * Mermaid (closed subset) → PNG (Design §9.5k / P2-P).
- * Local SVG→PNG via @speajus/mermaid-to-svg + @resvg/resvg-js — no Chromium.
+ * Local SVG→PNG via @speajus/mermaid-to-svg + @resvg/resvg-js.
  */
 
 import { randomBytes } from "node:crypto";

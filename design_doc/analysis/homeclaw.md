@@ -1,5 +1,7 @@
 # Analysis: HomeClaw
 
+> Historical research snapshot. Engine names retired by the 2026-12-23 Oasis migration may appear; current behavior is defined by the Design and `docs/oasis-browser.md`.
+
 **Status:** Re-verified against the local checkout on 2026-10-08. Corrections from that pass are marked ⚠️.  
 **Sources:** sibling `../HomeClaw` (docs, `docs_design/`, Core, channels).
 

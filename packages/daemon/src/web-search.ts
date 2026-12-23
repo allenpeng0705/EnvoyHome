@@ -1,20 +1,15 @@
+import { probeOasisRuntime } from "./browser-oasis.js";
 // Household web_search — Design §9.5f / V-OUT-6 + §9.5f.1 / V-OUT-7.
 
 import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { HomePaths } from "./home-paths.js";
 import {
-  probeBrowserRuntime,
   runBrowserSerpFallback,
   type BrowserFetchHtml,
   type BrowserSerpEngine,
-  type BrowserRuntimeStatus,
   type SerpBrowserEngine,
 } from "./web-search-browser.js";
-import {
-  probeObscuraRuntime,
-  type ObscuraRuntimeStatus,
-} from "./web-extract-obscura.js";
 import type { WebExtractBackend } from "./web-extract.js";
 import {
   applyReadinessOverride,
@@ -96,10 +91,8 @@ export type WebSearchPublicConfig = {
   effectiveExtractBackend: EffectiveExtractBackend;
   /** Resolved SERP engine when a headless engine is available; omitted if neither ready under auto. */
   effectiveSerpBrowserEngine?: EffectiveSerpBrowserEngine;
-  browserRuntime: BrowserRuntimeStatus;
-  browserInstallHint: string;
-  obscuraRuntime: ObscuraRuntimeStatus;
-  obscuraInstallHint: string;
+  oasisRuntime?: "ready" | "missing";
+  oasisInstallHint?: string;
   unavailableReason?: string;
   updatedAt?: string;
 };
@@ -123,7 +116,7 @@ export type WebSearchResult = {
   /** Diagnostics — ms for whole runSearch() or SERP leg. */
   elapsedMs?: number;
   budgetMs?: number;
-  serpEngine?: "chromium" | "obscura";
+  serpEngine?: SerpBrowserEngine;
   leg?: string;
   /** Plain-language wait time for the model (not budgetMs). */
   timingSummary?: string;
@@ -140,19 +133,16 @@ export function webSearchEmptyHint(code?: string, error?: string): string | unde
     return "Browser search spacing (~10s after a successful SERP) — wait a few seconds and call web_search again.";
   }
   if (c === "captcha_or_block" || /captcha|安全验证|unusual traffic/i.test(err)) {
-    return "SERP blocked or CAPTCHA — try a shorter query, enable Obscura/Chromium under Connections → Web search, or suggest the user open 豆瓣/猫眼 directly.";
+    return "SERP blocked or CAPTCHA — try a shorter query, retry once later, or suggest the user open 豆瓣/猫眼 directly.";
   }
-  if (/obscura_install_in_progress/i.test(err)) {
-    return "Obscura is installing on the daemon host — wait for Connections → Web search to show Ready, then call web_search again (attended turns wait up to ~90s).";
-  }
-  if (c === "runtime_missing" || /runtime_missing|Chromium|Obscura/i.test(err)) {
-    return "Quality web search needs Obscura (Connections → Web search → Install) or Chromium on the daemon host. Install once, then retry web_search — plain HTTP SERP was not used.";
+  if (c === "runtime_missing" || /runtime_missing|Oasis/i.test(err)) {
+    return "Quality web search needs Oasis on the daemon host — install @oasiswww/browser and start the daemon with --experimental-vm-modules, then retry web_search — plain HTTP SERP was not used.";
   }
   if (c === "timeout" || /timeout|aborted/i.test(err)) {
-    return "SERP leg hit its wall clock — retry web_search once (Obscura cold start can use up to a few minutes on Windows). If the assistant replied 工具超时 in under ~30s, check grounding for runtime_missing / captcha / browser_busy instead.";
+    return "SERP leg hit its wall clock — retry web_search once. If the assistant replied 工具超时 in under ~30s, check grounding for runtime_missing / captcha / browser_busy instead.";
   }
   if (c === "parse_empty" || /parse_empty/i.test(err)) {
-    return "SERP returned HTML but no parseable hits — retry with a simpler query or enable Obscura/Chromium for a full render.";
+    return "SERP returned HTML but no parseable hits — retry with a simpler query and try again later.";
   }
   if (err) return err.slice(0, 280);
   return undefined;
@@ -167,7 +157,7 @@ export type RunSearchOptions = {
     engines: BrowserSerpEngine[];
     mode: "primary" | "fallback";
   }) => Promise<boolean>;
-  /** Test inject — HTML fetcher for Playwright path. */
+  /** Test inject — HTML fetcher for the SERP path. */
   browserFetchHtml?: BrowserFetchHtml;
 };
 
@@ -303,7 +293,7 @@ function defaultConfig(): WebSearchConfigFile {
   return {
     enabled: true,
     provider: "duckduckgo",
-    // Zero-config: DDG first, then Bing/Google(/Baidu) via Chromium when needed.
+    // Zero-config: DDG first, then Bing/Google(/Baidu) via Oasis when needed.
     fallback: "browser",
     browserEngines: [...DEFAULT_ENGINES],
     unattendedBrowser: false,
@@ -320,14 +310,7 @@ export class WebSearchService {
   private apiKey = "";
   /** Injectable fetch for tests. */
   fetchImpl: typeof fetch = fetch;
-  private obscuraInstallStatus?: () => import("./obscura-install.js").ObscuraInstallStatus;
-
   constructor(private readonly paths: HomePaths) {}
-
-  /** Attended wait while Obscura auto-install runs (`home.installObscura`). */
-  wireObscuraInstallStatus(getter: () => import("./obscura-install.js").ObscuraInstallStatus): void {
-    this.obscuraInstallStatus = getter;
-  }
 
   private secretPath(): string {
     return join(this.paths.secretsDir, SECRET_FILE);
@@ -371,11 +354,9 @@ export class WebSearchService {
   }
 
   async getPublicConfig(): Promise<WebSearchPublicConfig> {
-    const runtime = await probeBrowserRuntime();
-    const obscura = await probeObscuraRuntime();
+    const oasis = await probeOasisRuntime();
     const readiness = applyReadinessOverride({
-      obscuraReady: obscura.status === "ready",
-      chromiumReady: runtime.status === "ready",
+      oasisReady: oasis.status === "ready",
     });
     const effectiveExtract = resolveExtractBackend(this.cfg.extractBackend, readiness);
     const effectiveSerp = resolveSerpBrowserEngine(
@@ -392,26 +373,18 @@ export class WebSearchService {
     } else if (this.cfg.provider === "browser") {
       ready = serpReady;
       if (!ready) {
-        unavailableReason = this.serpUnavailableReason(
-          this.cfg.serpBrowserEngine,
-          obscura.installHint,
-          runtime.installHint,
-        );
+        unavailableReason = this.serpUnavailableReason(this.cfg.serpBrowserEngine);
       }
     } else if (primary.ok) {
       // Primary API/DDG can run without headless SERP; browser fallback is best-effort when
-      // fallback=browser (runBrowserSerpPath soft-fails if Obscura/Chromium missing — V-OUT-7/34).
+      // fallback=browser (runBrowserSerpPath soft-fails if Oasis is missing — V-OUT-7/34).
       ready = true;
     } else if (this.cfg.fallback === "browser") {
       ready = serpReady;
       if (!ready) {
         unavailableReason = [
           primary.reason,
-          this.serpUnavailableReason(
-            this.cfg.serpBrowserEngine,
-            obscura.installHint,
-            runtime.installHint,
-          ),
+          this.serpUnavailableReason(this.cfg.serpBrowserEngine),
         ]
           .filter(Boolean)
           .join("; ");
@@ -432,10 +405,8 @@ export class WebSearchService {
       extractBackend: this.cfg.extractBackend,
       serpBrowserEngine: this.cfg.serpBrowserEngine,
       effectiveExtractBackend: effectiveExtract,
-      browserRuntime: readiness.chromiumReady ? "ready" : "missing",
-      browserInstallHint: runtime.installHint,
-      obscuraRuntime: readiness.obscuraReady ? "ready" : "missing",
-      obscuraInstallHint: obscura.installHint,
+      oasisRuntime: readiness.oasisReady === true ? "ready" : "missing",
+      oasisInstallHint: oasis.installHint,
       ...(effectiveSerp ? { effectiveSerpBrowserEngine: effectiveSerp } : {}),
     };
     if (this.cfg.updatedAt && this.cfg.updatedAt !== new Date(0).toISOString()) {
@@ -473,18 +444,9 @@ export class WebSearchService {
   }
 
   private async waitForHeadlessSerpIfInstalling(
-    origin: "attended" | "unattended",
+    _origin: "attended" | "unattended",
   ): Promise<import("./engine-auto.js").EngineReadiness> {
-    const maxMs = origin === "attended" ? 90_000 : 0;
-    if (maxMs <= 0) return (await this.resolveHeadlessSerpReadiness()).readiness;
-    const deadline = Date.now() + maxMs;
-    while (Date.now() < deadline) {
-      const snap = await this.resolveHeadlessSerpReadiness();
-      if (snap.ready) return snap.readiness;
-      const st = this.obscuraInstallStatus?.();
-      if (st?.obscuraRuntime !== "downloading") break;
-      await new Promise((r) => setTimeout(r, 2000));
-    }
+    // Oasis is an npm dependency; there is no background installer to wait for.
     return (await this.resolveHeadlessSerpReadiness()).readiness;
   }
 
@@ -523,17 +485,9 @@ export class WebSearchService {
   }
 
   private serpUnavailableReason(
-    choice: SerpBrowserEngineChoice,
-    obscuraHint: string,
-    chromeHint: string,
+    _choice: SerpBrowserEngineChoice,
   ): string {
-    if (choice === "obscura") {
-      return `Browser SERP needs Obscura on the daemon host — ${obscuraHint}`;
-    }
-    if (choice === "chromium") {
-      return `Browser SERP needs Chromium on the daemon host — ${chromeHint}`;
-    }
-    return `Browser SERP needs Obscura or Chromium — Obscura: ${obscuraHint}; Chromium: ${chromeHint}`;
+    return "Browser SERP needs Oasis on the daemon host — start the daemon with --experimental-vm-modules and install @oasiswww/browser";
   }
 
   /** Catalogue gate for web_research — Design §9.5f.3. */
@@ -771,7 +725,7 @@ export class WebSearchService {
       extractFetch?: import("./web-extract.js").WebExtractFetch;
       /** Effective dig backend override (tests). */
       extractBackend?: EffectiveExtractBackend;
-      obscuraRunner?: import("./web-extract.js").WebExtractObscuraRunner;
+      oasisRunner?: import("./web-extract.js").WebExtractOasisRunner;
     } = {},
   ): Promise<string> {
     const gate = await this.researchReadyInfo();
@@ -801,9 +755,9 @@ export class WebSearchService {
     }> = [];
     const toDig = links.slice(0, digDepth);
     const extractOpts = {
-      softFailMissingObscura: true as const,
+      softFailMissingOasis: true as const,
       ...(opts.extractFetch ? { fetchImpl: opts.extractFetch } : {}),
-      ...(opts.obscuraRunner ? { obscuraRunner: opts.obscuraRunner } : {}),
+      ...(opts.oasisRunner ? { oasisRunner: opts.oasisRunner } : {}),
     };
     for (const hit of toDig) {
       if (!hit.url || typeof hit.url !== "string") continue;
@@ -821,12 +775,11 @@ export class WebSearchService {
           error?: string;
           backend?: WebExtractBackend;
         };
-        // Auto prefer Obscura: if binary races away after resolve, fall back to fetch.
+        // Auto prefer Oasis: if its runtime races away after resolve, fall back to fetch.
         if (
-          extracted.error === "obscura_missing" &&
+          extracted.error === "oasis_missing" &&
           this.cfg.extractBackend === "auto" &&
-          extractBackend === "obscura" &&
-          !opts.obscuraRunner
+          extractBackend === "oasis"
         ) {
           extracted = JSON.parse(
             await runWebExtract(
@@ -921,8 +874,6 @@ export class WebSearchService {
     }
 
     const engines = orderSerpEnginesForQuery(query, this.cfg.browserEngines);
-    const runtime = await probeBrowserRuntime();
-    const obscura = await probeObscuraRuntime();
     if (!opts.browserFetchHtml) {
       const readiness = await this.waitForHeadlessSerpIfInstalling(origin);
       const effectiveSerp = resolveSerpBrowserEngine(
@@ -930,15 +881,7 @@ export class WebSearchService {
         readiness,
       );
       if (!isHeadlessEngineReady(effectiveSerp, readiness)) {
-        const reason = this.serpUnavailableReason(
-          this.cfg.serpBrowserEngine,
-          obscura.installHint,
-          runtime.installHint,
-        );
-        const installing = this.obscuraInstallStatus?.().obscuraRuntime === "downloading";
-        const fbErr = installing
-          ? "obscura_install_in_progress: retry web_search after install finishes (Connections → Web search)"
-          : reason;
+        const fbErr = this.serpUnavailableReason(this.cfg.serpBrowserEngine);
         const hint = webSearchEmptyHint("runtime_missing", fbErr);
         return stampSearchTiming(
           {
@@ -983,7 +926,7 @@ export class WebSearchService {
       query,
       count,
       engines,
-      serpBrowserEngine: effectiveSerp ?? "chromium",
+      serpBrowserEngine: effectiveSerp ?? "oasis",
       plainFetch: this.fetchImpl,
       waitSerpRateLimit: origin === "attended",
       ...(opts.browserFetchHtml ? { fetchHtml: opts.browserFetchHtml } : {}),

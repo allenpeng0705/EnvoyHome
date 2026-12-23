@@ -1,5 +1,7 @@
 # Peer memory systems — comparative analysis
 
+> Historical research snapshot. Engine names retired by the 2026-12-23 Oasis migration may appear; current behavior is defined by the Design and `docs/oasis-browser.md`.
+
 **Status:** Research (non-normative). Feeds [`../EnvoyHome-Memory-Design.md`](../EnvoyHome-Memory-Design.md).  
 **Peers:** OpenClaw, Hermes, OpenHuman, HomeClaw.  
 **Method:** Extract → fitness for EnvoyHome → adopt / adapt / invent / reject.  

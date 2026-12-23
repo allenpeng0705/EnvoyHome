@@ -100,6 +100,35 @@ credential-deny / resume-permissions): daemon typecheck + `harness-contract` /
 packagers unchanged — `build-desktop.sh` / `build-desktop.ps1` still fetch-peers
 → peers-check → `stage-desktop-bundle.mjs` (which reads this pin).
 
+### Oasis browser runtime
+
+The managed `browser` tool runs on **Oasis** (`@oasiswww/browser`, pinned exactly in
+`packages/daemon/package.json`) — Chromium, Obscura and Playwright are not part of
+the desktop package. Oasis supports **macOS arm64** and **Windows x64** only.
+
+- `pnpm install` brings `@oasiswww/browser` plus the matching optional native
+  package (`browser-darwin-arm64` / `browser-win32-x64`) into the workspace.
+- `scripts/stage-desktop-bundle.mjs` verifies both are in the staged daemon
+  `node_modules` (`checkStagedOasis()`), and fails on unsupported
+  platform/arch. Both `build-desktop.sh` and `build-desktop.ps1` call staging.
+- The Tauri launcher passes `--experimental-vm-modules` to the daemon.
+- macOS signing scripts include `.node` and `oasis-*` native helpers.
+- Linux staging is not supported by the Oasis runtime (the build fails with the
+  unsupported-platform message).
+
+To bump Oasis, run **`pnpm oasis:update <version>`** from the repo root. It pins the exact
+version in `packages/daemon/package.json`, updates `pnpm-lock.yaml`, builds the daemon,
+runs the live Oasis suite, and optionally restages the desktop bundle (`--stage`).
+Use `--dry-run` to preview, `--latest` to read the registry version, `--no-test` to
+skip tests. Commit `packages/daemon/package.json` and `pnpm-lock.yaml`, then rebuild
+the desktop installer for the target host.
+
+To pin the newest Oasis as part of the packaging run itself, set
+**`ENVOYHOME_OASIS_UPDATE=latest`** (or an exact version) for either
+`build-desktop.sh` or `build-desktop.ps1`. The build script then runs the same
+updater before staging (tests included) and builds the new pin; without the variable
+packaging uses the committed lockfile.
+
 ### Push credentials (optional for packaging)
 
 Put `push-config.json`, `AuthKey_*.p8`, and `serviceAccountKey.json` at the

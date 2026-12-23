@@ -28,11 +28,6 @@
 # resources/push/. Default REQUIRE_PUSH_CREDENTIALS=1 — build fails if those
 # secrets are missing. Set REQUIRE_PUSH_CREDENTIALS=0 to package without push.
 #
-# Obscura (Design §9.5f Stage D): stage fetches the pinned host binary into
-# resources/obscura/ (scripts/fetch-obscura.mjs). Release builds fail if the
-# CLI is missing. Set ENVOYHOME_SKIP_OBSCURA=1 only for local debug packaging.
-# Force re-download: ENVOYHOME_OBSCURA_FORCE=1. All platforms: pnpm obscura:fetch:all
-# After an Obscura catalog pin bump, delete stale vendor/obscura/archives/* or use FORCE=1
 # (old zip sha256 mismatch otherwise fails fetch — vendor cache auto-refreshes on mismatch).
 #
 # Apple Developer ID + notarization is **required** for macOS DMG (Gatekeeper):
@@ -43,6 +38,9 @@
 #   sign-macos-app-bundle.sh → DMG + notarize. Guide: ../EnvoyMesh/docs/macos-mirror-signing.md
 #   Set TAURI_DEFER_APP_SIGN=0 to let Tauri codesign the .app inline instead.
 #
+# Optional Oasis refresh at package time: ENVOYHOME_OASIS_UPDATE=latest (or an exact
+# version) runs scripts/update-oasis.mjs before staging — pins package.json + pnpm-lock,
+# builds and tests Oasis. Default: use the committed pin.
 # Final installers are always copied to the **repo-root** release folder
 # (same convention as ../EnvoyMesh + ../EnvoyCoder EnvoyDev):
 #   release/envoyhome-desktop-{version}-macos-{arch}.dmg
@@ -292,18 +290,29 @@ if ! node "$ROOT/scripts/peers-check.mjs"; then
   fi
 fi
 
-echo "[2/4] Staging Node runtime + packaged daemon + Obscura…"
+echo "[2/4] Staging Node runtime + packaged daemon…"
 # Tool contracts (and other new package.json deps) need a fresh link after pull.
 echo "  pnpm install (workspace links)…"
 if ! (cd "$ROOT" && pnpm install); then
   echo "error: pnpm install failed. From the EnvoyHome root fix the error above, then re-run." >&2
   exit 1
 fi
+# Optional: pin the newest/requested Oasis in package.json + pnpm-lock before staging.
+if [ -n "${ENVOYHOME_OASIS_UPDATE:-}" ]; then
+  echo "  Updating pinned Oasis SDK (${ENVOYHOME_OASIS_UPDATE})…"
+  OASIS_UPDATE_ARGS=()
+  case "${ENVOYHOME_OASIS_UPDATE}" in
+    latest|1) OASIS_UPDATE_ARGS+=(--latest) ;;
+    *) OASIS_UPDATE_ARGS+=("${ENVOYHOME_OASIS_UPDATE}") ;;
+  esac
+  if ! node "$ROOT/scripts/update-oasis.mjs" "${OASIS_UPDATE_ARGS[@]}"; then
+    echo "error: Oasis update failed (see messages above)." >&2
+    exit 1
+  fi
+fi
 if ! node "$ROOT/scripts/stage-desktop-bundle.mjs"; then
   echo "error: stage-desktop-bundle.mjs failed (see messages above)." >&2
   echo "  If harness-host cannot find 'zod': pnpm install" >&2
-  echo "  Obscura retry: pnpm obscura:fetch" >&2
-  echo "  Obscura skip (debug only): ENVOYHOME_SKIP_OBSCURA=1" >&2
   exit 1
 fi
 
@@ -331,34 +340,6 @@ if [ -f "$ROOT/apps/desktop/src-tauri/resources/push/push-config.json" ]; then
     echo "warning: resources/push/push-config.json present but no AuthKey_*.p8 beside it" >&2
   fi
 fi
-# Obscura CLI (Stage D) — required for release unless explicitly skipped.
-# Tauri bundles resources/obscura/** via tauri.conf.bundle.json.
-OBSCURA_BIN=""
-if [ -f "$ROOT/apps/desktop/src-tauri/resources/obscura/obscura" ]; then
-  OBSCURA_BIN="$ROOT/apps/desktop/src-tauri/resources/obscura/obscura"
-elif [ -f "$ROOT/apps/desktop/src-tauri/resources/obscura/obscura.exe" ]; then
-  OBSCURA_BIN="$ROOT/apps/desktop/src-tauri/resources/obscura/obscura.exe"
-fi
-if [ "${ENVOYHOME_SKIP_OBSCURA:-}" = "1" ]; then
-  echo "warning: ENVOYHOME_SKIP_OBSCURA=1 — installer will not embed Obscura" >&2
-elif [ -z "$OBSCURA_BIN" ]; then
-  echo "error: staging did not produce resources/obscura/obscura (or obscura.exe)" >&2
-  echo "  Obscura is required in the desktop package (Design §9.5f Stage D)." >&2
-  echo "  Fix: pnpm obscura:fetch && re-run ./scripts/build-desktop.sh" >&2
-  echo "  Force: ENVOYHOME_OBSCURA_FORCE=1 pnpm obscura:fetch" >&2
-  echo "  Skip (debug only): ENVOYHOME_SKIP_OBSCURA=1" >&2
-  exit 1
-elif [ ! -x "$OBSCURA_BIN" ] && [[ "$OBSCURA_BIN" != *.exe ]]; then
-  echo "error: Obscura binary exists but is not executable: $OBSCURA_BIN" >&2
-  echo "  Fix: chmod +x \"$OBSCURA_BIN\"" >&2
-  exit 1
-else
-  echo "  ✓ Obscura bundled: ${OBSCURA_BIN#"$ROOT/"}"
-  if [ -f "$ROOT/apps/desktop/src-tauri/resources/obscura/OBSCURA_VERSION" ]; then
-    echo "    pin: $(head -n1 "$ROOT/apps/desktop/src-tauri/resources/obscura/OBSCURA_VERSION" | tr -d '[:space:]')"
-  fi
-fi
-
 if [ "${TARGET}" = "macos" ]; then
   require_apple_signing_env
   if [ "${ENVOYHOME_SIGN_STAGED_RESOURCES:-0}" = "1" ]; then

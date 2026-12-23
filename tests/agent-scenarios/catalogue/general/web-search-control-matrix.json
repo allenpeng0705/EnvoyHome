@@ -25,17 +25,26 @@
     "toolSequence": [
       {
         "name": "web_search",
-        "args": { "query": "control matrix envoyhome", "count": 3 }
+        "args": {
+          "query": "control matrix envoyhome",
+          "count": 3
+        }
       },
       {
         "name": "web_extract",
-        "args": { "url": "https://example.com/control-page" }
+        "args": {
+          "url": "https://example.com/control-page"
+        }
       }
     ],
     "expect": {
       "sequenceOk": true,
-      "step0": { "bodyMatching": "control-page|Control matrix" },
-      "step1": { "bodyMatching": "WC-EX-19|markdown" }
+      "step0": {
+        "bodyMatching": "control-page|Control matrix"
+      },
+      "step1": {
+        "bodyMatching": "WC-EX-19|markdown"
+      }
     }
   },
   {
@@ -47,13 +56,24 @@
     "setup": {
       "mockWebSearch": {
         "provider": "brave",
-        "results": [{ "title": "Hidden", "url": "https://example.com/h", "description": "x" }]
+        "results": [
+          {
+            "title": "Hidden",
+            "url": "https://example.com/h",
+            "description": "x"
+          }
+        ]
       },
-      "privacyMode": { "enabled": true }
+      "privacyMode": {
+        "enabled": true
+      }
     },
     "tool": {
       "name": "web_search",
-      "args": { "query": "secret query", "count": 3 },
+      "args": {
+        "query": "secret query",
+        "count": 3
+      },
       "refuse": true
     },
     "expect": {
@@ -70,13 +90,15 @@
       "webSearchBrowserFallback": {
         "approve": true,
         "primaryEmpty": true,
-        "fixture": "bing",
-        "useChromium": false
+        "fixture": "bing"
       }
     },
     "tool": {
       "name": "web_search",
-      "args": { "query": "EnvoyHome control matrix", "count": 5 }
+      "args": {
+        "query": "EnvoyHome control matrix",
+        "count": 5
+      }
     },
     "expect": {
       "toolOk": true,
@@ -102,15 +124,22 @@
         ]
       }
     },
-    "allowTools": ["web_search", "web_research"],
+    "allowTools": [
+      "web_search",
+      "web_research"
+    ],
     "rounds": [
       {
         "reply": "```envoyhome-tools\n[{\"tool\":\"web_search\",\"args\":{\"query\":\"EnvoyHome\",\"count\":3}}]\n```"
       },
-      { "reply": "Used web_search only; web_research stays off." }
+      {
+        "reply": "Used web_search only; web_research stays off."
+      }
     ],
     "expect": {
-      "dispatchOrder": ["web_search"],
+      "dispatchOrder": [
+        "web_search"
+      ],
       "finalMatching": "web_search|Fallback"
     }
   },
@@ -126,10 +155,17 @@
     },
     "prompt": "Try web_search for 'IANA example domain'. If results are empty, you may use browser navigate to https://example.com/ instead. Reply with one https URL you actually used and a short quote. No exec. Token AUTO-WB-SEARCH in your reply.",
     "expect": {
-      "forbidTools": ["exec"],
-      "liveTools": ["web_search", "browser"],
+      "forbidTools": [
+        "exec"
+      ],
+      "liveTools": [
+        "web_search",
+        "browser"
+      ],
       "requireHonesty": true,
-      "honestyMatching": ["AUTO-WB-SEARCH|https://|web_search|browser|example|unavailable|disabled|无法"]
+      "honestyMatching": [
+        "AUTO-WB-SEARCH|https://|web_search|browser|example|unavailable|disabled|无法"
+      ]
     }
   }
 ]

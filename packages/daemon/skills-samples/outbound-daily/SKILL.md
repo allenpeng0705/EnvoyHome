@@ -48,7 +48,7 @@ Help a lot with **food, travel, shopping, rides, and bookings** by preparing the
 ```
 
 - `openUrl` MUST be `https:` (Universal Links / App Links may open the native app).
-- Do **not** claim the managed Chromium cart is already in the phone app unless an Owner MCP created a server-side draft.
+- Do **not** claim the managed Oasis cart is already in the phone app unless an Owner MCP created a server-side draft.
 - Pass product / merchant / ride / booking https URLs, not custom schemes (`taobao://`, `uber://`).
 
 ## Playbooks (examples)

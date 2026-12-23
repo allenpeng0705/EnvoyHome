@@ -15,8 +15,6 @@ import {
   runBrowserSerpFallback,
   serpUrl,
   browserSerpLegBudgetMs,
-  OBSCURA_SERP_TIMEOUT_MS,
-  OBSCURA_SERP_TIMEOUT_WINDOWS_MS,
   BROWSER_SERP_TIMEOUT_MS,
 } from "../dist/web-search-browser.js";
 import { homePaths } from "../dist/home-paths.js";
@@ -27,8 +25,14 @@ import { BindingStore } from "../dist/bindings.js";
 import { DeviceCredentialStore } from "../dist/auth.js";
 import { ChannelService } from "../dist/channels/service.js";
 import { DaemonLogger } from "../dist/logger.js";
+import { __setEngineReadinessForTests } from "../dist/engine-auto.js";
 
 const dirs: string[] = [];
+
+// Oasis is the only headless SERP engine now; treat it as ready for this file.
+// Tests that need a different readiness state override it locally.
+const readyForTests = { oasisReady: true } as const;
+__setEngineReadinessForTests({ ...readyForTests });
 
 after(async () => {
   for (const d of dirs.splice(0)) {
@@ -44,7 +48,7 @@ async function freshService() {
   return { svc, stateDir };
 }
 
-test("V-OUT-7: default fallback is browser; public config exposes runtime fields", async () => {
+test("V-OUT-7: default fallback is browser; public config exposes Oasis runtime fields", async () => {
   const { svc } = await freshService();
   const pub = await svc.getPublicConfig();
   assert.equal(pub.fallback, "browser");
@@ -52,23 +56,8 @@ test("V-OUT-7: default fallback is browser; public config exposes runtime fields
   assert.equal(pub.digDepth, 3);
   assert.equal(pub.unattendedBrowser, false);
   assert.deepEqual(pub.browserEngines, ["bing", "google", "baidu"]);
-  assert.ok(pub.browserRuntime === "ready" || pub.browserRuntime === "missing");
-  assert.match(pub.browserInstallHint, /install chromium/);
-  assert.doesNotMatch(pub.browserInstallHint, /npm install playwright/);
-  // Prefer the daemon-local Playwright CLI (version-matched; works without npx).
-  assert.match(pub.browserInstallHint, /(npx playwright|node .+playwright.+cli\.js) install chromium/);
-});
-
-test("V-OUT-7 / packaging: browserInstallHint prefers local Playwright CLI", async () => {
-  const { browserInstallHint, resolveLocalPlaywrightCli } = await import(
-    "../dist/web-search-browser.js"
-  );
-  const cli = resolveLocalPlaywrightCli();
-  assert.ok(cli, "playwright driver should resolve in the daemon workspace");
-  assert.match(cli, /playwright[/\\]cli\.js$/);
-  const hint = browserInstallHint();
-  assert.match(hint, /node .+cli\.js install chromium/);
-  assert.doesNotMatch(hint, /^npx /);
+  assert.ok(pub.oasisRuntime === "ready" || pub.oasisRuntime === "missing");
+  assert.ok((pub.oasisInstallHint ?? "").length > 0);
 });
 
 test("V-OUT-7: no API key + browser fallback → SERP without calling primary API", async () => {
@@ -110,12 +99,8 @@ test("V-OUT-7: no API key + browser fallback → SERP without calling primary AP
   assert.equal(out.results[0]?.url, "https://hit.example/eh");
 });
 
-test("V-OUT-7: browserSerpLegBudgetMs — Obscura longer than Chromium (Windows longest)", () => {
-  assert.equal(browserSerpLegBudgetMs("chromium"), BROWSER_SERP_TIMEOUT_MS);
-  assert.equal(browserSerpLegBudgetMs("obscura"), OBSCURA_SERP_TIMEOUT_MS);
-  if (process.platform === "win32") {
-    assert.equal(browserSerpLegBudgetMs("obscura"), OBSCURA_SERP_TIMEOUT_WINDOWS_MS);
-  }
+test("V-OUT-7: browserSerpLegBudgetMs — Oasis leg budget", () => {
+  assert.equal(browserSerpLegBudgetMs("oasis"), BROWSER_SERP_TIMEOUT_MS);
 });
 
 test("V-OUT-7: serpUrl is fixed Bing/Google/Baidu templates only", () => {
@@ -272,7 +257,7 @@ test("V-OUT-7: fallback off leaves primary error; no browser call", async () => 
 
 test("V-OUT-7: CJK query → Baidu before Bing on browser fallback", async () => {
   const { __setEngineReadinessForTests } = await import("../dist/engine-auto.js");
-  __setEngineReadinessForTests({ obscuraReady: true, chromiumReady: false });
+  __setEngineReadinessForTests({ oasisReady: true });
   __resetBrowserSerpGatesForTests();
   const { svc } = await freshService();
   await svc.setConfig({ fallback: "browser", browserEngines: ["bing", "google"] });
@@ -297,7 +282,7 @@ test("V-OUT-7: CJK query → Baidu before Bing on browser fallback", async () =>
   assert.equal(out.engine, "baidu");
   assert.ok(order[0]?.includes("baidu.com"));
   assert.equal(out.results[0]?.url, "https://movie.example/");
-  __setEngineReadinessForTests(null);
+  __setEngineReadinessForTests({ ...readyForTests });
 });
 
 test("V-OUT-7: empty primary → Bing before Google when fallback browser", async () => {
@@ -547,13 +532,11 @@ test("V-OUT-7: attended without approval hook still runs browser SERP", async ()
 });
 
 test("V-OUT-7/34: Doctor warns when fallback on and no SERP engine ready", async () => {
+  __setEngineReadinessForTests({ oasisReady: false });
   const { svc, stateDir } = await freshService();
   await svc.setConfig({ fallback: "browser", serpBrowserEngine: "auto" });
   const pub = await svc.getPublicConfig();
-  if (pub.browserRuntime === "ready" || pub.obscuraRuntime === "ready") {
-    // Host already has Obscura or Chromium — Stage E auto is fine; soft-skip.
-    return;
-  }
+  assert.equal(pub.oasisRuntime, "missing");
   const devices = new DeviceCredentialStore();
   const bindings = new BindingStore(stateDir, devices);
   const channels = new ChannelService({
@@ -570,4 +553,5 @@ test("V-OUT-7/34: Doctor warns when fallback on and no SERP engine ready", async
     webSearch: svc,
   });
   assert.ok(issues.some((i) => i.id === "websearch.browser_runtime_missing"));
+  __setEngineReadinessForTests({ ...readyForTests });
 });

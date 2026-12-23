@@ -45,9 +45,6 @@ importers:
       esbuild:
         specifier: ^0.25.0
         version: 0.25.12
-      playwright:
-        specifier: ^1.51.0
-        version: 1.64.0
       vite:
         specifier: ^6.4.6
         version: 6.4.6(@types/node@26.6.5)(yaml@2.9.1)
@@ -145,6 +142,9 @@ importers:
       '@libp2p/interface':
         specifier: 3.2.2
         version: 3.2.2
+      '@oasiswww/browser':
+        specifier: 0.1.0-prealpha.7
+        version: 0.1.0-prealpha.7
       '@resvg/resvg-js':
         specifier: ^2.6.2
         version: 2.6.2
@@ -163,9 +163,6 @@ importers:
       pdfkit:
         specifier: ^0.20.2
         version: 0.20.2
-      playwright:
-        specifier: ^1.51.0
-        version: 1.64.0
       pptxgenjs:
         specifier: ^3.12.0
         version: 3.12.0
@@ -726,6 +723,28 @@ packages:
   '@noble/hashes@2.4.0':
     resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
     engines: {node: '>= 20.19.0'}
+
+  '@oasiswww/browser-darwin-arm64@0.1.0-prealpha.5':
+    resolution: {integrity: sha512-VTvFg6SYPUqfiuxCNVphOtfUjhgBmDabuSPxsWrXFD7r95bk4fD77Cy+5bxSWQPAlkOXy1hRSwBmkLpjDDw9yw==}
+    engines: {node: '>=22.12.0'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@oasiswww/browser-win32-x64@0.1.0-prealpha.5':
+    resolution: {integrity: sha512-Q4Jmf0CS7N/rzhC0hcYn2xN87ATe6gCPkmzWhGQcIheqiiPgyENhbNdSU7XmQPsSNJOkAXmIr30hcYjLpb7kew==}
+    engines: {node: '>=22.12.0'}
+    cpu: [x64]
+    os: [win32]
+
+  '@oasiswww/browser@0.1.0-prealpha.7':
+    resolution: {integrity: sha512-qsvtZrepZFA/Baofhbmo6rWQgGbB6R1wUNNvs2c57pT8DneXuNgbycot8CzsDblculJtAPMeOb1jSnngiabujQ==}
+    engines: {node: '>=22.12.0'}
+    hasBin: true
+    peerDependencies:
+      xslt-polyfill: ^1.0.37
+    peerDependenciesMeta:
+      xslt-polyfill:
+        optional: true
 
   '@resvg/resvg-js-android-arm-eabi@2.6.2':
     resolution: {integrity: sha512-FrJibrAk6v29eabIPgcTUMPXiEz8ssrAk7TXxsiZzww9UTQ1Z5KAbFJs+Z0Ez+VZTYgnE5IQJqBcoSiMebtPHA==}
@@ -1595,6 +1614,10 @@ packages:
   end-of-stream@1.4.5:
     resolution: {integrity: sha512-ooEGc6HP26xXq/N+GCGOT0JKCLDGrq2bQUZrQ7gyrJiZANJ/8YDTxTpQBXGMn+WbIQXNVpyWymm7KYVICQnyOg==}
 
+  entities@8.0.0:
+    resolution: {integrity: sha512-zwfzJecQ/Uej6tusMqwAqU/6KL2XaB2VZ2Jg54Je6ahNBGNH6Ek6g3jjNCF0fG9EWQKGZNddNjU5F1ZQn/sBnA==}
+    engines: {node: '>=20.19.0'}
+
   entities@8.1.0:
     resolution: {integrity: sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA==}
     engines: {node: '>=20.19.0'}
@@ -2222,16 +2245,6 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
-  playwright-core@1.64.0:
-    resolution: {integrity: sha512-T9r+MZkTECl2+oUcZ26YgZzTrYidTsIhYYkJix+6iDOymOb1FB2RLLSOxRGnZGv5DStt+aduIVbt+E8WygXYpg==}
-    engines: {node: '>=20'}
-    hasBin: true
-
-  playwright@1.64.0:
-    resolution: {integrity: sha512-kVzTnYFYEyQ9RGzBjNCd2+yEqWmVbxl3AHPynv3qQ6JTjv4a+kwRcnqQwIpuP3NnrnIrE/Q6wWAIAvMfIE2/Yg==}
-    engines: {node: '>=20'}
-    hasBin: true
-
   png-js@2.0.0:
     resolution: {integrity: sha512-GdzJuUMc6ZSpxFJWVxtOH1bzYHym+TOnveqUjb+VJIbZWbZzyiRGFiKhbiielfpYbgMlhHVhsJ0FTazfuRFkMA==}
 
@@ -2244,6 +2257,9 @@ packages:
 
   points-on-path@0.2.1:
     resolution: {integrity: sha512-25ClnWWuw7JbWZcgqY/gJ4FQWadKxGWk+3kR/7kD0tCaDtPPMj7oHu2ToLaVhfpnHrZzYby2w6tUA0eOIuUg8g==}
+
+  polygon-clipping@0.15.7:
+    resolution: {integrity: sha512-nhfdr83ECBg6xtqOAJab1tbksbBAOMUltN60bU+llHVOL0e5Onm1WpAXXWXVB39L8AJFssoIhEVuy/S90MmotA==}
 
   possible-typed-array-names@1.1.0:
     resolution: {integrity: sha512-/+5VFTchJDoVj3bhoqi6UeymcD00DAwb1nJwamzPvHEszJ4FpF6SNNbUbOS8yI56qHzdV8eK0qEfOSiodkTdxg==}
@@ -2452,6 +2468,10 @@ packages:
   source-map-js@1.3.0:
     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
     engines: {node: '>=6.0.0'}
+
+  splaytree@3.2.4:
+    resolution: {integrity: sha512-8Fy9uIWy1HeLj+z3P9miHqxFjKGP5UFWgoaS9SsXv3Eto6MQWU7iReJX4asWCITAUMe0RQMh9irmksob+nTskw==}
+    engines: {node: '>=18.20 || >=20'}
 
   split2@4.2.0:
     resolution: {integrity: sha512-UcjcJOWknrNkF6PLX83qcHM6KHgVKNkV62Y8a5uYDVv9ydGQVwAHMKqHdJje1VTWpljG0WYpCDhrCdAOYH4TWg==}
@@ -3111,6 +3131,26 @@ snapshots:
   '@noble/hashes@1.8.0': {}
 
   '@noble/hashes@2.4.0': {}
+
+  '@oasiswww/browser-darwin-arm64@0.1.0-prealpha.5':
+    optional: true
+
+  '@oasiswww/browser-win32-x64@0.1.0-prealpha.5':
+    optional: true
+
+  '@oasiswww/browser@0.1.0-prealpha.7':
+    dependencies:
+      entities: 8.0.0
+      parse5: 8.0.1
+      polygon-clipping: 0.15.7
+      saxes: 6.0.0
+      ws: 8.22.0
+    optionalDependencies:
+      '@oasiswww/browser-darwin-arm64': 0.1.0-prealpha.5
+      '@oasiswww/browser-win32-x64': 0.1.0-prealpha.5
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
 
   '@resvg/resvg-js-android-arm-eabi@2.6.2':
     optional: true
@@ -3997,6 +4037,8 @@ snapshots:
     dependencies:
       once: 1.4.0
 
+  entities@8.0.0: {}
+
   entities@8.1.0: {}
 
   entities@9.0.0: {}
@@ -4787,12 +4829,6 @@ snapshots:
 
   picomatch@4.0.7: {}
 
-  playwright-core@1.64.0: {}
-
-  playwright@1.64.0:
-    dependencies:
-      playwright-core: 1.64.0
-
   png-js@2.0.0:
     dependencies:
       fflate: 0.8.3
@@ -4805,6 +4841,11 @@ snapshots:
     dependencies:
       path-data-parser: 0.1.0
       points-on-curve: 0.2.0
+
+  polygon-clipping@0.15.7:
+    dependencies:
+      robust-predicates: 3.0.3
+      splaytree: 3.2.4
 
   possible-typed-array-names@1.1.0: {}
 
@@ -5070,6 +5111,8 @@ snapshots:
   source-map-js@1.2.2: {}
 
   source-map-js@1.3.0: {}
+
+  splaytree@3.2.4: {}
 
   split2@4.2.0: {}
 

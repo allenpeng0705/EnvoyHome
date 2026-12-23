@@ -878,7 +878,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get browserControlLede =>
-      'ホーム PC の管理ブラウザ（Auto は Obscura 優先、なければ Chromium）、または個人 Chrome / リモート CDP を接続。既定はオフ。';
+      'Control a managed browser on the home computer (managed engine: Oasis), or attach personal Chrome / remote CDP. Off by default.';
 
   @override
   String get browserControlDaemonHostNote =>
@@ -979,7 +979,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get webSearchBrowserPrimaryHint =>
-      'デーモンホストのヘッドレスエンジンで Bing/Google/Baidu を直接検索（Obscura 準備済みなら Obscura、そうでなければ Chromium）。有人チャットは検索前に毎回確認。';
+      'Searches Bing/Google/Baidu directly in the daemon host headless engine (Oasis). Attended chats ask once before each search.';
 
   @override
   String get webSearchDaemonHostNote =>
@@ -1035,67 +1035,21 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get webSearchExtractBackendAuto =>
-      '自動（Obscura 準備済みなら Obscura、そうでなければ HTTP 取得）';
+      '自動（Oasis 準備済みなら Oasis、そうでなければ HTTP 取得）';
 
   @override
   String get webSearchExtractBackendFetch => 'HTTP 取得';
 
   @override
-  String get webSearchExtractBackendObscura => 'Obscura（JS レンダリング Markdown）';
-
-  @override
   String get webSearchExtractBackendHint =>
-      '自動はデーモンホストに Obscura があれば優先、そうでなければはプレーン HTTP 取得。';
+      '自動はデーモンホストに Oasis があれば優先、そうでなければはプレーン HTTP 取得。';
 
   @override
   String get webSearchEffectiveExtract => '現在有効な深掘りバックエンド';
 
   @override
-  String get webSearchObscuraReady => 'デーモンホストで Obscura 準備完了';
-
-  @override
-  String get webSearchObscuraMissing => 'デーモンホストに Obscura 未インストール';
-
-  @override
-  String get webSearchObscuraInstallHintNote =>
-      'インストールはデーモンを動かすホーム PC で行われます（このスマホではありません）。下のボタンで開始できます。';
-
-  @override
-  String get webSearchObscuraDownloading => 'デーモンホストで Obscura をダウンロード中…';
-
-  @override
-  String get webSearchObscuraFailed => 'デーモンホストでの Obscura インストールに失敗';
-
-  @override
-  String get webSearchObscuraDownloadingNote =>
-      'EnvoyHome ホストでダウンロード中。状態を更新するか、デスクトップの接続を開いてください。';
-
-  @override
-  String get webSearchObscuraFailedNote =>
-      'インストールが完了していません — インストールを再試行してください。';
-
-  @override
-  String get webSearchObscuraInstall => 'ホストに Obscura をインストール';
-
-  @override
-  String get webSearchObscuraCancel => 'ダウンロードをキャンセル';
-
-  @override
-  String get webSearchObscuraRefresh => '状態を更新';
-
-  @override
-  String get webSearchObscuraNotNow => '後で';
-
-  @override
-  String get webSearchObscuraInstallFailed => 'Obscura のインストールに失敗';
-
-  @override
-  String get webSearchObscuraInstallStarted =>
-      'デーモンホストで Obscura のインストールを開始しました。';
-
-  @override
   String get webSearchNotReadyOwnerHint =>
-      '下で Obscura をインストール（または下の Chromium）、またはブラウザフォールバックをオフにして DuckDuckGo のみに。';
+      'Oasis is not ready on the daemon host. Check the daemon logs or reinstall the desktop app, or turn off browser fallback to use DuckDuckGo only.';
 
   @override
   String get webSearchNotReadyMemberHint =>
@@ -1105,18 +1059,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get webSearchSerpBrowserEngine => 'ブラウザ SERP エンジン';
 
   @override
-  String get webSearchSerpBrowserEngineAuto =>
-      '自動（Obscura 準備済みなら Obscura、そうでなければ Chromium）';
-
-  @override
-  String get webSearchSerpBrowserEngineChromium => 'Chromium';
-
-  @override
-  String get webSearchSerpBrowserEngineObscura => 'Obscura';
+  String get webSearchSerpBrowserEngineAuto => 'Auto (Oasis)';
 
   @override
   String get webSearchSerpBrowserEngineHint =>
-      '自動は Bing/Google/Baidu に Obscura を優先、次に Playwright Chromium。';
+      'Oasis fetches Bing/Google/Baidu fixed search pages.';
 
   @override
   String get webSearchEffectiveSerp => '現在有効な SERP エンジン';
@@ -1125,18 +1072,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get browserControlManagedEngine => '管理ブラウザエンジン';
 
   @override
-  String get browserControlManagedEngineAuto =>
-      '自動（Obscura 準備済みなら Obscura、そうでなければ Chromium）';
-
-  @override
-  String get browserControlManagedEngineChromium => 'Chromium';
-
-  @override
-  String get browserControlManagedEngineObscura => 'Obscura';
+  String get browserControlManagedEngineAuto => 'Auto (Oasis)';
 
   @override
   String get browserControlManagedEngineHint =>
-      '自動は管理ブラウザに Obscura を優先。個人/リモートは常に実 Chrome CDP。';
+      'Managed browser uses Oasis. Personal/remote always use real Chrome CDP.';
 
   @override
   String get browserControlEffectiveManaged => '現在有効な管理エンジン';
@@ -1162,14 +1102,14 @@ class AppLocalizationsJa extends AppLocalizations {
   String get webSearchEngineBaidu => 'Baidu';
 
   @override
-  String get webSearchBrowserReady => 'デーモンホストで Playwright Chromium 準備完了';
+  String get webSearchBrowserReady => 'デーモンホストで Oasis 準備完了';
 
   @override
-  String get webSearchBrowserMissing => 'デーモンホストに Playwright Chromium 未インストール';
+  String get webSearchBrowserMissing => 'デーモンホストに Oasis 未インストール';
 
   @override
   String get webSearchInstallHintNote =>
-      'Playwright はデーモンに含まれます。EnvoyHome を動かすホーム PC（このスマホではない）で Chromium をダウンロードし、設定を開き直し；状態が未準備のままならデーモンを再起動。';
+      'Oasis is part of the daemon. No separate download is needed; check that the daemon started with --experimental-vm-modules.';
 
   @override
   String get webSearchCopyHint => 'インストールコマンドをコピー';
@@ -1768,7 +1708,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get chatGroundingRuntimeMissingHint =>
-      'EnvoyHome ホストに Obscura または Chromium をインストール（接続 → Web 検索）。';
+      'EnvoyHome ホストに Oasis または Oasis をインストール（接続 → Web 検索）。';
 
   @override
   String get chatGroundingOpenWebSearch => 'Web 検索の設定を開く';
@@ -1858,22 +1798,22 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get approvalsExecTitle => 'Shell command (sandbox)';
+  String get approvalsExecTitle => 'シェルコマンド（サンドボックス）';
 
   @override
-  String get approvalsHttpFetchTitle => 'Fetch web page (HTTPS)';
+  String get approvalsHttpFetchTitle => 'Web ページ取得（HTTPS）';
 
   @override
-  String get approvalsSandboxWriteTitle => 'Change sandbox file';
+  String get approvalsSandboxWriteTitle => 'サンドボックスファイルを変更';
 
   @override
   String approvalsDigestOnly(String digest) {
-    return 'No plain-language summary — fingerprint $digest. Deny if you do not recognize this action.';
+    return '平文の要約はありません — フィンガープリント $digest。覚えのないアクションなら拒否してください。';
   }
 
   @override
   String approvalsExecDigestOnly(String digest) {
-    return 'The model asked to run a shell command but did not show the command text (fingerprint $digest). Deny unless you expected this — web search should use web_search, not exec.';
+    return 'モデルはシェルコマンドの実行を求めましたが、コマンド本文がありません（フィンガープリント $digest）。想定外なら拒否してください — Web 検索は web_search を使うべきで exec ではありません。';
   }
 
   @override
@@ -2572,4 +2512,32 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsSetupGuideSubtitle => 'デスクトップのインストールとこのスマホのペア方法。';
+
+  @override
+  String get browserControlCookieImportHint =>
+      'Reuse an existing login: Import from Chrome reads cookies from the configured Chrome CDP endpoint. No domain filter means all valid cookies are imported.';
+
+  @override
+  String get browserControlCookieImportFromChrome => 'Import from Chrome';
+
+  @override
+  String get browserControlCookieImportConfirm =>
+      'Import cookies from your configured Chrome CDP endpoint into this account\'s managed Oasis profile? With no domain filter, all valid Chrome cookies are imported; the current Oasis session is stopped.';
+
+  @override
+  String get browserControlCookieImportDone => 'Cookies imported from Chrome.';
+
+  @override
+  String get browserControlCookieImportClear => 'Clear managed Oasis cookies';
+
+  @override
+  String get browserControlCookieImportClearConfirm =>
+      'Clear all cookies in this account\'s managed Oasis profile? This stops its current Oasis session and removes cookies from signing in inside Oasis.';
+
+  @override
+  String get browserControlCookieImportClearDone =>
+      'Managed Oasis cookies cleared.';
+
+  @override
+  String get browserControlCookieImportFailed => 'Cookie import failed.';
 }

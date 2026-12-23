@@ -329,21 +329,20 @@ test("V-OUT-29: SSRF dig URL soft-fails without aborting research", async () => 
   assert.ok(out.extracts?.some((e) => /ssrf|refused/i.test(e.error ?? "")));
 });
 
-test("V-OUT-30/34: extractBackend defaults auto; setConfig persists obscura", async () => {
+test("V-OUT-30/34: extractBackend defaults auto; setConfig persists oasis", async () => {
   const svc = await freshService();
   const pub0 = await svc.getPublicConfig();
   assert.equal(pub0.extractBackend, "auto");
-  assert.ok(pub0.obscuraInstallHint.length > 10);
-  assert.ok(pub0.obscuraRuntime === "ready" || pub0.obscuraRuntime === "missing");
+  assert.ok(pub0.oasisRuntime === "ready" || pub0.oasisRuntime === "missing");
   assert.ok(
     pub0.effectiveExtractBackend === "fetch" ||
-      pub0.effectiveExtractBackend === "obscura",
+      pub0.effectiveExtractBackend === "oasis",
   );
 
-  await svc.setConfig({ extractBackend: "obscura" });
-  assert.equal(svc.extractBackend(), "obscura");
+  await svc.setConfig({ extractBackend: "oasis" });
+  assert.equal(svc.extractBackend(), "oasis");
   const pub1 = await svc.getPublicConfig();
-  assert.equal(pub1.extractBackend, "obscura");
+  assert.equal(pub1.extractBackend, "oasis");
 
   await assert.rejects(
     () => svc.setConfig({ extractBackend: "chrome" }),
@@ -351,12 +350,53 @@ test("V-OUT-30/34: extractBackend defaults auto; setConfig persists obscura", as
   );
 });
 
-test("V-OUT-30: obscura backend missing soft-fails dig; throws on standalone extract", async () => {
+test("V-OUT-30: oasisRunner inject returns markdown with backend tag", async () => {
+  const out = JSON.parse(
+    await runWebExtract(
+      { url: "https://spa.example/app" },
+      {
+        backend: "oasis",
+        oasisRunner: async (url, maxChars) => ({
+          url,
+          title: "SPA Title",
+          markdown: ("# SPA Title\n\n" + "Body ".repeat(50)).slice(0, maxChars),
+          chars: 200,
+          backend: "oasis",
+        }),
+      },
+    ),
+  ) as { title?: string; backend?: string; markdown: string };
+  assert.equal(out.backend, "oasis");
+  assert.equal(out.title, "SPA Title");
+  assert.match(out.markdown, /SPA Title|Body/);
+});
+
+test("V-OUT-30: truncateResultJson preserves backend", async () => {
+  const out = JSON.parse(
+    await runWebExtract(
+      { url: "https://spa.example/big", maxChars: 40_000 },
+      {
+        backend: "oasis",
+        oasisRunner: async (url) => ({
+          url,
+          title: "Big",
+          markdown: "x".repeat(50_000),
+          chars: 50_000,
+          backend: "oasis",
+        }),
+      },
+    ),
+  ) as { backend?: string; truncated?: boolean };
+  assert.equal(out.backend, "oasis");
+  assert.equal(out.truncated, true);
+});
+
+test("V-OUT-30: dig uses Oasis backend via oasisRunner", async () => {
   const svc = await freshService();
   await svc.setConfig({
     researchEnabled: true,
     digDepth: 1,
-    extractBackend: "obscura",
+    extractBackend: "oasis",
     provider: "brave",
     apiKey: "k",
     fallback: "none",
@@ -370,51 +410,17 @@ test("V-OUT-30: obscura backend missing soft-fails dig; throws on standalone ext
       }),
       { status: 200, headers: { "Content-Type": "application/json" } },
     )) as typeof fetch;
-
-  // Force missing Obscura via inject that never returns markdown and soft-fail path:
-  // use obscuraRunner that reports as if binary ran empty — also test softFailMissing via unset runner
-  // by calling runWebExtract with softFailMissingObscura.
-  const { runWebExtract } = await import("../dist/web-extract.js");
-  await assert.rejects(
-    () =>
-      runWebExtract(
-        { url: "https://example.com/x" },
-        {
-          backend: "obscura",
-          obscuraExecFile: async () => {
-            throw Object.assign(new Error("not found"), { code: "ENOENT" });
-          },
-        },
-      ),
-    /tool_unavailable|obscura/i,
-  );
-
-  const soft = JSON.parse(
-    await runWebExtract(
-      { url: "https://example.com/x" },
-      {
-        backend: "obscura",
-        softFailMissingObscura: true,
-        obscuraExecFile: async () => {
-          throw Object.assign(new Error("not found"), { code: "ENOENT" });
-        },
-      },
-    ),
-  ) as { error?: string; backend?: string };
-  assert.equal(soft.error, "obscura_missing");
-  assert.equal(soft.backend, "obscura");
-
   const dug = JSON.parse(
     await svc.runResearch(
       { query: "q", digDepth: 1 },
       {
-        extractBackend: "obscura",
-        obscuraRunner: async (url) => ({
+        extractBackend: "oasis",
+        oasisRunner: async (url) => ({
           url,
-          markdown: "# From Obscura\n\n" + "Rendered ".repeat(20),
+          markdown: "# From Oasis\n\n" + "Rendered ".repeat(20),
           chars: 200,
-          title: "From Obscura",
-          backend: "obscura",
+          title: "From Oasis",
+          backend: "oasis",
         }),
       },
     ),
@@ -423,48 +429,7 @@ test("V-OUT-30: obscura backend missing soft-fails dig; throws on standalone ext
     extracts?: Array<{ backend?: string; markdown: string }>;
     organized: string;
   };
-  assert.equal(dug.extractBackend, "obscura");
+  assert.equal(dug.extractBackend, "oasis");
   assert.ok(dug.extracts?.[0]?.markdown.includes("Rendered"));
-  assert.match(dug.organized, /From Obscura|Rendered/);
-});
-
-test("V-OUT-30: obscuraRunner inject returns markdown with backend tag", async () => {
-  const out = JSON.parse(
-    await runWebExtract(
-      { url: "https://spa.example/app" },
-      {
-        backend: "obscura",
-        obscuraRunner: async (url, maxChars) => ({
-          url,
-          title: "SPA Title",
-          markdown: ("# SPA Title\n\n" + "Body ".repeat(50)).slice(0, maxChars),
-          chars: 200,
-          backend: "obscura",
-        }),
-      },
-    ),
-  ) as { title?: string; backend?: string; markdown: string };
-  assert.equal(out.backend, "obscura");
-  assert.equal(out.title, "SPA Title");
-  assert.match(out.markdown, /SPA Title|Body/);
-});
-
-test("V-OUT-30: truncateResultJson preserves backend", async () => {
-  const out = JSON.parse(
-    await runWebExtract(
-      { url: "https://spa.example/big", maxChars: 40_000 },
-      {
-        backend: "obscura",
-        obscuraRunner: async (url) => ({
-          url,
-          title: "Big",
-          markdown: "x".repeat(50_000),
-          chars: 50_000,
-          backend: "obscura",
-        }),
-      },
-    ),
-  ) as { backend?: string; truncated?: boolean };
-  assert.equal(out.backend, "obscura");
-  assert.equal(out.truncated, true);
+  assert.match(dug.organized, /From Oasis|Rendered/);
 });

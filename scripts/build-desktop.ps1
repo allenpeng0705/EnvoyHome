@@ -14,16 +14,12 @@
 # Optional: ENVOYHOME_PEERS_GIT_BASE (else https://github.com/allenpeng0705).
 # macOS/Linux: ./scripts/build-desktop.sh
 #
+# Optional Oasis refresh at package time: $env:ENVOYHOME_OASIS_UPDATE="latest" (or an
+# exact version) runs scripts\update-oasis.mjs before staging — pins package.json +
+# pnpm-lock, builds and tests Oasis. Default: use the committed pin.
 # Push: stages push-config.json + AuthKey_*.p8 + serviceAccountKey.json into
 # resources\push\ (REQUIRE_PUSH_CREDENTIALS=1 by default). Set
 # $env:REQUIRE_PUSH_CREDENTIALS="0" to package without push.
-#
-# Obscura (Design section 9.5f Stage D): stage fetches the pinned host binary into
-# resources\obscura\ (scripts/fetch-obscura.mjs). Release builds fail if
-# obscura.exe is missing. Set $env:ENVOYHOME_SKIP_OBSCURA="1" only for local
-# debug. Force re-download: $env:ENVOYHOME_OBSCURA_FORCE="1".
-# All platforms: pnpm obscura:fetch:all
-# After a catalog pin bump, remove vendor\obscura\archives\* or use ENVOYHOME_OBSCURA_FORCE=1.
 #
 # Final installer is copied to the **repo-root** release folder:
 #   <EnvoyHome>\release\envoyhome-desktop-{version}-windows-{arch}-setup.exe
@@ -105,7 +101,7 @@ if ($LASTEXITCODE -ne 0) {
   }
 }
 
-Write-Host "[2/4] Staging Node runtime + packaged daemon + Obscura..."
+Write-Host "[2/4] Staging Node runtime + packaged daemon..."
 # Tool contracts (and other new package.json deps) need a fresh link after pull.
 # A Mac→Windows copy of node_modules often misses those links (e.g. zod on harness-host).
 Write-Host "  pnpm install (workspace links)..."
@@ -119,13 +115,23 @@ try {
 } finally {
   Pop-Location
 }
+# Optional: pin the newest/requested Oasis in package.json + pnpm-lock before staging.
+if ($env:ENVOYHOME_OASIS_UPDATE -and $env:ENVOYHOME_OASIS_UPDATE.Trim().Length -gt 0) {
+  $oasisUpdate = $env:ENVOYHOME_OASIS_UPDATE.Trim()
+  Write-Host "  Updating pinned Oasis SDK ($oasisUpdate)..."
+  $oasisArgs = @()
+  if ($oasisUpdate -eq "latest" -or $oasisUpdate -eq "1") { $oasisArgs += "--latest" } else { $oasisArgs += $oasisUpdate }
+  node (Join-Path $Root "scripts\update-oasis.mjs") @oasisArgs
+  if ($LASTEXITCODE -ne 0) {
+    Write-Error "Oasis update failed (see messages above)."
+    exit $LASTEXITCODE
+  }
+}
 node (Join-Path $Root "scripts\stage-desktop-bundle.mjs")
 if ($LASTEXITCODE -ne 0) {
   Write-Error @"
 stage-desktop-bundle.mjs failed (see messages above).
   If harness-host cannot find 'zod': pnpm install
-  Obscura retry: pnpm obscura:fetch
-  Obscura skip (debug only): `$env:ENVOYHOME_SKIP_OBSCURA='1'
 "@
   exit $LASTEXITCODE
 }
@@ -134,9 +140,6 @@ $daemonMain = Join-Path $Root "apps\desktop\src-tauri\resources\daemon\main.mjs"
 $daemonNm = Join-Path $Root "apps\desktop\src-tauri\resources\daemon\node_modules"
 $nodeExe = Join-Path $Root "apps\desktop\src-tauri\resources\node-runtime\node.exe"
 $pushDir = Join-Path $Root "apps\desktop\src-tauri\resources\push"
-$obscuraExe = Join-Path $Root "apps\desktop\src-tauri\resources\obscura\obscura.exe"
-$obscuraUnix = Join-Path $Root "apps\desktop\src-tauri\resources\obscura\obscura"
-$obscuraVersion = Join-Path $Root "apps\desktop\src-tauri\resources\obscura\OBSCURA_VERSION"
 if (-not (Test-Path $daemonMain)) {
   Write-Error "Staging did not produce resources\daemon\main.mjs"
   exit 1
@@ -153,28 +156,6 @@ if (-not (Test-Path $pushDir)) {
   Write-Error "Staging did not produce resources\push\ (push-config or .keep)"
   exit 1
 }
-# Obscura CLI (Stage D) - required for release unless explicitly skipped.
-# Tauri bundles resources\obscura\** via tauri.conf.bundle.json.
-if ($env:ENVOYHOME_SKIP_OBSCURA -eq "1") {
-  Write-Warning "ENVOYHOME_SKIP_OBSCURA=1 - installer will not embed Obscura"
-} elseif (-not (Test-Path $obscuraExe) -and -not (Test-Path $obscuraUnix)) {
-  Write-Error @"
-Staging did not produce resources\obscura\obscura.exe (or obscura).
-  Obscura is required in the desktop package (Design section 9.5f Stage D).
-  Fix: pnpm obscura:fetch ; then re-run .\scripts\build-desktop.ps1
-  Force: `$env:ENVOYHOME_OBSCURA_FORCE='1'; pnpm obscura:fetch
-  Skip (debug only): `$env:ENVOYHOME_SKIP_OBSCURA='1'
-"@
-  exit 1
-} else {
-  $obscuraShown = if (Test-Path $obscuraExe) { $obscuraExe } else { $obscuraUnix }
-  Write-Host "  OK Obscura bundled: $($obscuraShown.Substring($Root.Length).TrimStart('\','/'))"
-  if (Test-Path $obscuraVersion) {
-    $pin = (Get-Content -TotalCount 1 $obscuraVersion).Trim()
-    Write-Host "    pin: $pin"
-  }
-}
-
 Write-Host "[3/4] Building the app and the EXE..."
 $TauriCandidates = @(
   (Join-Path $Root "apps\desktop\node_modules\.bin\tauri.cmd"),

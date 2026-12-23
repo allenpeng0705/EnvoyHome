@@ -45,7 +45,7 @@ test("summarizeWebGrounding: runtime_missing surfaces code and ok false", () => 
         provider: "duckduckgo",
         results: [],
         code: "runtime_missing",
-        error: "obscura_install_in_progress",
+        error: "Oasis runtime unavailable",
       }),
     },
   ];
@@ -85,15 +85,15 @@ test("summarizeWebGrounding: fast serp_inner_timeout", () => {
         code: "timeout",
         error: "timeout",
         elapsedMs: 6500,
-        budgetMs: 180000,
-        serpEngine: "obscura",
+        budgetMs: 90000,
+        serpEngine: "oasis",
       }),
     },
   ];
   const g = summarizeWebGrounding(steps);
   assert.equal(g.failureKind, "serp_inner_timeout");
   assert.equal(g.elapsedMs, 6500);
-  assert.equal(g.budgetMs, 180_000);
+  assert.equal(g.budgetMs, 90_000);
 });
 
 test("summarizeWebGrounding: empty search still web_search", () => {

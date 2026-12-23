@@ -39,7 +39,7 @@ async function freshService() {
 }
 
 test("zh locale without headless: browser fallback soft-fails runSearch", async () => {
-  __setEngineReadinessForTests({ obscuraReady: false, chromiumReady: false });
+  __setEngineReadinessForTests({});
   __resetBrowserSerpGatesForTests();
   const { svc } = await freshService();
   await svc.setConfig({ fallback: "browser" });
@@ -56,7 +56,7 @@ test("zh locale without headless: browser fallback soft-fails runSearch", async 
 });
 
 test("zh locale without headless: DDG hits skip browser entirely", async () => {
-  __setEngineReadinessForTests({ obscuraReady: false, chromiumReady: false });
+  __setEngineReadinessForTests({});
   __resetBrowserSerpGatesForTests();
   const { svc } = await freshService();
   await svc.setConfig({ fallback: "none" });
@@ -83,7 +83,7 @@ test("zh locale without headless: DDG hits skip browser entirely", async () => {
 });
 
 test("CJK + headless ready: skips DDG, uses Baidu via inject", async () => {
-  __setEngineReadinessForTests({ obscuraReady: true, chromiumReady: false });
+  __setEngineReadinessForTests({ oasisReady: true });
   __resetBrowserSerpGatesForTests();
   const { svc } = await freshService();
   await svc.setConfig({ fallback: "browser" });
@@ -111,26 +111,10 @@ test("CJK + headless ready: skips DDG, uses Baidu via inject", async () => {
   assert.equal(out.results[0]?.url, "https://film.example/");
 });
 
-test("obscura downloading → catalogue not ready; runSearch refused", async () => {
-  __setEngineReadinessForTests({ obscuraReady: false, chromiumReady: false });
-  __resetBrowserSerpGatesForTests();
-  const { svc } = await freshService();
-  svc.wireObscuraInstallStatus(() => ({
-    obscuraRuntime: "downloading",
-    obscuraInstallHint: "wait",
-    whyText: "",
-    autoInstall: { attempted: false, declined: false, enabled: true },
-  }));
-  await svc.setConfig({ provider: "browser", fallback: "none" });
-  assert.equal((await svc.catalogReadyInfo()).ok, false);
-  await assert.rejects(
-    () => svc.runSearch({ query: "movies" }, { authorizeBrowserFallback: async () => true }),
-    /tool_unavailable/,
-  );
-});
+
 
 test("browser provider + no headless → runSearch refused (no plain SERP)", async () => {
-  __setEngineReadinessForTests({ obscuraReady: false, chromiumReady: false });
+  __setEngineReadinessForTests({});
   __resetBrowserSerpGatesForTests();
   const { svc } = await freshService();
   await svc.setConfig({ provider: "browser", fallback: "none" });
@@ -163,7 +147,7 @@ test("launch preference + web grounding round-trip", async () => {
 });
 
 test("public config: DDG+browser fallback ready without headless (primary OK)", async () => {
-  __setEngineReadinessForTests({ obscuraReady: false, chromiumReady: false });
+  __setEngineReadinessForTests({});
   const { svc } = await freshService();
   const pub = await svc.getPublicConfig();
   assert.equal(pub.provider, "duckduckgo");
@@ -176,7 +160,7 @@ test("public config: DDG+browser fallback ready without headless (primary OK)", 
 });
 
 test("public config: DDG without browser fallback stays ready without headless", async () => {
-  __setEngineReadinessForTests({ obscuraReady: false, chromiumReady: false });
+  __setEngineReadinessForTests({});
   const { svc } = await freshService();
   await svc.setConfig({ fallback: "none" });
   const pub = await svc.getPublicConfig();

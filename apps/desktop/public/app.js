@@ -349,7 +349,7 @@ steps:
 
 /**
  * Web clip demo: https page → readable Markdown → summarize → documents/ + promote.
- * Needs Connections → Web search enabled (fetch/Obscura extract). Uses {{step.extract.markdown}}.
+ * Needs Connections → Web search enabled (fetch/Oasis extract). Uses {{step.extract.markdown}}.
  */
 
 const WORKFLOW_HOWTO_WEB = `id: demo_web_clip
@@ -5957,7 +5957,7 @@ document.addEventListener(
   true,
 );
 
-/** Best-effort absolute path from a dropped File (Tauri / Chromium). */
+/** Best-effort absolute path from a dropped File (Tauri / WKWebView). */
 function pathFromDroppedFile(file) {
   if (!file) return "";
   const p = /** @type {{ path?: string }} */ (file).path;
@@ -10764,11 +10764,7 @@ async function showView(id) {
       }
 
       if (connectionsTab === "websearch") {
-        const [ans, obscuraStAns] = await Promise.all([
-          rpc("home.getWebSearchConfig", {}).catch(() => null),
-          rpc("home.getObscuraInstallStatus", {}).catch(() => null),
-        ]);
-        const obscuraSt = obscuraStAns?.result || {};
+        const ans = await rpc("home.getWebSearchConfig", {}).catch(() => null);
         const cfg = ans?.result || {
           enabled: true,
           provider: "duckduckgo",
@@ -10780,77 +10776,26 @@ async function showView(id) {
           digDepth: 3,
           extractBackend: "auto",
           serpBrowserEngine: "auto",
-          browserRuntime: "missing",
-          browserInstallHint: "",
-          obscuraRuntime: "missing",
-          obscuraInstallHint: "",
+          oasisRuntime: "missing",
+          oasisInstallHint: "",
         };
         const provider = cfg.provider || "duckduckgo";
         const needsKey = provider === "brave" || provider === "tavily";
         const browserPrimary = provider === "browser";
         const fallbackOn = cfg.fallback === "browser";
         const enginesVisible = browserPrimary || fallbackOn;
-        const browserReady = cfg.browserRuntime === "ready";
+        const browserReady = cfg.oasisRuntime === "ready";
+        const oasisHint = typeof cfg.oasisInstallHint === "string" ? cfg.oasisInstallHint : "";
         const researchOn = cfg.researchEnabled === true;
         const digDepth = Math.min(10, Math.max(1, Number(cfg.digDepth) || 3));
         const extractBackend =
-          cfg.extractBackend === "obscura" || cfg.extractBackend === "fetch"
+          cfg.extractBackend === "oasis" || cfg.extractBackend === "fetch"
             ? cfg.extractBackend
             : "auto";
         const serpBrowserEngine =
-          cfg.serpBrowserEngine === "obscura" || cfg.serpBrowserEngine === "chromium"
-            ? cfg.serpBrowserEngine
-            : "auto";
+          cfg.serpBrowserEngine === "oasis" ? "oasis" : "auto";
         const effectiveExtract = cfg.effectiveExtractBackend || "fetch";
         const effectiveSerp = cfg.effectiveSerpBrowserEngine || "";
-        const obscuraRuntime = mergeObscuraRuntime(
-          obscuraSt.obscuraRuntime,
-          cfg.obscuraRuntime,
-        );
-        const obscuraReady = obscuraRuntime === "ready";
-        const obscuraDownloading = obscuraRuntime === "downloading";
-        const obscuraFailed = obscuraRuntime === "failed";
-        const obscuraApprox = Number(obscuraSt.approxBytes) || 0;
-        const fmtObBytes = (n) => {
-          if (!n || n < 1024) return `${n || 0} B`;
-          if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
-          return `${(n / (1024 * 1024)).toFixed(0)} MB`;
-        };
-        const installCmd = cfg.browserInstallHint || "npx playwright install chromium";
-        const obscuraInstallCmd =
-          obscuraSt.obscuraInstallHint ||
-          cfg.obscuraInstallHint ||
-          "Obscura ships in the desktop app or installs automatically on first boot (~70 MB).";
-        const obscuraWhy =
-          obscuraSt.whyText ||
-          t("webSearch.obscuraWhy");
-        const obscuraBadge = obscuraReady
-          ? `<span class="pill ok">${escapeHtml(t("webSearch.obscuraReady"))}</span>`
-          : obscuraDownloading
-            ? `<span class="pill warn">${escapeHtml(t("webSearch.obscuraDownloading"))}</span>`
-            : obscuraFailed
-              ? `<span class="pill warn">${escapeHtml(t("webSearch.obscuraFailed"))}</span>`
-              : `<span class="pill warn">${escapeHtml(t("webSearch.obscuraMissing"))}</span>`;
-        const obscuraStatusNote = obscuraReady
-          ? t("webSearch.obscuraReadyNote", {
-              size:
-                obscuraApprox > 0
-                  ? fmtObBytes(obscuraApprox)
-                  : t("webSearch.obscuraReadyGeneric"),
-            })
-          : obscuraDownloading
-            ? t("webSearch.obscuraDownloadingNote")
-            : obscuraFailed
-              ? t("webSearch.obscuraFailedNote")
-              : t("webSearch.obscuraMissingNote");
-        const obscuraActionBtns = obscuraReady
-          ? `<button type="button" class="ghost" id="websearch-obscura-refresh">${escapeHtml(t("webSearch.obscuraRefresh"))}</button>`
-          : obscuraDownloading
-            ? `<button type="button" class="secondary" id="websearch-obscura-cancel">${escapeHtml(t("webSearch.obscuraCancel"))}</button>
-               <button type="button" class="ghost" id="websearch-obscura-refresh" style="margin-left:0.5rem">${escapeHtml(t("webSearch.obscuraRefresh"))}</button>`
-            : `<button type="button" class="primary" id="websearch-obscura-install">${escapeHtml(t("webSearch.obscuraInstall"))}</button>
-               <button type="button" class="ghost" id="websearch-obscura-notnow" style="margin-left:0.5rem">${escapeHtml(t("webSearch.obscuraNotNow"))}</button>
-               <button type="button" class="ghost" id="websearch-obscura-refresh" style="margin-left:0.5rem">${escapeHtml(t("webSearch.obscuraRefresh"))}</button>`;
         const engines = Array.isArray(cfg.browserEngines)
           ? cfg.browserEngines
           : ["bing", "google", "baidu"];
@@ -10916,21 +10861,6 @@ async function showView(id) {
               <span>${escapeHtml(t("webSearch.engine.baidu"))}</span>
             </label>
           </fieldset>
-          <div class="card" id="websearch-install-card" style="margin:0.75rem 0;${
-            !browserReady &&
-            enginesVisible &&
-            (serpBrowserEngine === "chromium" ||
-              (serpBrowserEngine === "auto" && !obscuraReady))
-              ? ""
-              : "display:none"
-          }">
-            <p class="muted" style="margin:0 0 0.5rem">${escapeHtml(t("webSearch.chromiumInstallNote"))}</p>
-            <code id="websearch-install-hint" style="display:block;user-select:all;word-break:break-all">${escapeHtml(installCmd)}</code>
-            <div class="row" style="margin-top:0.5rem;gap:0.5rem">
-              <button type="button" class="primary" id="websearch-chromium-install">${escapeHtml(t("webSearch.chromiumInstall"))}</button>
-              <button type="button" class="ghost" id="websearch-copy-hint">${escapeHtml(t("webSearch.copyHint"))}</button>
-            </div>
-          </div>
           <label class="field">
             <span>${escapeHtml(t("webSearch.unattendedBrowser"))}</span>
             <input type="checkbox" id="websearch-unattended-browser" ${cfg.unattendedBrowser === true ? "checked" : ""} />
@@ -10939,8 +10869,7 @@ async function showView(id) {
             <span>${escapeHtml(t("webSearch.serpBrowserEngine"))}</span>
             <select id="websearch-serp-engine">
               <option value="auto" ${serpBrowserEngine === "auto" ? "selected" : ""}>${escapeHtml(t("webSearch.serpBrowserEngine.auto"))}</option>
-              <option value="obscura" ${serpBrowserEngine === "obscura" ? "selected" : ""}>${escapeHtml(t("webSearch.serpBrowserEngine.obscura"))}</option>
-              <option value="chromium" ${serpBrowserEngine === "chromium" ? "selected" : ""}>${escapeHtml(t("webSearch.serpBrowserEngine.chromium"))}</option>
+              <option value="oasis" ${serpBrowserEngine === "oasis" ? "selected" : ""}>Oasis</option>
             </select>
           </label>
           <p class="muted">${escapeHtml(t("webSearch.serpBrowserEngineHint"))}${
@@ -10961,32 +10890,11 @@ async function showView(id) {
             <span>${escapeHtml(t("webSearch.extractBackend"))}</span>
             <select id="websearch-extract-backend">
               <option value="auto" ${extractBackend === "auto" ? "selected" : ""}>${escapeHtml(t("webSearch.extractBackend.auto"))}</option>
-              <option value="obscura" ${extractBackend === "obscura" ? "selected" : ""}>${escapeHtml(t("webSearch.extractBackend.obscura"))}</option>
+              <option value="oasis" ${extractBackend === "oasis" ? "selected" : ""}>Oasis</option>
               <option value="fetch" ${extractBackend === "fetch" ? "selected" : ""}>${escapeHtml(t("webSearch.extractBackend.fetch"))}</option>
             </select>
           </label>
           <p class="muted">${escapeHtml(t("webSearch.extractBackendHint"))} — ${escapeHtml(t("webSearch.effectiveExtract"))}: ${escapeHtml(effectiveExtract)}</p>
-          <div class="card" id="websearch-obscura-install-card" style="margin:0.75rem 0">
-            <div class="card-row" style="align-items:center;gap:0.75rem;margin-bottom:0.5rem">
-              <strong>${escapeHtml(t("webSearch.obscuraTitle"))}</strong>
-              ${obscuraBadge}
-            </div>
-            <p class="muted" style="margin:0 0 0.5rem">${escapeHtml(obscuraWhy)}</p>
-            <p class="muted" style="margin:0 0 0.5rem">${escapeHtml(obscuraStatusNote)}</p>
-            ${
-              obscuraSt.lastError && obscuraFailed
-                ? `<p class="le-error" style="margin:0 0 0.5rem">${escapeHtml(String(obscuraSt.lastError).slice(0, 240))}</p>`
-                : ""
-            }
-            <div class="row" style="margin:0.5rem 0">${obscuraActionBtns}</div>
-            ${
-              obscuraReady
-                ? ""
-                : `<p class="muted" style="margin:0.75rem 0 0.5rem">${escapeHtml(t("webSearch.obscuraInstallHintNote"))}</p>
-            <code id="websearch-obscura-install-hint" style="display:block;user-select:all;word-break:break-all">${escapeHtml(obscuraInstallCmd)}</code>
-            <button type="button" class="ghost" id="websearch-copy-obscura-hint" style="margin-top:0.5rem">${escapeHtml(t("webSearch.copyHint"))}</button>`
-            }
-          </div>
           <p class="muted">${escapeHtml(t("webSearch.hint"))}</p>
           <div class="row-actions">
             <button type="button" class="primary" id="websearch-save">${escapeHtml(t("app.save"))}</button>
@@ -10999,28 +10907,16 @@ async function showView(id) {
           if (wrap) wrap.style.display = p === "brave" || p === "tavily" ? "" : "none";
         };
         const syncInstallCard = () => {
-          const card = document.getElementById("websearch-install-card");
           const enginesBox = document.getElementById("websearch-engines");
           const serpWrap = document.getElementById("websearch-serp-engine-wrap");
           const fallbackWrap = document.getElementById("websearch-fallback-wrap");
-          if (!card) return;
           const p = document.getElementById("websearch-provider")?.value;
           const wantPrimary = p === "browser";
           const wantFallback = !!document.getElementById("websearch-fallback")?.checked;
           const wantEngines = wantPrimary || wantFallback;
-          const serpEng =
-            document.getElementById("websearch-serp-engine")?.value || "auto";
-          // Auto + Obscura ready does not need a Chromium install nudge.
-          const needChromium =
-            serpEng === "chromium" || (serpEng === "auto" && !obscuraReady);
           if (fallbackWrap) fallbackWrap.style.display = wantPrimary ? "none" : "";
-          card.style.display =
-            !browserReady && wantEngines && needChromium ? "" : "none";
           if (enginesBox) enginesBox.style.opacity = wantEngines ? "" : "0.55";
           if (serpWrap) serpWrap.style.opacity = wantEngines ? "" : "0.55";
-        };
-        const syncObscuraCard = () => {
-          /* Obscura card always visible — install UX is primary when missing. */
         };
         const syncResearch = () => {
           const on = !!document.getElementById("websearch-research")?.checked;
@@ -11030,65 +10926,17 @@ async function showView(id) {
         document.getElementById("websearch-provider")?.addEventListener("change", () => {
           syncKeyVisibility();
           syncInstallCard();
-          syncObscuraCard();
         });
         document.getElementById("websearch-fallback")?.addEventListener("change", () => {
           syncInstallCard();
         });
         document.getElementById("websearch-research")?.addEventListener("change", syncResearch);
         document
-          .getElementById("websearch-extract-backend")
-          ?.addEventListener("change", syncObscuraCard);
-        document
           .getElementById("websearch-serp-engine")
           ?.addEventListener("change", () => {
             syncInstallCard();
-            syncObscuraCard();
           });
         syncInstallCard();
-        syncObscuraCard();
-        const copyInstallCmd = async (text) => {
-          try {
-            await navigator.clipboard.writeText(text);
-            showToast(t("webSearch.hintCopied"), "ok");
-          } catch {
-            showToast(text, "ok");
-          }
-        };
-        document.getElementById("websearch-chromium-install")?.addEventListener("click", () => {
-          void copyInstallCmd(installCmd);
-        });
-        document.getElementById("websearch-copy-hint")?.addEventListener("click", () => {
-          void copyInstallCmd(installCmd);
-        });
-        document.getElementById("websearch-obscura-install")?.addEventListener("click", async () => {
-          const obAns = await rpc("home.installObscura", {}, { timeoutMs: 600_000 });
-          if (obAns.error) {
-            showToast(errMsg(obAns) || t("webSearch.obscuraInstallFailed"), "err");
-            return;
-          }
-          showToast(t("app.saved"), "ok");
-          await showView("connections");
-        });
-        document.getElementById("websearch-obscura-cancel")?.addEventListener("click", async () => {
-          await rpc("home.cancelObscuraInstall", {});
-          await showView("connections");
-        });
-        document.getElementById("websearch-obscura-notnow")?.addEventListener("click", async () => {
-          await rpc("home.setObscuraInstallPreference", { declined: true });
-          await showView("connections");
-        });
-        document.getElementById("websearch-obscura-refresh")?.addEventListener("click", async () => {
-          await showView("connections");
-        });
-        document.getElementById("websearch-copy-obscura-hint")?.addEventListener("click", async () => {
-          try {
-            await navigator.clipboard.writeText(obscuraInstallCmd);
-            showToast(t("webSearch.hintCopied"), "ok");
-          } catch {
-            showToast(obscuraInstallCmd, "ok");
-          }
-        });
         document.getElementById("websearch-save")?.addEventListener("click", async () => {
           const enabled = !!document.getElementById("websearch-enabled")?.checked;
           const nextProvider = document.getElementById("websearch-provider")?.value || "duckduckgo";
@@ -11105,11 +10953,10 @@ async function showView(id) {
           const extractRaw =
             document.getElementById("websearch-extract-backend")?.value || "auto";
           const nextExtract =
-            extractRaw === "obscura" || extractRaw === "fetch" ? extractRaw : "auto";
+            extractRaw === "oasis" || extractRaw === "fetch" ? extractRaw : "auto";
           const serpRaw =
             document.getElementById("websearch-serp-engine")?.value || "auto";
-          const nextSerp =
-            serpRaw === "obscura" || serpRaw === "chromium" ? serpRaw : "auto";
+          const nextSerp = serpRaw === "oasis" ? "oasis" : "auto";
           const browserEngines = ["bing", "google", "baidu"].filter(
             (id) => !!document.getElementById(`websearch-eng-${id}`)?.checked,
           );
@@ -11145,7 +10992,8 @@ async function showView(id) {
       }
 
       if (connectionsTab === "browser") {
-        const ans = await rpc("home.getBrowserControlConfig", {});
+        const cookieAccount = accountId();
+        const ans = await rpc("home.getBrowserControlConfig", cookieAccount ? { accountId: cookieAccount } : {});
         if (ans.error) {
           el.innerHTML = shell(`
             <p class="lede">${escapeHtml(t("browserControl.lede"))}</p>
@@ -11155,17 +11003,10 @@ async function showView(id) {
           return;
         }
         const cfg = ans?.result || {};
-        const browserReady = cfg.browserRuntime === "ready";
-        const obscuraReady = cfg.obscuraRuntime === "ready";
+        const browserReady = cfg.oasisRuntime === "ready";
         const managedEngine =
-          cfg.managedEngine === "obscura" || cfg.managedEngine === "chromium"
-            ? cfg.managedEngine
-            : "auto";
+          cfg.managedEngine === "oasis" ? "oasis" : "auto";
         const effectiveManaged = cfg.effectiveManagedEngine || "";
-        const installCmd = cfg.browserInstallHint || "npx playwright install chromium";
-        const obscuraInstallCmd =
-          cfg.obscuraInstallHint ||
-          "Obscura ships in the desktop app or installs automatically on first boot (~70 MB). Override with ENVOYHOME_OBSCURA / ENVOYHOME_OBSCURA_BUNDLE, or set ENVOYHOME_OBSCURA_AUTO=0 to disable auto-install";
         const def = cfg.defaultProfile || "managed";
         const ackDone = cfg.elevatedAcknowledged === true;
         const readyBadge = cfg.ready
@@ -11174,9 +11015,6 @@ async function showView(id) {
         const runtimeBadge = browserReady
           ? `<span class="pill ok">${escapeHtml(t("webSearch.browserReady"))}</span>`
           : `<span class="pill warn">${escapeHtml(t("webSearch.browserMissing"))}</span>`;
-        const obscuraBadge = obscuraReady
-          ? `<span class="pill ok">${escapeHtml(t("webSearch.obscuraReady"))}</span>`
-          : `<span class="pill warn">${escapeHtml(t("webSearch.obscuraMissing"))}</span>`;
         const personalBadge = cfg.personalReady
           ? `<span class="pill ok">${escapeHtml(t("browserControl.personalReady"))}</span>`
           : `<span class="pill warn">${escapeHtml(t("browserControl.personalNotReady"))}</span>`;
@@ -11188,7 +11026,6 @@ async function showView(id) {
           <div class="card-row" style="align-items:center;gap:0.75rem;margin-bottom:1rem;flex-wrap:wrap">
             ${readyBadge}
             ${runtimeBadge}
-            ${obscuraBadge}
             ${personalBadge}
             ${remoteBadge}
             ${
@@ -11217,8 +11054,7 @@ async function showView(id) {
             <span>${escapeHtml(t("browserControl.managedEngine"))}</span>
             <select id="browserctl-managed-engine">
               <option value="auto" ${managedEngine === "auto" ? "selected" : ""}>${escapeHtml(t("browserControl.managedEngine.auto"))}</option>
-              <option value="obscura" ${managedEngine === "obscura" ? "selected" : ""}>${escapeHtml(t("browserControl.managedEngine.obscura"))}</option>
-              <option value="chromium" ${managedEngine === "chromium" ? "selected" : ""}>${escapeHtml(t("browserControl.managedEngine.chromium"))}</option>
+              <option value="oasis" ${managedEngine === "oasis" ? "selected" : ""}>Oasis</option>
             </select>
           </label>
           <p class="muted">${escapeHtml(t("browserControl.managedEngineHint"))}${
@@ -11257,66 +11093,129 @@ async function showView(id) {
               <input type="password" id="browserctl-remote-token" autocomplete="off" placeholder="${escapeHtml(t("browserControl.tokenPlaceholder"))}" />
             </label>
           </div>
-          <div class="card" id="browserctl-install-card" style="margin:0.75rem 0;${
-            (managedEngine === "chromium" ||
-              (managedEngine === "auto" && !obscuraReady)) &&
-            !browserReady
-              ? ""
-              : "display:none"
-          }">
-            <p class="muted" style="margin:0 0 0.5rem">${escapeHtml(t("webSearch.installHintNote"))}</p>
-            <code style="display:block;user-select:all;word-break:break-all">${escapeHtml(installCmd)}</code>
-            <button type="button" class="ghost" id="browserctl-copy-hint" style="margin-top:0.5rem">${escapeHtml(t("webSearch.copyHint"))}</button>
-          </div>
-          <div class="card" id="browserctl-obscura-install-card" style="margin:0.75rem 0;${
-            (managedEngine === "obscura" || managedEngine === "auto") && !obscuraReady
-              ? ""
-              : "display:none"
-          }">
-            <p class="muted" style="margin:0 0 0.5rem">${escapeHtml(t("webSearch.obscuraInstallHintNote"))}</p>
-            <code style="display:block;user-select:all;word-break:break-all">${escapeHtml(obscuraInstallCmd)}</code>
-            <button type="button" class="ghost" id="browserctl-copy-obscura-hint" style="margin-top:0.5rem">${escapeHtml(t("webSearch.copyHint"))}</button>
-          </div>
           <p class="muted">${escapeHtml(t("browserControl.hint"))}</p>
+          <div class="card" style="margin:0.75rem 0">
+            <p><strong>${escapeHtml(t("browserControl.cookieImportTitle"))}</strong></p>
+            <p class="muted">${escapeHtml(t("browserControl.cookieImportHint"))}</p>
+            <p class="muted">${escapeHtml(
+              typeof cfg.managedCookieCount === "number" && cfg.managedCookieCount > 0
+                ? t("browserControl.cookieImportCurrent")
+                    .replace("{count}", String(cfg.managedCookieCount))
+                    .replace("{domains}", (cfg.managedCookieDomains || []).join(", ") || "—")
+                : t("browserControl.cookieImportNone"),
+            )}</p>
+            <label class="field">
+              <span>${escapeHtml(t("browserControl.cookieImportDomains"))}</span>
+              <input type="text" id="browserctl-cookie-domains" placeholder="example.com, .example.org" />
+            </label>
+            <div class="row-actions">
+              <button type="button" class="primary" id="browserctl-cookie-chrome">${escapeHtml(t("browserControl.cookieImportFromChrome"))}</button>
+            </div>
+            <p class="muted">${escapeHtml(t("browserControl.cookieImportFromChromeHint"))}</p>
+            <label class="field">
+              <span>${escapeHtml(t("browserControl.cookieImportFile"))}</span>
+              <input type="file" id="browserctl-cookie-file" accept=".json,.txt,application/json,text/plain" />
+            </label>
+            <div class="row-actions">
+              <button type="button" id="browserctl-cookie-import">${escapeHtml(t("browserControl.cookieImportButton"))}</button>
+            </div>
+            <p class="muted">${escapeHtml(t("browserControl.cookieImportSecurity"))}</p>
+            <p class="muted">${escapeHtml(t("browserControl.cookieImportAllWarning"))}</p>
+            <div class="row-actions">
+              <button type="button" id="browserctl-cookie-clear">${escapeHtml(t("browserControl.cookieImportClear"))}</button>
+            </div>
+          </div>
           <div class="row-actions">
             <button type="button" class="primary" id="browserctl-save">${escapeHtml(t("app.save"))}</button>
           </div>
         `);
         wireTabs();
-        const syncManagedInstallCards = () => {
-          const eng = document.getElementById("browserctl-managed-engine")?.value || "auto";
-          const chromeCard = document.getElementById("browserctl-install-card");
-          const obscuraCard = document.getElementById("browserctl-obscura-install-card");
-          if (chromeCard) {
-            // Auto + Obscura ready: Chromium is optional fallback — no install nudge.
-            const needChromium =
-              eng === "chromium" || (eng === "auto" && !obscuraReady);
-            chromeCard.style.display =
-              needChromium && !browserReady ? "" : "none";
+        document.getElementById("browserctl-cookie-clear")?.addEventListener("click", async () => {
+          const aid = accountId();
+          if (!aid) {
+            showToast(t("browserControl.cookieImportFailed"), "err");
+            return;
           }
-          if (obscuraCard) {
-            obscuraCard.style.display =
-              (eng === "obscura" || eng === "auto") && !obscuraReady ? "" : "none";
+          if (!window.confirm(t("browserControl.cookieImportClearConfirm"))) return;
+          const cleared = await rpc("home.setBrowserControlConfig", {
+            accountId: aid,
+            clearManagedCookies: true,
+          });
+          if (cleared.error) {
+            showToast(errMsg(cleared) || t("browserControl.cookieImportFailed"), "err");
+            return;
           }
-        };
-        document
-          .getElementById("browserctl-managed-engine")
-          ?.addEventListener("change", syncManagedInstallCards);
-        document.getElementById("browserctl-copy-hint")?.addEventListener("click", async () => {
-          try {
-            await navigator.clipboard.writeText(installCmd);
-            showToast(t("webSearch.hintCopied"), "ok");
-          } catch {
-            showToast(installCmd, "ok");
-          }
+          showToast(t("browserControl.cookieImportClearDone"), "ok");
+          await showView("connections");
         });
-        document.getElementById("browserctl-copy-obscura-hint")?.addEventListener("click", async () => {
-          try {
-            await navigator.clipboard.writeText(obscuraInstallCmd);
-            showToast(t("webSearch.hintCopied"), "ok");
-          } catch {
-            showToast(obscuraInstallCmd, "ok");
+        document.getElementById("browserctl-cookie-chrome")?.addEventListener("click", async () => {
+          const aid = accountId();
+          if (!aid) {
+            showToast(t("browserControl.cookieImportFailed"), "err");
+            return;
           }
+          const domainText = document.getElementById("browserctl-cookie-domains")?.value || "";
+          const cookieDomains = domainText
+            .split(/[,\s]+/)
+            .map((d) => d.trim())
+            .filter(Boolean);
+          if (!window.confirm(t("browserControl.cookieImportFromChromeConfirm"))) return;
+          const imported = await rpc("home.setBrowserControlConfig", {
+            accountId: aid,
+            chromeCookies: true,
+            ...(cookieDomains.length ? { cookieDomains } : {}),
+          });
+          if (imported.error) {
+            showToast(errMsg(imported) || t("browserControl.cookieImportFailed"), "err");
+            return;
+          }
+          const result = imported.result || {};
+          const imp = result.cookieImport || {};
+          const msg = t("browserControl.cookieImportDone")
+            .replace("{imported}", String(imp.imported ?? 0))
+            .replace("{total}", String(imp.total ?? result.managedCookieCount ?? 0));
+          showToast(msg, "ok");
+          await showView("connections");
+        });
+        document.getElementById("browserctl-cookie-import")?.addEventListener("click", async () => {
+          const aid = accountId();
+          if (!aid) {
+            showToast(t("browserControl.cookieImportFailed"), "err");
+            return;
+          }
+          const inputEl = document.getElementById("browserctl-cookie-file");
+          const file = inputEl && inputEl.files ? inputEl.files[0] : null;
+          if (!file) {
+            showToast(t("browserControl.cookieImportFailed"), "err");
+            return;
+          }
+          if (file.size > 2 * 1024 * 1024) {
+            showToast(t("browserControl.cookieImportFailed"), "err");
+            return;
+          }
+          const cookiesJson = await file.text();
+          const domainText = document.getElementById("browserctl-cookie-domains")?.value || "";
+          const cookieDomains = domainText
+            .split(/[,\s]+/)
+            .map((d) => d.trim())
+            .filter(Boolean);
+          if (!window.confirm(t("browserControl.cookieImportConfirm"))) return;
+          const imported = await rpc("home.setBrowserControlConfig", {
+            accountId: aid,
+            cookiesJson,
+            ...(cookieDomains.length ? { cookieDomains } : {}),
+          });
+          if (imported.error) {
+            showToast(errMsg(imported) || t("browserControl.cookieImportFailed"), "err");
+            return;
+          }
+          const result = imported.result || {};
+          const imp = result.cookieImport || {};
+          const msg = t("browserControl.cookieImportDone")
+            .replace("{imported}", String(imp.imported ?? 0))
+            .replace("{total}", String(imp.total ?? result.managedCookieCount ?? 0));
+          showToast(msg, "ok");
+          await showView("connections");
         });
         document.getElementById("browserctl-save")?.addEventListener("click", async () => {
           const enabled = !!document.getElementById("browserctl-enabled")?.checked;
@@ -11324,8 +11223,7 @@ async function showView(id) {
           const defaultProfile = document.getElementById("browserctl-default")?.value || "managed";
           const managedRaw =
             document.getElementById("browserctl-managed-engine")?.value || "auto";
-          const nextManaged =
-            managedRaw === "obscura" || managedRaw === "chromium" ? managedRaw : "auto";
+          const nextManaged = managedRaw === "oasis" ? "oasis" : "auto";
           const acknowledgeElevated = !!document.getElementById("browserctl-ack")?.checked;
           const personalEnabled = !!document.getElementById("browserctl-personal")?.checked;
           const personalCdpEndpoint = document.getElementById("browserctl-personal-cdp")?.value ?? "";
@@ -16884,16 +16782,6 @@ async function showView(id) {
   } catch (err) {
     el.innerHTML = `<h2>${id}</h2><pre>${err instanceof Error ? err.message : String(err)}</pre>`;
   }
-}
-
-/** Merge install + web-search Obscura status (in-progress download wins over ready). */
-function mergeObscuraRuntime(installRt, configRt) {
-  const norm = (x) => (typeof x === "string" && x ? x : "missing");
-  const a = norm(installRt);
-  const b = norm(configRt);
-  if (a === "downloading" || b === "downloading") return "downloading";
-  const rank = { ready: 4, failed: 3, missing: 1 };
-  return (rank[a] ?? 0) >= (rank[b] ?? 0) ? a : b;
 }
 
 function escapeHtml(s) {

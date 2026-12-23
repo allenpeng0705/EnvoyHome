@@ -1,5 +1,7 @@
 # Analysis: Hermes Agent
 
+> Historical research snapshot. Engine names retired by the 2026-12-23 Oasis migration may appear; current behavior is defined by the Design and `docs/oasis-browser.md`.
+
 **Status:** Draft — learn / summarize.  
 **Sources:** [Hermes docs](https://hermes-agent.nousresearch.com/docs/), sibling `../hermes-agent`.
 

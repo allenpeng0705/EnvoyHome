@@ -1,18 +1,14 @@
 // web_extract — Design §9.5f.2 / V-OUT-28 / V-OUT-30. HTTPS → readable Markdown (SSRF).
 
 import { assertPublicHttpsUrl } from "./skill-remote.js";
-import {
-  probeObscuraRuntime,
-  runObscuraExtract,
-  type ObscuraExecFile,
-} from "./web-extract-obscura.js";
+import { probeOasisRuntime } from "./browser-oasis.js";
 
 export const WEB_EXTRACT_DEFAULT_MAX_CHARS = 20_000;
 export const WEB_EXTRACT_MAX_CHARS = 40_000;
 export const WEB_EXTRACT_TIMEOUT_MS = 90_000;
 export const WEB_EXTRACT_RESULT_JSON_MAX = 20_000;
 
-export type WebExtractBackend = "fetch" | "obscura";
+export type WebExtractBackend = "fetch" | "oasis";
 
 export type WebExtractResult = {
   url: string;
@@ -29,7 +25,7 @@ export type WebExtractFetch = (
   init: { signal: AbortSignal; headers: Record<string, string> },
 ) => Promise<Response>;
 
-export type WebExtractObscuraRunner = (
+export type WebExtractOasisRunner = (
   url: string,
   maxChars: number,
 ) => Promise<WebExtractResult>;
@@ -169,24 +165,81 @@ function truncateResultJson(payload: WebExtractResult): string {
 }
 
 function isExtractBackend(v: unknown): v is WebExtractBackend {
-  return v === "fetch" || v === "obscura";
+  return v === "fetch" || v === "oasis";
+}
+
+/** Oasis JS-rendered HTML → same readable-Markdown conversion as the fetch path. */
+async function runOasisExtract(url: string, maxChars: number): Promise<WebExtractResult> {
+  let html = "";
+  try {
+    const mod = await import("@oasiswww/browser");
+    const session = await mod.launch({
+      headless: true,
+      viewport: { width: 1280, height: 800 },
+      userAgent:
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    });
+    try {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("timeout")),
+          WEB_EXTRACT_TIMEOUT_MS,
+        );
+      });
+      await Promise.race([session.open(url), timeout]);
+      clearTimeout(timer);
+      await session.wait(300);
+      html = await session.html();
+    } finally {
+      await session.close().catch(() => undefined);
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      url,
+      markdown: "",
+      chars: 0,
+      error: /timeout/i.test(msg) ? "timeout" : msg.slice(0, 200) || "extract_failed",
+      backend: "oasis",
+    };
+  }
+  if (!html.trim()) {
+    return { url, markdown: "", chars: 0, error: "empty_content", backend: "oasis" };
+  }
+  if (looksBlockedHtml(html)) {
+    return { url, markdown: "", chars: 0, error: "captcha_or_block", backend: "oasis" };
+  }
+  const title = extractTitle(html);
+  const { markdown, truncated } = htmlToReadableMarkdown(html, maxChars);
+  if (!markdown.trim()) {
+    return {
+      url,
+      ...(title ? { title } : {}),
+      markdown: "",
+      chars: 0,
+      error: "empty_content",
+      backend: "oasis",
+    };
+  }
+  const out: WebExtractResult = { url, markdown, chars: markdown.length, backend: "oasis" };
+  if (title) out.title = title;
+  if (truncated) out.truncated = true;
+  return out;
 }
 
 /**
  * Fetch one public HTTPS page and return readable Markdown.
  * Soft-fails into `{ error }` rather than throwing for page-quality issues.
- * `backend: "obscura"` (Owner config) uses Obscura when available; missing binary
- * throws `tool_unavailable` for standalone extract (research dig soft-fails).
  */
 export async function runWebExtract(
   args: Record<string, unknown>,
   opts?: {
     fetchImpl?: WebExtractFetch;
     backend?: WebExtractBackend;
-    /** When true, missing Obscura soft-fails into `{ error }` instead of throw. */
-    softFailMissingObscura?: boolean;
-    obscuraRunner?: WebExtractObscuraRunner;
-    obscuraExecFile?: ObscuraExecFile;
+    oasisRunner?: WebExtractOasisRunner;
+    /** Soft-fail when Oasis is unavailable (research dig). */
+    softFailMissingOasis?: boolean;
   },
 ): Promise<string> {
   const rawUrl = typeof args.url === "string" ? args.url.trim() : "";
@@ -209,36 +262,31 @@ export async function runWebExtract(
     ? opts.backend
     : "fetch";
 
-  if (backend === "obscura") {
-    if (opts?.obscuraRunner) {
-      const out = await opts.obscuraRunner(parsed.href, maxChars);
-      return truncateResultJson({ ...out, backend: "obscura" });
+  if (backend === "oasis") {
+    if (opts?.oasisRunner) {
+      const out = await opts.oasisRunner(parsed.href, maxChars);
+      return truncateResultJson({ ...out, backend: "oasis" });
     }
-    const probe = await probeObscuraRuntime(opts?.obscuraExecFile);
-    if (!probe.binary) {
-      if (opts?.softFailMissingObscura) {
+    const probe = await probeOasisRuntime();
+    if (probe.status !== "ready") {
+      if (opts?.softFailMissingOasis) {
         return truncateResultJson({
           url: parsed.href,
           markdown: "",
           chars: 0,
-          error: "obscura_missing",
-          backend: "obscura",
+          error: "oasis_missing",
+          backend: "oasis",
         });
       }
       throw Object.assign(
         new Error(
-          `envoyhome.tool_unavailable: web_extract obscura backend needs Obscura — ${probe.installHint}`,
+          `envoyhome.tool_unavailable: web_extract oasis backend needs Oasis — ${probe.installHint}`,
         ),
         { code: "tool_unavailable" },
       );
     }
-    const obscuraOut = await runObscuraExtract(parsed.href, {
-      maxChars,
-      timeoutMs: WEB_EXTRACT_TIMEOUT_MS,
-      binary: probe.binary,
-      ...(opts?.obscuraExecFile ? { execFile: opts.obscuraExecFile } : {}),
-    });
-    return truncateResultJson(obscuraOut as WebExtractResult);
+    const oasisOut = await runOasisExtract(parsed.href, maxChars);
+    return truncateResultJson(oasisOut);
   }
 
   const fetchImpl: WebExtractFetch =

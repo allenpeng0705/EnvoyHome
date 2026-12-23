@@ -157,8 +157,8 @@ export function assertOutputSize(buf: Buffer): void {
   }
 }
 
-export type ExportEnginePreference = "auto" | "js" | "libreoffice";
-export type ExportEngineUsed = "js" | "libreoffice";
+export type ExportEnginePreference = "auto" | "js" | "libreoffice" | "oasis";
+export type ExportEngineUsed = "js" | "libreoffice" | "oasis";
 
 export interface ExportDocumentResult {
   buffer: Buffer;
@@ -170,6 +170,8 @@ export interface ExportDocumentResult {
 export interface ExportDocumentOpts {
   title?: string;
   engine?: ExportEnginePreference;
+  /** Optional VMPrint PDF page settings when `engine: "oasis"` (format/margins/etc). */
+  pdfOptions?: import("./document-export-oasis.js").OasisMarkdownPdfOptions;
   env?: NodeJS.ProcessEnv;
   theme?: OfficeTheme;
   resolveImage?: (relPath: string) => Promise<Buffer | null>;
@@ -183,7 +185,7 @@ export interface ExportDocumentOpts {
 export function isExportEnginePreference(
   value: unknown,
 ): value is ExportEnginePreference {
-  return value === "auto" || value === "js" || value === "libreoffice";
+  return value === "auto" || value === "js" || value === "libreoffice" || value === "oasis";
 }
 
 /** Resolve tool/env engine preference (Design §9.5b). */
@@ -314,6 +316,19 @@ export async function exportDocument(
     ...(opts?.templateNote ? { templateNote: opts.templateNote } : {}),
     ...(opts?.masterNote ? { masterNote: opts.masterNote } : {}),
   };
+
+  if (preference === "oasis") {
+    if (format !== "pdf") {
+      throw new Error('envoyhome.bad_params: engine "oasis" supports PDF export only');
+    }
+    const { exportMarkdownPdfWithOasis } = await import("./document-export-oasis.js");
+    const buffer = await exportMarkdownPdfWithOasis(markdown, {
+      ...(title ? { title } : {}),
+      ...(opts?.pdfOptions ? { pdfOptions: opts.pdfOptions } : {}),
+    });
+    assertOutputSize(buffer);
+    return { buffer, engine: "oasis" };
+  }
 
   // §9.5k: layout/image decks prefer JS under auto (LO HTML flattens slides).
   const forceJsPptx =

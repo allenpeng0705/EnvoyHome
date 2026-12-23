@@ -1417,62 +1417,13 @@ export function createDispatcher(deps: RouterDeps) {
         }
       }
       case "home.getBrowserControlConfig": {
-        return await deps.browserControl.getPublicConfig();
+        return await deps.browserControl.getPublicConfig(
+          typeof params.accountId === "string" ? params.accountId : undefined,
+        );
       }
       case "home.getDocumentExportStatus": {
         const { getDocumentExportStatus } = await import("./document-export-lo.js");
         return await getDocumentExportStatus();
-      }
-      case "home.getObscuraInstallStatus": {
-        const { getObscuraInstallService } = await import("./obscura-install.js");
-        const svc = getObscuraInstallService();
-        if (!svc) {
-          throwRpc(
-            TRANSPORT_CODE_BAD_PARAMS,
-            "bad_params",
-            "obscura install service unavailable",
-          );
-        }
-        return svc.getStatus();
-      }
-      case "home.installObscura": {
-        const { getObscuraInstallService } = await import("./obscura-install.js");
-        const svc = getObscuraInstallService();
-        if (!svc) {
-          throwRpc(
-            TRANSPORT_CODE_BAD_PARAMS,
-            "bad_params",
-            "obscura install service unavailable",
-          );
-        }
-        return await svc.startInstall();
-      }
-      case "home.cancelObscuraInstall": {
-        const { getObscuraInstallService } = await import("./obscura-install.js");
-        const svc = getObscuraInstallService();
-        if (!svc) {
-          throwRpc(
-            TRANSPORT_CODE_BAD_PARAMS,
-            "bad_params",
-            "obscura install service unavailable",
-          );
-        }
-        return await svc.cancelUserInstall();
-      }
-      case "home.setObscuraInstallPreference": {
-        const { getObscuraInstallService } = await import("./obscura-install.js");
-        const svc = getObscuraInstallService();
-        if (!svc) {
-          throwRpc(
-            TRANSPORT_CODE_BAD_PARAMS,
-            "bad_params",
-            "obscura install service unavailable",
-          );
-        }
-        const patch: { auto?: boolean; declined?: boolean } = {};
-        if (typeof params.auto === "boolean") patch.auto = params.auto;
-        if (typeof params.declined === "boolean") patch.declined = params.declined;
-        return await svc.setPreference(patch);
       }
       case "home.installLibreOffice": {
         const { getLibreOfficeInstallService } = await import("./libreoffice-install.js");
@@ -1628,6 +1579,11 @@ export function createDispatcher(deps: RouterDeps) {
             remoteCdpUrl?: string;
             remoteToken?: string | null;
             acknowledgeElevated?: boolean;
+            accountId?: string;
+            cookiesJson?: string;
+            cookieDomains?: string[];
+            chromeCookies?: boolean;
+            clearManagedCookies?: boolean;
           } = {};
           if (typeof params.enabled === "boolean") patch.enabled = params.enabled;
           if (typeof params.unattendedEnabled === "boolean") {
@@ -1657,6 +1613,13 @@ export function createDispatcher(deps: RouterDeps) {
           if (params.acknowledgeElevated === true) {
             patch.acknowledgeElevated = true;
           }
+          if (typeof params.accountId === "string") patch.accountId = params.accountId;
+          if (typeof params.cookiesJson === "string") patch.cookiesJson = params.cookiesJson;
+          if (Array.isArray(params.cookieDomains)) {
+            patch.cookieDomains = params.cookieDomains.filter((d): d is string => typeof d === "string");
+          }
+          if (params.chromeCookies === true) patch.chromeCookies = true;
+          if (params.clearManagedCookies === true) patch.clearManagedCookies = true;
           return await deps.browserControl.setConfig(patch);
         } catch (err) {
           mapStoreError(err);
