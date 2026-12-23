@@ -4,6 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import {
   OasisBrowserPage,
   asOasisSession,
@@ -51,6 +52,14 @@ test("Oasis snapshot conversion respects the element cap", () => {
 });
 
 const hasVmModules = typeof (await import("node:vm")).SourceTextModule === "function";
+const chromeExecutable =
+  process.env.ENVOYHOME_CHROME_PATH ||
+  (process.platform === "darwin"
+    ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    : process.platform === "win32"
+      ? `${process.env.PROGRAMFILES ?? "C:\\Program Files"}\\Google\\Chrome\\Application\\chrome.exe`
+      : "");
+const hasChrome = chromeExecutable.length > 0 && existsSync(chromeExecutable);
 
 test(
   "Oasis SDK live: observe -> type -> select -> read back (requires vm modules)",
@@ -741,6 +750,15 @@ test(
       assert.equal(read.ok, true);
       assert.equal(read.text, "download body");
       assert.equal(read.truncated, false);
+      const tiny = JSON.parse(
+        await svc.runTool(
+          { action: "downloads", downloadId: listed.downloads[0]!.id, maxChars: 5 },
+          { accountId: "alice" },
+        ),
+      ) as { ok: boolean; text?: string; truncated?: boolean };
+      assert.equal(tiny.ok, true);
+      assert.equal(tiny.text, "downl");
+      assert.equal(tiny.truncated, true);
     } finally {
       await svc.shutdown().catch(() => undefined);
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -1223,6 +1241,14 @@ test(
         /bad_params|print format/i,
       );
       void bad;
+      await assert.rejects(
+        () => svc.runTool({ action: "print", pageSize: "A4" }, { accountId: "alice" }),
+        /pageSize must be/i,
+      );
+      await assert.rejects(
+        () => svc.runTool({ action: "print", margins: "wide" }, { accountId: "alice" }),
+        /margins must be/i,
+      );
     } finally {
       await fx.cleanup();
     }
@@ -1284,8 +1310,199 @@ test(
         await fx.svc.runTool({ action: "text" }, { accountId: "alice" }),
       ) as { text?: string };
       assert.match(text.text ?? "", /sid=from-import/);
+
+      const cleared = await fx.svc.setConfig({ accountId: "alice", clearManagedCookies: true });
+      assert.equal(cleared.cookieCleared, true);
+      assert.equal(cleared.managedCookieCount, 0);
+      await fx.svc.runTool({ action: "navigate", url: fx.url }, { accountId: "alice" });
+      const afterClear = JSON.parse(
+        await fx.svc.runTool({ action: "text" }, { accountId: "alice" }),
+      ) as { text?: string };
+      assert.doesNotMatch(afterClear.text ?? "", /sid=from-import/);
     } finally {
       await fx.cleanup();
+    }
+  },
+);
+
+
+test(
+  "Oasis e2e: real Chrome cookie -> Import from Chrome -> managed Oasis page reads it",
+  { skip: !hasVmModules || !hasChrome },
+  async (t) => {
+    const html =
+      '<!doctype html><title>Oasis Chrome cookie</title>' +
+      '<div id="cookie">pending</div>' +
+      '<script>document.getElementById("cookie").textContent=document.cookie;</script>';
+    const fx = await openOasisFixture(t, html);
+    if (!fx) return;
+    const { spawn } = await import("node:child_process");
+    const { mkdtemp, readFile, rm } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const chromeDir = await mkdtemp(join(tmpdir(), "eh-real-chrome-cookie-e2e-"));
+    let child: import("node:child_process").ChildProcess | null = null;
+    try {
+      child = spawn(
+        chromeExecutable,
+        [
+          "--headless=new",
+          "--remote-debugging-port=0",
+          `--user-data-dir=${chromeDir}`,
+          "--no-first-run",
+          "--no-default-browser-check",
+          "--disable-gpu",
+          "about:blank",
+        ],
+        { stdio: "ignore" },
+      );
+      let wsUrl = "";
+      const portFile = join(chromeDir, "DevToolsActivePort");
+      for (let i = 0; i < 200; i += 1) {
+        try {
+          const [port, path] = (await readFile(portFile, "utf8")).trim().split(/\r?\n/);
+          if (port && path) {
+            wsUrl = `ws://127.0.0.1:${port}${path}`;
+            break;
+          }
+        } catch {
+          /* Chrome is still starting. */
+        }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.ok(wsUrl, "Chrome DevToolsActivePort should appear");
+      const host = new URL(fx.url).hostname;
+
+      const ws = new WebSocket(wsUrl);
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("CDP WebSocket open timeout")), 5000);
+        ws.addEventListener("open", () => { clearTimeout(timer); resolve(); }, { once: true });
+        ws.addEventListener("error", () => { clearTimeout(timer); reject(new Error("CDP WebSocket error")); }, { once: true });
+      });
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("Storage.setCookies timeout")), 5000);
+        ws.addEventListener("message", (ev) => {
+          const m = JSON.parse(String(ev.data)) as { id?: number; error?: unknown };
+          if (m.id !== 1) return;
+          clearTimeout(timer);
+          if (m.error) reject(new Error(JSON.stringify(m.error)));
+          else resolve();
+        });
+        ws.send(JSON.stringify({
+          id: 1,
+          method: "Storage.setCookies",
+          params: { cookies: [{
+            name: "sid", value: "from-real-chrome", domain: host, path: "/",
+            secure: false, httpOnly: false, sameSite: "Lax", expires: 4102444800,
+          }] },
+        }));
+      });
+      ws.close();
+
+      const { readChromeCookies } = await import("../dist/browser-cdp.js");
+      assert.ok((await readChromeCookies(wsUrl)).some((c) => c.name === "sid"));
+
+      await fx.svc.setConfig({
+        acknowledgeElevated: true,
+        personalEnabled: true,
+        personalCdpEndpoint: wsUrl,
+      });
+      const imported = await fx.svc.setConfig({
+        accountId: "alice",
+        chromeCookies: true,
+        cookieDomains: [host],
+      });
+      assert.ok((imported.cookieImport?.imported ?? 0) >= 1, JSON.stringify(imported.cookieImport));
+      assert.ok((imported.managedCookieDomains ?? []).includes(host));
+      assert.ok(!JSON.stringify(imported).includes("from-real-chrome"));
+
+      await fx.svc.runTool({ action: "navigate", url: fx.url }, { accountId: "alice" });
+      const text = JSON.parse(
+        await fx.svc.runTool({ action: "text" }, { accountId: "alice" }),
+      ) as { text?: string };
+      assert.match(text.text ?? "", /sid=from-real-chrome/);
+    } finally {
+      if (child) {
+        const exited = new Promise<void>((resolve) => child!.once("exit", () => resolve()));
+        child.kill("SIGTERM");
+        await Promise.race([exited, new Promise((r) => setTimeout(r, 2000))]);
+        if (child.exitCode === null) child.kill("SIGKILL");
+      }
+      await rm(chromeDir, { recursive: true, force: true }).catch(() => undefined);
+      await fx.cleanup();
+    }
+  },
+);
+
+test(
+  "Oasis e2e: Baidu browser SERP fallback through Oasis-rendered results",
+  { skip: !hasVmModules },
+  async () => {
+    const { mkdtemp, rm } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { WebSearchService } = await import("../dist/web-search.js");
+    const { homePaths } = await import("../dist/home-paths.js");
+    const { serpUrl, __resetBrowserSerpGatesForTests } = await import(
+      "../dist/web-search-browser.js"
+    );
+    const stateDir = await mkdtemp(join(tmpdir(), "eh-oasis-baidu-serp-"));
+    try {
+      __resetBrowserSerpGatesForTests();
+      const search = new WebSearchService(homePaths(stateDir));
+      await search.load();
+      await search.setConfig({
+        provider: "brave",
+        fallback: "browser",
+        browserEngines: ["baidu"],
+        apiKey: null,
+      });
+      let requested = "";
+      const query = "EnvoyHome 百度搜索";
+      const out = JSON.parse(
+        await search.runSearch(
+          { query, count: 3 },
+          {
+            origin: "attended",
+            authorizeBrowserFallback: async () => true,
+            browserFetchHtml: async (url) => {
+              requested = url;
+              const html =
+                '<!doctype html><html lang="zh"><head><title>百度搜索</title></head><body>' +
+                '<div class="c-container result" mu="https://baidu-hit.example/zh">' +
+                '<h3 class="t"><a href="https://www.baidu.com/link?url=abc">EnvoyHome 中文首页</a></h3>' +
+                '<span class="c-abstract">This is a local Baidu SERP fixture</span>' +
+                '</div>' +
+                '<div class="c-container result" mu="https://second.example/page">' +
+                '<h3 class="t"><a href="https://www.baidu.com/link?url=def">Second result</a></h3>' +
+                '</div></body></html>';
+              const mod = await import("@oasiswww/browser");
+              const session = await mod.launch({ headless: true, html });
+              try {
+                return await session.html();
+              } finally {
+                await session.close().catch(() => undefined);
+              }
+            },
+          },
+        ),
+      ) as {
+        provider: string;
+        fallback?: string;
+        engine?: string;
+        results: Array<{ title: string; url: string; description?: string }>;
+      };
+      assert.equal(requested, serpUrl("baidu", query));
+      assert.match(requested, /^https:\/\/www\.baidu\.com\/s\?wd=/);
+      assert.equal(out.fallback, "browser");
+      assert.equal(out.engine, "baidu");
+      assert.equal(out.results.length, 2);
+      assert.equal(out.results[0]!.url, "https://baidu-hit.example/zh");
+      assert.equal(out.results[0]!.title, "EnvoyHome 中文首页");
+      assert.match(out.results[0]!.description ?? "", /local Baidu SERP fixture/);
+      assert.equal(out.results[1]!.url, "https://second.example/page");
+    } finally {
+      await rm(stateDir, { recursive: true, force: true });
     }
   },
 );

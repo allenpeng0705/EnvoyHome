@@ -1412,7 +1412,7 @@ class _BrowserControlTabState extends State<_BrowserControlTab> {
     }
   }
 
-  Future<bool> _confirmCookieAction(String body) async {
+  Future<bool> _confirmCookieAction(String body, String confirmLabel) async {
     final l10n = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
       context: context,
@@ -1425,7 +1425,7 @@ class _BrowserControlTabState extends State<_BrowserControlTab> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.browserControlCookieImportFromChrome),
+            child: Text(confirmLabel),
           ),
         ],
       ),
@@ -1438,7 +1438,7 @@ class _BrowserControlTabState extends State<_BrowserControlTab> {
     final accountId = widget.session.accountId;
     final l10n = AppLocalizations.of(context);
     if (home == null || accountId == null || !_isOwnerDevice) return;
-    if (!await _confirmCookieAction(l10n.browserControlCookieImportConfirm)) return;
+    if (!await _confirmCookieAction(l10n.browserControlCookieImportConfirm, l10n.browserControlCookieImportFromChrome)) return;
     if (!mounted) return;
     setState(() => _busy = true);
     try {
@@ -1464,7 +1464,7 @@ class _BrowserControlTabState extends State<_BrowserControlTab> {
     final accountId = widget.session.accountId;
     final l10n = AppLocalizations.of(context);
     if (home == null || accountId == null || !_isOwnerDevice) return;
-    if (!await _confirmCookieAction(l10n.browserControlCookieImportClearConfirm)) return;
+    if (!await _confirmCookieAction(l10n.browserControlCookieImportClearConfirm, l10n.browserControlCookieImportClear)) return;
     if (!mounted) return;
     setState(() => _busy = true);
     try {

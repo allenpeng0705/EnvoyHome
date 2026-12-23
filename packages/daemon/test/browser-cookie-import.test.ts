@@ -110,13 +110,18 @@ test("cookie import: BrowserControlService persists, reports summary, and does n
     assert.equal(merged.cookieImport?.total, 2);
     assert.equal(merged.cookieImport?.imported, 1);
 
+    const { readdir, mkdir, writeFile } = await import("node:fs/promises");
+    const profileDir = join(paths.stateDir, "browser-profiles", "acct-a", "managed-oasis");
+    // Oasis stores session-cookie companions beside cookies.json; clear must remove them too.
+    await writeFile(join(profileDir, "cookies.json.members"), "dummy");
+    await mkdir(join(profileDir, "cookies.json.writer"), { recursive: true });
+    await writeFile(join(profileDir, "cookies.json.writer", "part"), "dummy");
+
     const cleared = await svc.setConfig({ accountId: "acct-a", clearManagedCookies: true });
     assert.equal(cleared.cookieCleared, true);
     assert.equal(cleared.managedCookieCount, 0);
     assert.deepEqual(cleared.managedCookieDomains, []);
     assert.equal((await svc.getPublicConfig("acct-a")).managedCookieCount, 0);
-    const { readdir } = await import("node:fs/promises");
-    const profileDir = join(paths.stateDir, "browser-profiles", "acct-a", "managed-oasis");
     assert.equal((await readdir(profileDir)).filter((n) => n.startsWith("cookies.json")).length, 0);
   } finally {
     await rm(stateDir, { recursive: true, force: true });
@@ -168,6 +173,10 @@ test("Chrome CDP cookie reader: Storage.getCookies and service import from confi
     const paths = homePaths(stateDir);
     const svc = new BrowserControlService(paths);
     await svc.load();
+    await assert.rejects(
+      () => svc.setConfig({ accountId: "acct-a", chromeCookies: true }),
+      /acknowledge elevated browser risk/,
+    );
     await svc.setConfig({
       acknowledgeElevated: true,
       personalEnabled: true,
@@ -183,6 +192,12 @@ test("Chrome CDP cookie reader: Storage.getCookies and service import from confi
     assert.equal(out.cookieImport?.total, 1);
     assert.ok(!JSON.stringify(out).includes("SECRET-CHROME"));
     assert.deepEqual(out.managedCookieDomains, ["example.com"]);
+
+    // No domain filter means the whole Chrome jar (all valid cookies) is imported.
+    const all = await svc.setConfig({ accountId: "acct-b", chromeCookies: true });
+    assert.equal(all.cookieImport?.imported, 2);
+    assert.equal(all.cookieImport?.skipped, 0);
+    assert.deepEqual(all.managedCookieDomains, ["example.com", "other.test"]);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await new Promise<void>((resolve) => wss.close(() => resolve()));

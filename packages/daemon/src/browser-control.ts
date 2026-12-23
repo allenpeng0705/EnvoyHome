@@ -2733,11 +2733,24 @@ export class BrowserControlService {
       });
     }
     try {
-      const buf = await readFile(record.savedPath);
       const maxChars = clampMaxChars(args.maxChars);
-      let text = buf.toString("utf8");
-      const truncated = text.length > maxChars;
-      if (truncated) text = text.slice(0, maxChars);
+      // Do not read an unbounded download into memory just to truncate its text.
+      // At most 4 UTF-8 bytes per code point read, with a small slack.
+      const readCap = Math.max(64 * 1024, Math.min(8 * 1024 * 1024, maxChars * 4 + 1024));
+      const handle = await open(record.savedPath, "r");
+      let text = "";
+      let truncated = false;
+      try {
+        const st = await handle.stat();
+        const want = Math.min(st.size, readCap);
+        const buf = Buffer.alloc(want);
+        const { bytesRead } = await handle.read(buf, 0, want, 0);
+        text = buf.subarray(0, bytesRead).toString("utf8");
+        truncated = st.size > bytesRead || text.length > maxChars;
+        if (text.length > maxChars) text = text.slice(0, maxChars);
+      } finally {
+        await handle.close().catch(() => undefined);
+      }
       return JSON.stringify({
         action: "downloads",
         profile,
@@ -2779,7 +2792,12 @@ export class BrowserControlService {
       }
       (opts as Record<string, unknown>).format = f;
     }
-    if (args.pageSize !== undefined && typeof args.pageSize === "object" && args.pageSize) {
+    if (args.pageSize !== undefined) {
+      if (!args.pageSize || typeof args.pageSize !== "object" || Array.isArray(args.pageSize)) {
+        throw Object.assign(new Error("envoyhome.bad_params: print pageSize must be {width,height}"), {
+          code: "bad_params",
+        });
+      }
       const p = args.pageSize as Record<string, unknown>;
       const width = Number(p.width);
       const height = Number(p.height);
@@ -2800,7 +2818,12 @@ export class BrowserControlService {
       }
       (opts as Record<string, unknown>)[k] = n;
     }
-    if (args.margins && typeof args.margins === "object") {
+    if (args.margins !== undefined) {
+      if (!args.margins || typeof args.margins !== "object" || Array.isArray(args.margins)) {
+        throw Object.assign(new Error("envoyhome.bad_params: print margins must be an object"), {
+          code: "bad_params",
+        });
+      }
       const m = args.margins as Record<string, unknown>;
       const margins: Record<string, number> = {};
       for (const k of ["top", "right", "bottom", "left"]) {

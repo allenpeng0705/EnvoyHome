@@ -5124,21 +5124,16 @@ ${lines.join("\n")}
     choiceWaiters: Map<string, (a: ChoiceAnswer | null | "expired") => void>;
   } {
     const abort = new AbortController();
-    const choiceWaiters = new Map<
-      string,
-      (a: ChoiceAnswer | null | "expired") => void
-    >();
-    active.set(
-      input.turnId,
-      newActiveTurnShell({
-        accountId: input.accountId,
-        sessionId: input.sessionId,
-        abort,
-        turnService: this,
-        callerKind: "loopback-owner",
-      }),
-    );
-    return { abort, choiceWaiters };
+    const shell = newActiveTurnShell({
+      accountId: input.accountId,
+      sessionId: input.sessionId,
+      abort,
+      turnService: this,
+      callerKind: "loopback-owner",
+    });
+    active.set(input.turnId, shell);
+    // Return the map that answerChoice actually reads/wakes, not a detached copy.
+    return { abort, choiceWaiters: shell.choiceWaiters };
   }
 
   private async runAskUserTool(
