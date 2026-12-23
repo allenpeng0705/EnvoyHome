@@ -245,6 +245,14 @@ export async function exportDocumentJsDetailed(
   assertMarkdownSize(markdown);
   const title = opts?.title?.trim() || undefined;
   const blocks = parseMarkdownBlocks(markdown);
+  const htmlImages = new Map<string, Buffer>();
+  if (format === "html" && opts?.resolveImage) {
+    for (const b of blocks) {
+      if (b.kind !== "image" || htmlImages.has(b.path)) continue;
+      const bytes = await opts.resolveImage(b.path).catch(() => null);
+      if (bytes) htmlImages.set(b.path, bytes);
+    }
+  }
   let buf: Buffer;
   let pptxNotes: PptxExportNotes | undefined;
   switch (format) {
@@ -277,7 +285,7 @@ export async function exportDocumentJsDetailed(
       buf = Buffer.from(exportMarkdown(markdown, title), "utf8");
       break;
     case "html":
-      buf = Buffer.from(exportHtml(blocks, title), "utf8");
+      buf = Buffer.from(exportHtml(blocks, title, htmlImages.size ? htmlImages : undefined), "utf8");
       break;
     case "rtf":
       buf = Buffer.from(exportRtf(blocks, title), "utf8");
@@ -325,6 +333,7 @@ export async function exportDocument(
     const buffer = await exportMarkdownPdfWithOasis(markdown, {
       ...(title ? { title } : {}),
       ...(opts?.pdfOptions ? { pdfOptions: opts.pdfOptions } : {}),
+      ...(opts?.resolveImage ? { resolveImage: opts.resolveImage } : {}),
     });
     assertOutputSize(buffer);
     return { buffer, engine: "oasis" };
@@ -815,13 +824,33 @@ function inlineHtml(text: string): string {
     } else if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
       parts.push(`<code>${escapeHtml(part.slice(1, -1))}</code>`);
     } else if (part) {
-      parts.push(escapeHtml(part));
+      // Links are rendered before escapeHtml so Oasis/VMPrint can emit PDF URI annotations.
+      const linkRe = /\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g;
+      let last = 0;
+      for (let m = linkRe.exec(part); m; m = linkRe.exec(part)) {
+        if (m.index > last) parts.push(escapeHtml(part.slice(last, m.index)));
+        parts.push(`<a href="${escapeHtml(m[2] ?? "")}">${escapeHtml(m[1] ?? "")}</a>`);
+        last = m.index + m[0].length;
+      }
+      if (last < part.length) parts.push(escapeHtml(part.slice(last)));
     }
   }
   return parts.join("") || escapeHtml(text);
 }
 
-function exportHtml(blocks: MdBlock[], title?: string): string {
+function imageMimeFromPath(path: string): string {
+  const ext = path.split(".").pop()?.toLowerCase() ?? "";
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+  if (ext === "gif") return "image/gif";
+  if (ext === "webp") return "image/webp";
+  return "image/png";
+}
+
+function exportHtml(
+  blocks: MdBlock[],
+  title?: string,
+  images?: ReadonlyMap<string, Buffer>,
+): string {
   const parts: string[] = [
     "<!DOCTYPE html>",
     '<html lang="en"><head><meta charset="utf-8"/>',
@@ -840,9 +869,18 @@ function exportHtml(blocks: MdBlock[], title?: string): string {
       continue;
     }
     if (b.kind === "image") {
-      parts.push(
-        `<p><em>[image: ${escapeHtml(b.path)}${b.alt ? ` — ${escapeHtml(b.alt)}` : ""}]</em></p>`,
-      );
+      const image = images?.get(b.path);
+      if (image) {
+        parts.push(
+          `<figure><img src="data:${imageMimeFromPath(b.path)};base64,${image.toString("base64")}" alt="${escapeHtml(b.alt)}"/>` +
+            (b.alt ? `<figcaption>${escapeHtml(b.alt)}</figcaption>` : "") +
+            "</figure>",
+        );
+      } else {
+        parts.push(
+          `<p><em>[image: ${escapeHtml(b.path)}${b.alt ? ` — ${escapeHtml(b.alt)}` : ""}]</em></p>`,
+        );
+      }
       continue;
     }
     if (b.kind === "heading") {

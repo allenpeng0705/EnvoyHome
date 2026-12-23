@@ -11,7 +11,7 @@ import {
   spatialSnapshotToElements,
 } from "../dist/browser-oasis.js";
 
-test("Oasis snapshot projects interactive nodes to browser-tool elements", () => {
+test("Oasis snapshot projects all SDL nodes to browser-tool elements", () => {
   const snap = {
     nodes: [
       { handle: "@e1", kind: "HEADING", name: "H", text: "H", tag: "h1", role: null, visibility: "visible", sourceId: "h1", state: {} },
@@ -23,15 +23,29 @@ test("Oasis snapshot projects interactive nodes to browser-tool elements", () =>
   } as never;
   const out = spatialSnapshotToElements(snap, { cap: 150 });
   assert.equal(out.truncated, false);
-  assert.deepEqual(out.elements.map((e) => e.ref), ["@e2", "@e3", "@e5"]);
-  assert.equal(out.elements[1]!.checked, true);
-  assert.equal(out.elements[2]!.role, "combobox");
-  assert.deepEqual(out.elements[2]!.selectOptions, [
+  assert.deepEqual(out.elements.map((e) => e.ref), ["@e1", "@e2", "@e3", "@e5"]);
+  assert.equal(out.elements[0]!.interactive, false);
+  assert.equal(out.elements[1]!.interactive, true);
+  assert.equal(out.elements.find((e) => e.ref === "@e3")!.checked, true);
+  assert.equal(out.elements.find((e) => e.ref === "@e5")!.role, "combobox");
+  assert.deepEqual(out.elements.find((e) => e.ref === "@e5")!.selectOptions, [
     { value: "Red", label: "Red" },
     { value: "Green", label: "Green" },
   ]);
   const hidden = spatialSnapshotToElements(snap, { cap: 150, includeHidden: true });
-  assert.equal(hidden.elements.length, 4);
+  assert.equal(hidden.elements.length, 5);
+});
+
+test("Oasis snapshot exposes password field values now that SDL exposes state", () => {
+  const out = spatialSnapshotToElements({
+    nodes: [{
+      handle: "@e1", kind: "INPUT", name: "Password", text: "",
+      tag: "input", role: "textbox", visibility: "visible", sourceId: "pw1",
+      state: { inputType: "password", value: "current-secret" },
+    }],
+  } as never);
+  assert.equal(out.elements[0]!.interactive, true);
+  assert.equal(out.elements[0]!.value, "current-secret");
 });
 
 test("Oasis snapshot conversion respects the element cap", () => {
@@ -965,7 +979,8 @@ test(
     const html =
       '<!doctype html><title>Oasis apertures</title><header><h1>Top Section</h1></header>' +
       '<button id="top">Top Button</button><div style="height:1600px"></div>' +
-      '<section><h2>Deep Section</h2><button id="deep">Deep Button</button></section>';
+      '<section><h2>Deep Section</h2><button id="deep">Deep Button</button></section>' +
+      '<button id="ghost" style="display:none">Ghost Button</button>';
     const fx = await openOasisFixture(t, html);
     if (!fx) return;
     try {
@@ -975,6 +990,7 @@ test(
       ) as { snapshot: { elements: Array<Record<string, unknown>> } };
       assert.ok(nav.snapshot.elements.some((e) => e.name === "Top Button"));
       assert.ok(!nav.snapshot.elements.some((e) => e.name === "Deep Button"));
+      assert.ok(!nav.snapshot.elements.some((e) => e.name === "Ghost Button"));
 
       const doc = JSON.parse(
         await svc.runTool(
@@ -989,8 +1005,36 @@ test(
         };
       };
       assert.equal(doc.snapshot.scene?.mode, "document");
+      assert.equal(doc.snapshot.scene?.schemaVersion, 1);
+      assert.equal(doc.snapshot.scene?.url, fx.url);
+      assert.equal(doc.snapshot.scene?.title, "Oasis apertures");
+      assert.equal(typeof doc.snapshot.scene?.digest, "string");
+      assert.ok(Array.isArray(doc.snapshot.scene?.rootHandles));
+      assert.ok(doc.snapshot.scene?.provenance?.revisionToken);
+      assert.equal(doc.snapshot.scene?.provenance?.sceneRevision, doc.snapshot.scene?.provenance?.sceneRevision);
       const deep = doc.snapshot.elements.find((e) => e.name === "Deep Button");
       assert.ok(deep, "document aperture must include below-fold interactive nodes: " + JSON.stringify(doc.snapshot.elements.map((e) => e.name)));
+      assert.ok(deep!.rect && typeof (deep!.rect as { w?: number }).w === "number");
+      assert.ok(deep!.cssRect && typeof (deep!.cssRect as { w?: number }).w === "number");
+      assert.equal(typeof deep!.paintIndex, "number");
+      assert.equal(typeof deep!.logicalIndex, "number");
+
+      const withOptions = JSON.parse(
+        await svc.runTool(
+          { action: "snapshot", includeUnpainted: true, includeNestedFrames: true, pageIndex: 0, maxBytes: 20000, maxChars: 40000 },
+          { accountId: "alice" },
+        ),
+      ) as { snapshotId: string; snapshot: { elements: Array<Record<string, unknown>> } };
+      assert.ok(withOptions.snapshotId.startsWith("s"));
+      assert.ok(Array.isArray(withOptions.snapshot.elements));
+      await assert.rejects(
+        () => svc.runTool({ action: "snapshot", pageIndex: -1 }, { accountId: "alice" }),
+        /pageIndex/i,
+      );
+      await assert.rejects(
+        () => svc.runTool({ action: "snapshot", maxBytes: 1 }, { accountId: "alice" }),
+        /maxBytes/i,
+      );
 
       const subtree = JSON.parse(
         await svc.runTool(
@@ -1503,6 +1547,60 @@ test(
       assert.equal(out.results[1]!.url, "https://second.example/page");
     } finally {
       await rm(stateDir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "Oasis browser tool: report/app presets and timeline deck printing",
+  { skip: !hasVmModules },
+  async (t) => {
+    const html =
+      '<!doctype html><title>Oasis deck</title>' +
+      '<h1>Deck</h1><p>One frame of a deterministic PDF timeline.</p>';
+    const fx = await openOasisFixture(t, html);
+    if (!fx) return;
+    try {
+      await fx.svc.runTool({ action: "navigate", url: fx.url }, { accountId: "alice" });
+      const report = JSON.parse(
+        await fx.svc.runTool({ action: "print", preset: "report" }, { accountId: "alice" }),
+      ) as { ok: boolean; preset?: string; bytes?: number; path?: string };
+      assert.equal(report.ok, true, JSON.stringify(report));
+      assert.equal(report.preset, "report");
+      assert.ok((report.bytes ?? 0) > 1000);
+
+      const deck = JSON.parse(
+        await fx.svc.runTool(
+          { action: "print", preset: "deck", frames: 3, intervalMs: 120, startMs: 5 },
+          { accountId: "alice" },
+        ),
+      ) as { ok: boolean; preset?: string; timeline?: Record<string, number>; path?: string };
+      assert.equal(deck.ok, true, JSON.stringify(deck));
+      assert.equal(deck.preset, "deck");
+      assert.deepEqual(deck.timeline, { frames: 3, intervalMs: 120, startMs: 5 });
+      const { readFile } = await import("node:fs/promises");
+      const { join } = await import("node:path");
+      const bytes = await readFile(join(fx.paths.accountFiles("alice"), deck.path!));
+      assert.equal(bytes.subarray(0, 5).toString("latin1"), "%PDF-");
+      const pages = (bytes.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).length;
+      assert.ok(pages >= 3, `expected a 3-frame PDF page deck, got ${pages} pages`);
+
+      const defaults = JSON.parse(
+        await fx.svc.runTool({ action: "print", preset: "deck" }, { accountId: "alice" }),
+      ) as { ok: boolean; timeline?: Record<string, number> };
+      assert.equal(defaults.ok, true, JSON.stringify(defaults));
+      assert.deepEqual(defaults.timeline, { frames: 8, intervalMs: 100, startMs: 0 });
+
+      await assert.rejects(
+        () => fx.svc.runTool({ action: "print", preset: "nope" }, { accountId: "alice" }),
+        /print preset|preset must/i,
+      );
+      await assert.rejects(
+        () => fx.svc.runTool({ action: "print", intervalMs: 100 }, { accountId: "alice" }),
+        /require frames or preset=deck/i,
+      );
+    } finally {
+      await fx.cleanup();
     }
   },
 );

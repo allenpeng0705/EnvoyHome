@@ -26,6 +26,9 @@ import {
   mergeOasisDraggableElements,
   mergeOasisFormExtras,
   oasisInstallHint,
+  oasisPdfPresetOptions,
+  isOasisPdfPreset,
+  OASIS_PDF_DECK_DEFAULTS,
   probeOasisRuntime,
   spatialSnapshotToElements,
 } from "./browser-oasis.js";
@@ -1595,11 +1598,19 @@ export class BrowserControlService {
     });
   }
 
-  /** Parse optional Oasis snapshot aperture args (document/subtree/camera). */
+  /** Parse optional Oasis snapshot aperture args (document/subtree/camera + SDL options). */
   private parseOasisAperture(args: Record<string, unknown>): OasisObservationAperture | undefined {
-    if (args.mode === undefined && args.camera === undefined && args.handle === undefined && args.ref === undefined) {
-      return undefined;
-    }
+    const keys = [
+      "mode",
+      "camera",
+      "handle",
+      "ref",
+      "includeUnpainted",
+      "includeNestedFrames",
+      "pageIndex",
+      "maxBytes",
+    ];
+    if (keys.every((k) => args[k] === undefined)) return undefined;
     const modeRaw = args.mode;
     let mode: OasisObservationAperture["mode"];
     if (modeRaw !== undefined) {
@@ -1622,6 +1633,9 @@ export class BrowserControlService {
         code: "bad_params",
       });
     }
+    const aperture: OasisObservationAperture = {};
+    if (mode) aperture.mode = mode;
+    if (handle) aperture.handle = handle;
     if (args.camera !== undefined) {
       const c = args.camera as Record<string, unknown> | null;
       if (!c || typeof c !== "object") {
@@ -1635,9 +1649,36 @@ export class BrowserControlService {
           code: "bad_params",
         });
       }
-      return { ...(mode ? { mode } : {}), camera: { x: nums[0]!, y: nums[1]!, width: nums[2]!, height: nums[3]! } };
+      aperture.camera = { x: nums[0]!, y: nums[1]!, width: nums[2]!, height: nums[3]! };
     }
-    return { ...(mode ? { mode } : {}), ...(handle ? { handle } : {}) };
+    for (const key of ["includeUnpainted", "includeNestedFrames"] as const) {
+      if (args[key] === undefined) continue;
+      if (typeof args[key] !== "boolean") {
+        throw Object.assign(new Error(`envoyhome.bad_params: snapshot ${key} must be boolean`), {
+          code: "bad_params",
+        });
+      }
+      aperture[key] = args[key];
+    }
+    if (args.pageIndex !== undefined) {
+      const n = Number(args.pageIndex);
+      if (!Number.isInteger(n) || n < 0) {
+        throw Object.assign(new Error("envoyhome.bad_params: snapshot pageIndex must be a non-negative integer"), {
+          code: "bad_params",
+        });
+      }
+      aperture.pageIndex = n;
+    }
+    if (args.maxBytes !== undefined) {
+      const n = Number(args.maxBytes);
+      if (!Number.isFinite(n) || n < 256) {
+        throw Object.assign(new Error("envoyhome.bad_params: snapshot maxBytes must be >= 256"), {
+          code: "bad_params",
+        });
+      }
+      aperture.maxBytes = Math.floor(n);
+    }
+    return aperture;
   }
 
   private async stampSnapshot(
@@ -2782,6 +2823,17 @@ export class BrowserControlService {
     targetId: string,
   ): Promise<string> {
     const opts: import("@oasiswww/browser").PdfExportOptions = {};
+    let preset: import("./browser-oasis.js").OasisPdfPreset | undefined;
+    if (args.preset !== undefined) {
+      const p = String(args.preset).trim().toLowerCase();
+      if (!isOasisPdfPreset(p)) {
+        throw Object.assign(new Error("envoyhome.bad_params: print preset must be report|app|scroll|deck"), {
+          code: "bad_params",
+        });
+      }
+      preset = p;
+      Object.assign(opts, oasisPdfPresetOptions(p));
+    }
     const formats = new Set(["LETTER", "LEGAL", "TABLOID", "A3", "A4", "A5"]);
     if (args.format !== undefined) {
       const f = String(args.format).toUpperCase();
@@ -2859,12 +2911,45 @@ export class BrowserControlService {
     if (typeof args.pageRanges === "string") (opts as Record<string, unknown>).pageRanges = args.pageRanges.slice(0, 120);
     if (typeof args.title === "string") (opts as Record<string, unknown>).title = args.title.slice(0, 200);
 
+    let timeline: { frames: number; intervalMs: number; startMs: number } | undefined =
+      preset === "deck" ? { ...OASIS_PDF_DECK_DEFAULTS } : undefined;
+    if (args.frames !== undefined) {
+      const n = Number(args.frames);
+      if (!Number.isInteger(n) || n < 1 || n > 120) {
+        throw Object.assign(new Error("envoyhome.bad_params: print frames must be an integer 1..120"), {
+          code: "bad_params",
+        });
+      }
+      timeline = {
+        frames: n,
+        intervalMs: timeline?.intervalMs ?? OASIS_PDF_DECK_DEFAULTS.intervalMs,
+        startMs: timeline?.startMs ?? OASIS_PDF_DECK_DEFAULTS.startMs,
+      };
+    }
+    for (const k of ["intervalMs", "startMs"] as const) {
+      if (args[k] === undefined) continue;
+      const n = Number(args[k]);
+      if (!Number.isFinite(n) || n < 0) {
+        throw Object.assign(new Error(`envoyhome.bad_params: print ${k} must be a finite non-negative number`), {
+          code: "bad_params",
+        });
+      }
+      if (!timeline) {
+        throw Object.assign(new Error("envoyhome.bad_params: intervalMs/startMs require frames or preset=deck"), {
+          code: "bad_params",
+        });
+      }
+      timeline[k] = n;
+    }
+
     const outDir = join(this.paths.accountFiles(accountId), "output", "browser");
     await mkdir(outDir, { recursive: true });
     const fileName = `page-${Date.now()}.pdf`;
     const abs = join(outDir, fileName);
     try {
-      const bytes = await page.printPdf(opts);
+      const bytes = timeline
+        ? await page.printTimeline({ ...opts, ...timeline })
+        : await page.printPdf(opts);
       if (bytes.length > DOCUMENT_EXPORT_MAX_OUTPUT_BYTES) {
         throw Object.assign(
           new Error(`envoyhome.bad_params: PDF exceeds ${DOCUMENT_EXPORT_MAX_OUTPUT_BYTES} bytes`),
@@ -2883,6 +2968,8 @@ export class BrowserControlService {
         ...(opts.mediaType ? { mediaType: opts.mediaType } : {}),
         ...(opts.landscape !== undefined ? { landscape: opts.landscape } : {}),
         ...(opts.pageRanges ? { pageRanges: opts.pageRanges } : {}),
+        ...(preset ? { preset } : {}),
+        ...(timeline ? { timeline: { ...timeline } } : {}),
         url: page.url(),
       });
     } catch (err) {
@@ -3375,10 +3462,17 @@ export class BrowserControlService {
     if (actionResult?.revision) page.noteActionRevision(actionResult.revision);
 
     let sceneDiff: string | undefined;
+    let sceneDiffTruncated = false;
     try {
       const delta = await page.diffSince(revision);
       if (delta.available && delta.baselineMissing === false) {
-        sceneDiff = delta.diff.text.length > 8000 ? delta.diff.text.slice(0, 8000) : delta.diff.text;
+        const diffLimit = clampMaxChars(args.maxChars);
+        if (delta.diff.text.length > diffLimit) {
+          sceneDiff = delta.diff.text.slice(0, diffLimit);
+          sceneDiffTruncated = true;
+        } else {
+          sceneDiff = delta.diff.text;
+        }
       }
     } catch {
       /* diff is additive; never fail the action for it */
@@ -3416,6 +3510,7 @@ export class BrowserControlService {
       url: page.url(),
       ...(verify ? { verify } : { verify: { mode: "none" } }),
       ...(sceneDiff ? { diff: sceneDiff } : {}),
+      ...(sceneDiffTruncated ? { diffTruncated: true } : {}),
     });
   }
 
@@ -3629,7 +3724,10 @@ export class BrowserControlService {
       if (!observation.available) return { elements: [], truncated: false };
       const converted = spatialSnapshotToElements(observation.snapshot, {
         includeHidden:
-          includeHidden || !!aperture?.camera || observation.snapshot.mode !== "viewport",
+          includeHidden ||
+          !!aperture?.camera ||
+          aperture?.includeUnpainted === true ||
+          observation.snapshot.mode !== "viewport",
         cap,
       });
       mergeOasisFormExtras(converted.elements, await collectOasisFormExtras(oasisPage));
@@ -3660,6 +3758,12 @@ export class BrowserControlService {
         sketchTruncated = true;
       }
       const scene = {
+        schemaVersion: observation.snapshot.schemaVersion,
+        url: observation.snapshot.url,
+        title: observation.snapshot.title,
+        provenance: observation.snapshot.provenance,
+        rootHandles: observation.snapshot.rootHandles,
+        digest: observation.snapshot.digest,
         mode: observation.snapshot.mode,
         subtreeRootHandle: observation.snapshot.subtreeRootHandle,
         viewport: observation.snapshot.viewport,

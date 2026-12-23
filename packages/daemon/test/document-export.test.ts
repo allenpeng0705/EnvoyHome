@@ -415,3 +415,25 @@ test("V-OFFICE-11: getDocumentExportStatus missing + hint", async () => {
   assert.match(st.libreOfficeInstallHint, /brew install/);
   assert.match(st.whyText, /print-ready|LibreOffice/i);
 });
+
+
+test("exportHtml renders Markdown links as anchors for VMPrint URI annotations", async () => {
+  const html = (await exportDocumentJs("html", "See [Example](https://example.com/path?a=1&b=2).", {})).toString("utf8");
+  assert.match(html, /<a href="https:\/\/example\.com\/path\?a=1&amp;b=2">Example<\/a>/);
+  const unsafe = (await exportDocumentJs("html", "[bad](javascript:alert(1))", {})).toString("utf8");
+  assert.doesNotMatch(unsafe, /href="javascript:/i);
+});
+
+test("exportHtml embeds resolved Markdown images as data URLs", async () => {
+  const html = (
+    await exportDocumentJs("html", "Before\n\n![Diagram](chart.png)\n\nAfter", {
+      resolveImage: async (p) => (p === "chart.png" ? Buffer.from("fake-png") : null),
+    })
+  ).toString("utf8");
+  assert.match(html, /<img src="data:image\/png;base64,ZmFrZS1wbmc=" alt="Diagram"\/>/);
+  assert.match(html, /<figcaption>Diagram<\/figcaption>/);
+  const placeholder = (
+    await exportDocumentJs("html", "![Missing](missing.png)", {})
+  ).toString("utf8");
+  assert.match(placeholder, /\[image: missing\.png — Missing\]/);
+});

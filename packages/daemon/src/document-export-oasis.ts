@@ -6,16 +6,27 @@
 
 import type { PdfExportOptions } from "@oasiswww/browser";
 import { exportDocumentJs } from "./document-export.js";
-import { probeOasisRuntime } from "./browser-oasis.js";
+import {
+  isOasisPdfPreset,
+  oasisPdfPresetOptions,
+  probeOasisRuntime,
+  type OasisPdfPreset,
+} from "./browser-oasis.js";
 
 export type OasisMarkdownPdfOptions = PdfExportOptions & Readonly<{
   /** Prefer printable full-width layout instead of the screen article column. */
   printLayout?: boolean;
+  /** Browser-print preset equivalent; deck is timeline-only and refused here. */
+  preset?: OasisPdfPreset;
 }>;
 
 export async function exportMarkdownPdfWithOasis(
   markdown: string,
-  opts?: { title?: string; pdfOptions?: OasisMarkdownPdfOptions },
+  opts?: {
+    title?: string;
+    pdfOptions?: OasisMarkdownPdfOptions;
+    resolveImage?: (relPath: string) => Promise<Buffer | null>;
+  },
 ): Promise<Buffer> {
   const probe = await probeOasisRuntime();
   if (probe.status !== "ready") {
@@ -23,21 +34,30 @@ export async function exportMarkdownPdfWithOasis(
       code: "oasis_unavailable",
     });
   }
+  const { printLayout, preset, ...explicitPdfOptions } = opts?.pdfOptions ?? {};
+  if (preset !== undefined) {
+    if (!isOasisPdfPreset(preset)) {
+      throw Object.assign(new Error("envoyhome.bad_params: unknown PDF preset"), { code: "bad_params" });
+    }
+    if (preset === "deck") {
+      throw Object.assign(new Error("envoyhome.bad_params: preset deck is timeline-only and unsupported for Markdown export"), { code: "bad_params" });
+    }
+  }
   const htmlBuf = await exportDocumentJs("html", markdown, {
     ...(opts?.title ? { title: opts.title } : {}),
+    ...(opts?.resolveImage ? { resolveImage: opts.resolveImage } : {}),
   });
   let html = htmlBuf.toString("utf8");
-  if (opts?.pdfOptions?.printLayout !== false) {
+  if (printLayout !== false) {
     html = html.replace(
       "</head>",
       "<style>@media print{body{max-width:none!important;margin:0!important;padding:0!important}pre{white-space:pre-wrap;overflow-wrap:anywhere}}</style></head>",
     );
   }
-  const { printLayout: _printLayout, ...pdfOptions } = opts?.pdfOptions ?? {};
-  void _printLayout;
   const withTitle = {
+    ...(preset ? oasisPdfPresetOptions(preset) : {}),
     ...(opts?.title ? { title: opts.title } : {}),
-    ...pdfOptions,
+    ...explicitPdfOptions,
   } as PdfExportOptions;
   let session: import("@oasiswww/browser").OasisSession | undefined;
   try {

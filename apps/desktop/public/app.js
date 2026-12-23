@@ -17076,6 +17076,20 @@ async function loadArtifactContentInto(ctx) {
       onDownload = () => downloadArtifactLocal(title, mime, "base64", b64);
       if (mime.startsWith("image/")) {
         bodyEl.innerHTML = `<div class="artifact-viewer-img"><img alt="" src="data:${escapeHtml(mime)};base64,${b64}" /></div>`;
+      } else if (mime === "application/pdf" || /\.pdf$/i.test(path)) {
+        try {
+          const raw = atob(b64.replace(/\s+/g, ""));
+          const bytes = new Uint8Array(raw.length);
+          for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+          const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+          bodyEl.innerHTML = `<iframe class="artifact-viewer-pdf" src="${url}" title="PDF preview" style="width:100%;height:72vh;border:0"></iframe>`;
+        } catch {
+          bodyEl.innerHTML = `<p class="muted">${escapeHtml(t("artifacts.binaryHint"))}</p>
+            <p><button type="button" class="primary" data-artifact-download-inline>${escapeHtml(t("artifacts.download"))}</button></p>`;
+          bodyEl
+            .querySelector("[data-artifact-download-inline]")
+            ?.addEventListener("click", () => onDownload?.());
+        }
       } else {
         bodyEl.innerHTML = `<p class="muted">${escapeHtml(t("artifacts.binaryHint"))}</p>
           <p><button type="button" class="primary" data-artifact-download-inline>${escapeHtml(t("artifacts.download"))}</button></p>`;

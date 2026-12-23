@@ -1740,7 +1740,7 @@ async function runExportDocumentTool(input: {
     engine: enginePref,
     ...(pdfOptions ? { pdfOptions } : {}),
     ...(theme ? { theme } : {}),
-    ...(formatRaw === "pptx" ? { resolveImage } : {}),
+    ...(formatRaw === "pptx" || (formatRaw === "pdf" && enginePref === "oasis") ? { resolveImage } : {}),
     ...(templateId ? { templateId } : {}),
     ...(templateNote ? { templateNote } : {}),
     ...(masterNote ? { masterNote } : {}),

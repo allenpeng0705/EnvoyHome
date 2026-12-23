@@ -86,13 +86,21 @@ Action notes:
   a `ref`/`handle` root, or `camera:{x,y,width,height}` for an explicit document rectangle.
   Document/subtree/camera snapshots include offscreen nodes (bounded by the normal
   maxChars/element caps); `snapshot.scene.mode` / `scene.subtreeRootHandle` report the
-  aperture. `find`, `scroll`, etc. still use the default viewport aperture.
+  aperture. Additional Oasis `SpatialSceneObservationOptions` are passed through:
+  `includeUnpainted`, `includeNestedFrames`, `pageIndex`, and `maxBytes`.
+  `find`, `scroll`, etc. still use the default viewport aperture.
 - **SDL + scene metadata** — Oasis snapshots include the full Oasis **Spatial Description
-  Language** in `snapshot.sketch` and semantic metadata in `snapshot.scene`: viewport,
-  scroll offset, document extent, focused handle, offscreen summaries, logical-vs-visual
-  order divergence, node count, truncated-node count. The sketch gives hierarchy,
-  painted text, roles, normalized coordinates, visual cues and `@eN` handles. It is
-  byte-budgeted alongside `elements` by `maxChars` (`sketchTruncated: true` when cut).
+  Language** in `snapshot.sketch` and semantic metadata in `snapshot.scene`: schemaVersion,
+  url/title, the five-part `provenance` + `revisionToken`, `rootHandles`, `digest`,
+  viewport, scroll offset, document extent, focused handle, offscreen summaries,
+  logical-vs-visual order divergence, node count, truncated-node count. The sketch gives
+  hierarchy, painted text, roles, normalized coordinates, visual cues and `@eN` handles.
+  It is byte-budgeted alongside `elements` by `maxChars` (`sketchTruncated: true` when cut).
+  `snapshot.elements` now covers all 38 SDL kinds (landmarks, text, media, tables,
+  dialogs, canvas, etc.) with `interactive: true|false`; it carries `rect` (0..100
+  normalized), `cssRect`, `clippedCssRect`, `logicalIndex`, `paintIndex`,
+  parent/child handles, `overlaps`, `visual` cues, scrollport/state flags and `value`
+  (including password inputs when Oasis exposes state).
 - **Search the page** — `{ "action": "find", "query": "Sign in", "kind": "BUTTON",
   "maxResults": 25 }` runs Oasis `findInScene` across name/painted text/href/value/
   placeholder (kind optional; max 100). It returns `matches[]` with `ref` (the `@eN`
@@ -105,7 +113,8 @@ Action notes:
   handle into view (SDK-level scroll-to-handle), then returns a fresh `snapshot` + `snapshotId`.
 - **Scene diff after act** — successful `act` results include `diff`: Oasis
   `diffSpatialScene` text (`+`/`~`/`-`/`SCROLL`/`FOCUS`) showing what just changed.
-  This is additive, capped at 8000 chars.
+  The diff text uses the caller's `maxChars` budget (default 40,000 chars) and sets
+  `diffTruncated: true` when it is clipped.
 - **Snapshot IDs / refs** — `snapshot` returns a monotonic `snapshotId`; `act` must send
   that exact id and a `ref` from the snapshot. Missing/stale values fail with
   `stale_snapshot` / `stale_ref`. Refs are Oasis `@eN` handles linked to the captured
@@ -132,8 +141,12 @@ Action notes:
   `paperWidth`/`paperHeight` (in), `margins` or `marginTop/Right/Bottom/Left`,
   `scale`, `printBackground`, `mediaType: print|screen`, `layoutMode: paged|continuous`,
   `layoutWidth: paper|viewport|<px>`, `shrinkToFit`, `wrapScrollableCodeBlocks`,
-  `pageRanges`, `compress`, `title`. PDF is vector/selectable text from Oasis's
-  VMPrint typesetter — not a screenshot. Managed Oasis profile only. Navigate/open the
+  `pageRanges`, `compress`, `title`. CLI-equivalent presets are available: `preset:"report"`
+  (print/paged/paper/shrinkToFit), `"app"` (screen/paged/viewport), `"scroll"`
+  (screen/continuous/viewport), `"deck"` (timeline deck). Timeline: `frames` 1–120
+  (default 8 with deck), `intervalMs` default 100, `startMs` default 0; setting
+  `frames` without a preset also selects timeline rendering. PDF is vector/selectable
+  text from Oasis's VMPrint typesetter — not a screenshot. Managed Oasis profile only. Navigate/open the
   page first; run `print` on that page. `pageRanges` e.g. "1-3, 5".
 - **Markdown → PDF with VMPrint** — use the `export_document` workflow tool with
   `engine: "oasis"` (PDF only). Markdown is rendered by the existing HTML writer, loaded
@@ -143,7 +156,14 @@ Action notes:
   `printLayout: false` to keep the screen article column instead of the full-width print layout.
   Example: `{ "tool": "export_document", "args": { "format": "pdf", "sourcePath":
   "notes/report.md", "engine": "oasis", "pdfOptions": { "format": "A4" } } }`. `auto`
-  retains the JS/LibreOffice path; pass `engine: "oasis"` explicitly.
+  retains the JS/LibreOffice path; pass `engine: "oasis"` explicitly. `pdfOptions.preset`
+  accepts `report|app|scroll` (deck is timeline-only). Resolved sandbox images referenced
+  by Markdown (`![alt](images/chart.png)`) are embedded as data URLs; missing images
+  keep the existing text placeholder. Markdown links render as `<a href>` anchors
+  (http/https/mailto only). A generated PDF artifact now previews inline in the account
+  Files / chat artifact viewer. NOTE: the pinned Oasis prealpha.7 `renderPdf` did not
+  emit clickable `/URI` annotations for an observed LINK in our probe; the anchors
+  are semantically correct HTML but PDF link annotation remains a vendor gap.
 - **Screenshots** — written under the account files at `output/browser/`, capped at 5 MiB.
   Pass `ref` to `screenshot` to call Oasis `renderPng({handle, revision, padding, scale})`
   and capture only that element (surgical crop); optional `padding` 0–200 px (default 8),

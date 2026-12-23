@@ -14,10 +14,32 @@ import { writeFile } from "node:fs/promises";
 import type {
   OasisSession,
   PdfExportOptions,
+  PdfTimelineOptions,
   SpatialSceneObservation,
   SpatialSceneSnapshot,
   SpatialSceneNode,
 } from "@oasiswww/browser";
+
+export type OasisPdfPreset = "report" | "app" | "scroll" | "deck";
+export const OASIS_PDF_DECK_DEFAULTS = { frames: 8, intervalMs: 100, startMs: 0 } as const;
+
+/** Mirror the Oasis CLI preset defaults (typed SDK has no preset field). */
+export function oasisPdfPresetOptions(preset: OasisPdfPreset): Partial<PdfExportOptions> {
+  switch (preset) {
+    case "report":
+      return { mediaType: "print", layoutMode: "paged", layoutWidth: "paper", shrinkToFit: true };
+    case "app":
+      return { mediaType: "screen", layoutMode: "paged", layoutWidth: "viewport", shrinkToFit: false };
+    case "scroll":
+      return { mediaType: "screen", layoutMode: "continuous", layoutWidth: "viewport", shrinkToFit: false };
+    case "deck":
+      return { mediaType: "screen", layoutMode: "paged", layoutWidth: "viewport", shrinkToFit: false };
+  }
+}
+
+export function isOasisPdfPreset(value: unknown): value is OasisPdfPreset {
+  return value === "report" || value === "app" || value === "scroll" || value === "deck";
+}
 
 export type OasisRuntimeStatus = {
   status: "ready" | "missing";
@@ -100,9 +122,9 @@ function isVisible(v: string): boolean {
 }
 
 /**
- * Convert an Oasis spatial snapshot into the flat Elements projection the
- * builtin `browser` tool has always returned. `ref` is now the Oasis `@eN`
- * handle. The two-node raw data (visibility / occlusion / state) stays richer.
+ * Convert an Oasis spatial snapshot into the flat Elements projection used by
+ * the builtin `browser` tool. All 38 SDL kinds are represented; `interactive`
+ * marks the actionable subset and `ref` is the Oasis `@eN` handle.
  */
 export function spatialSnapshotToElements(
   snapshot: SpatialSceneSnapshot,
@@ -118,7 +140,7 @@ export function spatialSnapshotToElements(
       truncated = true;
       break;
     }
-    if (!INTERACTIVE_KINDS.has(node.kind)) continue;
+    const interactive = INTERACTIVE_KINDS.has(node.kind);
     const visible = isVisible(node.visibility);
     // File inputs are often visually hidden; keep them (old snapshot behavior).
     const isFileInput = node.state.inputType === "file";
@@ -128,6 +150,7 @@ export function spatialSnapshotToElements(
     const name = node.name || "(no name)";
     const el: Record<string, unknown> = {
       ref: node.handle,
+      interactive,
       tag: node.tag ?? node.kind.toLowerCase(),
       role: node.role ?? KIND_ROLE[node.kind] ?? node.kind.toLowerCase(),
       name,
@@ -136,6 +159,16 @@ export function spatialSnapshotToElements(
       // additive fields from Oasis's visual scene
       visibility: node.visibility,
       sourceId: node.sourceId,
+      rect: node.rect,
+      cssRect: node.cssRect,
+      ...(node.clippedCssRect ? { clippedCssRect: node.clippedCssRect } : {}),
+      logicalIndex: node.logicalIndex,
+      paintIndex: node.paintIndex,
+      ...(node.parentHandle ? { parentHandle: node.parentHandle } : {}),
+      ...(node.visual ? { visual: node.visual } : {}),
+      ...(node.overlaps?.length ? { overlaps: node.overlaps } : {}),
+      ...(node.childrenHandles?.length ? { childrenHandles: node.childrenHandles } : {}),
+      ...(node.nestedFrame ? { nestedFrame: node.nestedFrame } : {}),
     };
     if (node.state.occluded) el.occluded = true;
     if (node.state.topLayer) el.topLayer = true;
@@ -146,8 +179,19 @@ export function spatialSnapshotToElements(
     if (state.disabled) el.disabled = true;
     if (typeof state.checked === "boolean") el.checked = state.checked;
     if (state.expanded !== undefined) el.expanded = state.expanded;
+    if (state.focused) el.focused = true;
+    if (state.focusable) el.focusable = true;
+    if (state.open !== undefined) el.open = state.open;
+    if (state.current) el.current = state.current;
+    if (state.alt) el.alt = state.alt;
+    if (state.headingLevel !== undefined) el.headingLevel = state.headingLevel;
+    if (state.scrollport) el.scrollport = state.scrollport;
+    if (state.clipped) el.clipped = true;
+    if (state.unpainted) el.unpainted = true;
+    if (state.front) el.front = true;
     if (state.href) el.href = state.href;
     if (state.selected) el.selected = true;
+    if (state.value !== undefined) el.value = state.value;
     if (Array.isArray(state.options)) {
       el.selectOptions = state.options.map((label) => ({
         value: String(label),
@@ -181,6 +225,7 @@ export type OasisSessionLike = Pick<
   | "setInputFiles"
   | "listDownloads"
   | "renderPdf"
+  | "renderPdfTimeline"
   | "renderPng"
   | "open"
   | "close"
@@ -337,6 +382,11 @@ export type OasisObservationAperture = {
   mode?: "viewport" | "document" | "subtree";
   handle?: string;
   camera?: { x: number; y: number; width: number; height: number };
+  /** SDL options from SpatialSceneObservationOptions. */
+  includeUnpainted?: boolean;
+  includeNestedFrames?: boolean;
+  pageIndex?: number;
+  maxBytes?: number;
 };
 
 export type OasisDraggableProbe = { name: string; x: number; y: number; w: number; h: number };
@@ -527,6 +577,11 @@ export class OasisBrowserPage {
     return await this.session.renderPdf(options);
   }
 
+  /** Render a deterministic multi-frame vector PDF deck (Oasis PDF timeline). */
+  async printTimeline(options: PdfTimelineOptions): Promise<Uint8Array> {
+    return await this.session.renderPdfTimeline(options);
+  }
+
   /** List Oasis downloads (waits for in-flight downloads to finish). */
   async listDownloads() {
     return await this.session.listDownloads({ waitForPending: true });
@@ -556,6 +611,10 @@ export class OasisBrowserPage {
       ...(opts?.handle ? { handle: opts.handle } : {}),
       ...(opts?.camera ? { camera: opts.camera } : {}),
       ...(opts?.includeOffscreenSummary ? { includeOffscreenSummary: true } : {}),
+      ...(opts?.includeUnpainted !== undefined ? { includeUnpainted: opts.includeUnpainted } : {}),
+      ...(opts?.includeNestedFrames !== undefined ? { includeNestedFrames: opts.includeNestedFrames } : {}),
+      ...(opts?.pageIndex !== undefined ? { pageIndex: opts.pageIndex } : {}),
+      ...(opts?.maxBytes !== undefined ? { maxBytes: opts.maxBytes } : {}),
     });
     this.lastObservation = obs;
     this.lastRevision = obs.available ? obs.provenance.revisionToken : "";
