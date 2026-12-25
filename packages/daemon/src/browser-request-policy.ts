@@ -1,5 +1,5 @@
 // Browser request URL policy shared by the managed Oasis browser and the Oasis
-// SERP/extract/export helpers. Oasis prealpha.8 calls requestPolicy before any
+// SERP/extract/export helpers. Oasis prealpha.15 calls requestPolicy before any
 // bytes are sent (redirects, subresources, fetch/XHR, iframes, workers, WS).
 
 import type {
@@ -50,7 +50,7 @@ export function assertBrowserNetworkUrl(raw: string): void {
 }
 
 /**
- * Oasis prealpha.8 requestPolicy hook. Denies unsafe hosts and (unless a
+ * Oasis prealpha.15 requestPolicy hook. Denies unsafe hosts and (unless a
  * test explicitly allows private networks) private resolved addresses before
  * the SDK sends any bytes. Oasis's own default also denies private networks;
  * this adds EnvoyHome's hostname/credential rules and explicit deny reasons.

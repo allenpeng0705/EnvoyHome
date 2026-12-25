@@ -1,6 +1,8 @@
 ---
 name: outbound-daily
 description: Daily outbound assist for food, travel, shopping, rides, bookings — prepare then hand off at pay (Design §9.5i / P2-I).
+capabilities:
+  network: true
 ---
 
 # Daily outbound assist

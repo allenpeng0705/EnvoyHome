@@ -5,7 +5,7 @@
 // where @oasiswww/browser (or its native optional dependency) is unavailable.
 //
 // SSRF: the managed launch in browser-control attaches createOasisRequestPolicy
-// (host/credential checks + resolved-address checks) via Oasis prealpha.8's
+// (host/credential checks + resolved-address checks) via Oasis prealpha.15's
 // requestPolicy hook. Oasis also denies private networks by default; test
 // fixtures opt in explicitly through BrowserControlService's test flag.
 
@@ -129,7 +129,9 @@ function isVisible(v: string): boolean {
 const SENSITIVE_SNAPSHOT_VALUE_RE =
   /\b(password|passwd|passcode|pin|otp|2fa|mfa|one[-\s]?time|verification\s*code|secret|token)\b|密码|验证码|校验码/i;
 
-function isSensitiveSnapshotInput(node: SpatialSceneNode): boolean {
+const HEADING_KINDS = new Set(["HEADING", "SECTION", "ARTICLE", "HEADER", "MAIN", "NAV", "FOOTER"]);
+
+export function isSensitiveSnapshotInput(node: SpatialSceneNode): boolean {
   return (
     String(node.state.inputType ?? "").toLowerCase() === "password" ||
     SENSITIVE_SNAPSHOT_VALUE_RE.test(String(node.name ?? "")) ||
@@ -149,7 +151,9 @@ export function redactSensitiveSketch(
     .map((line) => {
       const handle = /(?:^|\s)(@e[0-9]+)(?=\s|$)/.exec(line)?.[1];
       if (!handle || !handles.has(handle)) return line;
-      return line.replace(/\bval=(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/g, 'val="[redacted]"');
+      return line
+        .replace(/\b(val|href|placeholder)=("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/g, '$1="[redacted]"')
+        .replace(/\boptions=\[[^\]]*\]/g, 'options=["[redacted]"]');
     })
     .join("\n");
 }
@@ -231,6 +235,83 @@ export function spatialSnapshotToElements(
     elements.push(el);
   }
   return { elements, truncated };
+}
+
+export type OasisSceneFilter = {
+  query?: string;
+  kind?: string;
+  maxResults?: number;
+  rect?: { x: number; y: number; w: number; h: number };
+  visibleOnly?: boolean;
+  minWidth?: number;
+  minHeight?: number;
+};
+
+/**
+ * Geometry-aware SDL search over an observed document. Ported from the DSH
+ * Oasis plugin's searchSceneNodes. Raw state values are used only for matching,
+ * never copied into a match.
+ */
+export function searchOasisSceneNodes(
+  nodes: readonly SpatialSceneNode[],
+  opt: OasisSceneFilter = {},
+): { totalMatches: number; matches: Array<Record<string, unknown>> } {
+  const needle = String(opt.query ?? "").trim().toLowerCase();
+  const wantedKind = opt.kind ? String(opt.kind).toUpperCase() : undefined;
+  const ranked: Array<{ node: SpatialSceneNode; index: number; score: number }> = [];
+  for (let index = 0; index < nodes.length; index += 1) {
+    const node = nodes[index]!;
+    if (wantedKind && node.kind !== wantedKind) continue;
+    if (opt.visibleOnly && node.visibility !== "visible" && node.visibility !== "partially-clipped") {
+      continue;
+    }
+    if (opt.rect) {
+      const box = node.cssRect;
+      if (
+        !box ||
+        box.x < opt.rect.x ||
+        box.y < opt.rect.y ||
+        box.x + box.w > opt.rect.x + opt.rect.w ||
+        box.y + box.h > opt.rect.y + opt.rect.h
+      ) {
+        continue;
+      }
+    }
+    if (opt.minWidth !== undefined && !(node.cssRect?.w >= opt.minWidth)) continue;
+    if (opt.minHeight !== undefined && !(node.cssRect?.h >= opt.minHeight)) continue;
+    const haystack = [node.name, node.text, node.state?.value, node.state?.placeholder, node.state?.href]
+      .filter((value): value is string => typeof value === "string")
+      .join("\n")
+      .toLowerCase();
+    if (needle.length > 0 && !haystack.includes(needle)) continue;
+    let score = 1;
+    if (node.kind === "HEADING" || HEADING_KINDS.has(node.kind)) score = 10;
+    if (node.kind === "LINK") score = 2;
+    if (needle.length > 0 && String(node.name ?? "").toLowerCase() === needle) score += 5;
+    ranked.push({ node, index, score });
+  }
+  ranked.sort((a, b) => b.score - a.score || a.index - b.index);
+  const limited = ranked.slice(0, Math.max(1, Math.min(100, Number(opt.maxResults) || 25)));
+  return {
+    totalMatches: ranked.length,
+    matches: limited.map(({ node }) => ({
+      handle: node.handle,
+      kind: node.kind,
+      name: node.name,
+      text: node.text,
+      ...(!isSensitiveSnapshotInput(node) && node.state?.href !== undefined
+        ? { href: node.state.href }
+        : {}),
+      ...(node.sourceId === undefined ? {} : { sourceId: node.sourceId }),
+      ...(node.clippedCssRect === undefined ? {} : { clippedCssRect: node.clippedCssRect }),
+      ...(node.visibility === undefined ? {} : { visibility: node.visibility }),
+      ...(node.visual === undefined ? {} : { visual: node.visual }),
+      cssRect: node.cssRect,
+      visibleInViewport:
+        node.visibility === "visible" || node.visibility === "partially-clipped",
+      scrollTargetY: Math.max(0, Math.round(node.cssRect.y - 80)),
+    })),
+  };
 }
 
 /** Minimum shape of the Oasis SDK session we call. Keeps tests injectable. */
@@ -509,6 +590,24 @@ export class OasisBrowserPage {
     return result;
   }
 
+  async goBack(): Promise<unknown> {
+    const result = await this.session.back();
+    await this.ensureNetworkTracker();
+    return result;
+  }
+
+  async goForward(): Promise<unknown> {
+    const result = await this.session.forward();
+    await this.ensureNetworkTracker();
+    return result;
+  }
+
+  async reload(): Promise<unknown> {
+    const result = await this.session.reload();
+    await this.ensureNetworkTracker();
+    return result;
+  }
+
   url(): string {
     return this.session.url;
   }
@@ -590,6 +689,16 @@ export class OasisBrowserPage {
     return await this.session.waitForSelector(selector, {
       timeoutMs: opts?.timeout ?? 30_000,
     });
+  }
+
+  async waitForScript(expression: string, opts?: { timeout?: number }): Promise<unknown> {
+    return await this.session.waitForScript(expression, {
+      timeoutMs: opts?.timeout ?? 30_000,
+    });
+  }
+
+  async evaluateExpression(expression: string): Promise<unknown> {
+    return await this.session.evaluate(expression);
   }
 
   async waitForTimeout(ms: number): Promise<void> {

@@ -2,7 +2,7 @@
 // Update the pinned Oasis browser SDK, then verify it.
 //
 // Usage:
-//   pnpm oasis:update 0.1.0-prealpha.8
+//   pnpm oasis:update 0.1.0-prealpha.15
 //   pnpm oasis:update --latest            # read dist-tag "@latest" from the registry
 //   pnpm oasis:update <version> --stage   # also restage the desktop daemon bundle
 //   pnpm oasis:update <version> --dry-run
@@ -69,7 +69,7 @@ if (!version) {
   process.exit(2);
 }
 if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
-  console.error(`oasis:update: not an exact version: ${version}. Pass e.g. 0.1.0-prealpha.8.`);
+  console.error(`oasis:update: not an exact version: ${version}. Pass e.g. 0.1.0-prealpha.15.`);
   process.exit(2);
 }
 

@@ -19,6 +19,22 @@ launch `oasis serve` yourself.
 For page/table data, web research and common app-specific flows see the separate
 **`browser-data`**, **`web-research`**, and **`web-app-playbooks`** skills when installed.
 
+## Native-first policy
+
+Prefer an explicit Oasis action on the builtin `browser` (`snapshot`, `find`, `diff`,
+`resolve`, `act`, `scroll`, `wait`, `screenshot`, `screenshot_diff`, `print`, `stroke`, …)
+over recreating the operation with page JavaScript or DOM guesses. `eval`/`html` are
+managed-Oasis debug hooks, not the normal navigation loop.
+
+EnvoyHome has no separate native-CDP `oasis_native` tool. Its DSH sibling cannot preserve
+EnvoyHome's per-request SSRF policy on redirects/subresources, so do not launch
+`oasis serve`, call raw `Oasis.*` methods, or choose a profile directory. Native-first here
+means Oasis-backed `browser` actions first.
+
+Additional playbooks when installed: `oasis-visual-qa` (screenshots + pixel diff),
+`oasis-print-publishing` (VMPrint), `oasis-report-builder` (cited PDF reports), and
+`oasis-web-debug` (eval/html instrumentation, SDL, evidence).
+
 ## Profiles and login sessions
 
 - Default: household `defaultProfile` (usually `managed` — isolated Oasis with a single
@@ -110,19 +126,29 @@ when the Owner answers, the agent resumes in the same turn with that answer.
 2. Read the SDL/sketch first. Use `snapshot` (default viewport) when you need a fresh
    observation. Aperture options: `mode:"document"`, `mode:"subtree"` with a handle/ref,
    or `camera:{x,y,width,height}` (document-area rectangle, not 0–100 SDL units). `maxChars` bounds sketch+elements;
-   `sketchTruncated:true` means clipped. Use `find` for page-wide lookup — not CSS guesses.
-3. Use `find {query,kind?,maxResults?}` for text/inputs/buttons; use a visible match
-   directly with its fresh `snapshotId`, or scroll first for an offscreen match. Use
+   `sketchTruncated:true` means clipped. For a token-lean scan, `snapshot {compact:true,
+   compactMaxNodes:100}` returns `snapshot.compactNodes` (refs, kind/name, css/viewport
+   geometry) without the sketch/elements; its snapshotId is still actionable. Use `find`
+   for page-wide lookup — not CSS guesses.
+3. Use `find {query,kind?,maxResults?}` for text/inputs/buttons. Narrow it with
+   `visibleOnly:true`, `rect:{x,y,w,h}` (document CSS px), `within:<ref>` (or a `revision`),
+   `minWidth`, and `minHeight`. `within` and `rect` are mutually exclusive. Use a visible
+   match directly with its fresh `snapshotId`, or scroll first for an offscreen match.
    `scroll {ref,align}` / `scroll {deltaY:600}` before another snapshot.
 4. Act using the exact `snapshotId` and a ref from that snapshot:
    `{"action":"act","kind":"click","ref":"@e3","snapshotId":"s1"}`,
    `kind:"type"` (text, optional `keystrokes`, `submit`), `kind:"select"` (real option
-   value), `kind:"hover"`, or `kind:"drag"` with `toRef`.
+   value), `kind:"hover"`, or `kind:"drag"` with `toRef`. For several fields, use
+   `{"action":"fill","snapshotId":"s1","fields":[{"ref":"@e4","text":"Ada","clear":true}, ...]}`
+   — all refs are checked and payment fields refused before the batch, and it consumes the
+   snapshot.
    Do not reuse a consumed/stale snapshot or ref. Successful `act` includes a compact
    `diff`; `verify` may be `text` (attended default), `screenshot`, or `none`.
-5. For SPA changes: use `wait` (`until:"networkidle"|"load"|"selector"|"timeout"`, ≤15s),
-   then a fresh snapshot. `snapshot` subtree zooms a dense dialog; camera peeks at a
-   document rectangle without scrolling.
+5. For SPA changes: use `wait` (`until:"networkidle"|"load"|"selector"|"script"|"timeout"`,
+   ≤15s), then a fresh snapshot. For a page's own asynchronous state, use
+   `wait {until:"script",script:"window.appReady === true",ms:3000}` (Oasis
+   `waitForScript`). `snapshot` subtree zooms a dense dialog; camera peeks at a document
+   rectangle without scrolling.
 6. Use `screenshot {ref, grid:"10x10"}` only for visual QA (charts/photos/canvas), not as
    the pilot loop. `text` reads page prose.
 7. For multi-step pages: `propose_form` → Owner Submit → `wait` → fresh snapshot.
@@ -170,16 +196,34 @@ when the Owner answers, the agent resumes in the same turn with that answer.
 ## Useful Oasis actions
 
 - `snapshot`, `find`, `scroll`, `text`, `wait`, `screenshot`, `print`, `downloads`
+- `screenshot_diff {baseline,current,diffPath?}`: compare two account-file PNG paths;
+  returns changed pixels/percent/bounds and can write a diff mask.
+- `eval {expression}` / `html`: managed-Oasis debug hooks only. `eval` returns a JSON-string
+  `value`; `html` returns bounded page markup. Prefer snapshot/find/act; never use them
+  to bypass login/consent or copy secrets into the transcript.
+- `back`, `forward`, `reload`: Oasis SDK history navigation; each returns a fresh
+  `snapshot`/`snapshotId` and runs the same SSRF URL check as navigate.
+- `diff {sinceRevision}`: structured viewport diff from a prior snapshot revision (read
+  `snapshot.scene.provenance.revisionToken`). Returns `addedCount`/`removedCount`/
+  `changedCount`, bounded summaries, redacted text diff, and a fresh `snapshotId`.
+  Sensitive field values in the diff are `[redacted]`, including added-node state.
+- `resolve {ref,revision?}`: validates a handle and returns kind/name/geometry/visibility
+  without dispatching input or returning field values. Use before a risky click if
+  geometry matters, or to diagnose a stale handle.
 - `act`: click, type, select, hover, drag via current refs + snapshotId
+- `fill`: 1–50 fields via one Oasis fillForm call with all-ref preflight; accepts `clear`,
+  `keystrokes`, and `submit`.
+- `screenshot` geometry: `rect:{x,y,width,height}` (document CSS px), `fullDocument:true`
+  (alias of `fullPage`), and viewport `scale` 0.25–2. With `ref`, use the handle-crop path.
+- `press`: named keys, single printable characters, F1–F12, chords such as `Control+a`,
+  `Meta+z`, and optional `modifiers:[…]`, `repeat:1..50`.
 - `stroke` / `stroke_batch`: W3C pen-pressure canvas strokes (0–100 in the handle box;
   pressure, tilt/twist, curve, pressureProfile, steps). `stroke_batch` mixes strokes and
   supported pressed keys.
 - `propose_form` / `propose_handoff`; file upload flows through `propose_form`.
 
-Current wrapper limitations: no coordinate `clickPoint`, no arbitrary-key/modifier chords
-(`Meta+z`, `Meta+Enter`, `[`/`]`), no coordinate drag from→to, no multi-field
-`Oasis.fillForm` batch, and no `back`/`forward`. Use a semantic ref where possible; do not
-pretend missing raw SDK calls are available.
+Current wrapper limitations: no coordinate `clickPoint` and no coordinate drag from→to.
+Use a semantic ref where possible; do not pretend missing raw SDK calls are available.
 
 ## Account-creation boundary
 

@@ -29,7 +29,10 @@ import {
   oasisPdfPresetOptions,
   isOasisPdfPreset,
   OASIS_PDF_DECK_DEFAULTS,
+  isSensitiveSnapshotInput,
   probeOasisRuntime,
+  redactSensitiveSketch,
+  searchOasisSceneNodes,
   spatialSnapshotToElements,
 } from "./browser-oasis.js";
 import {
@@ -50,8 +53,6 @@ import {
   assertBrowserNetworkUrl,
   createOasisRequestPolicy,
 } from "./browser-request-policy.js";
-import { redactSensitiveSketch } from "./browser-oasis.js";
-
 export { assertBrowserNavigateUrl, assertBrowserNetworkUrl } from "./browser-request-policy.js";
 import { assertHandoffOpenUrl } from "./outbound-url.js";
 import {
@@ -62,6 +63,7 @@ import {
 } from "./fs-jail.js";
 import { CHAT_MEDIA_MAX_BYTES } from "./chat-media.js";
 import { DOCUMENT_EXPORT_MAX_OUTPUT_BYTES } from "./document-export.js";
+import { comparePngFiles } from "./browser-visual-diff.js";
 import {
   BROWSER_FORM_FILE_MAX_COUNT,
   deriveBrowserFormFields,
@@ -114,6 +116,37 @@ export const BROWSER_CONTROL_VERIFY_TEXT_CHARS = 1_200;
 export const DEFAULT_PERSONAL_CDP = "http://127.0.0.1:9222";
 const REMOTE_TOKEN_FILE = "browser_remote_cdp_token.secret";
 
+const COMPACT_ELEMENT_OMIT = new Set([
+  "overlaps",
+  "childrenHandles",
+  "nestedFrame",
+  "rect",
+  "logicalIndex",
+  "paintIndex",
+  "parentHandle",
+  "role",
+  "tag",
+]);
+
+function compactSnapshotElement(el: Record<string, unknown>, scrollX: number, scrollY: number) {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(el)) {
+    if (COMPACT_ELEMENT_OMIT.has(key)) continue;
+    if (key === "text" && value === el.name) continue;
+    out[key] = value;
+  }
+  const rect = el.cssRect as { x: number; y: number; w: number; h: number } | undefined;
+  if (rect) {
+    out.viewportRect = {
+      x: rect.x - scrollX,
+      y: rect.y - scrollY,
+      w: rect.w,
+      h: rect.h,
+    };
+  }
+  return out;
+}
+
 export type BrowserProfile = "managed" | "personal" | "remote";
 
 export type BrowserControlAction =
@@ -126,13 +159,22 @@ export type BrowserControlAction =
   | "focus"
   | "close"
   | "navigate"
+  | "back"
+  | "forward"
+  | "reload"
   | "snapshot"
   | "find"
+  | "diff"
+  | "resolve"
   | "scroll"
   | "screenshot"
+  | "screenshot_diff"
+  | "eval"
+  | "html"
   | "print"
   | "downloads"
   | "act"
+  | "fill"
   | "text"
   | "stroke"
   | "stroke_batch"
@@ -155,13 +197,22 @@ const ACTIONS = new Set<BrowserControlAction>([
   "focus",
   "close",
   "navigate",
+  "back",
+  "forward",
+  "reload",
   "snapshot",
   "find",
+  "diff",
+  "resolve",
   "scroll",
   "screenshot",
+  "screenshot_diff",
+  "eval",
+  "html",
   "print",
   "downloads",
   "act",
+  "fill",
   "text",
   "stroke",
   "stroke_batch",
@@ -188,6 +239,78 @@ const PRESS_KEYS = new Set([
   "PageDown",
   "Space",
 ]);
+
+const PRESS_MODIFIER_ALIASES: Record<string, string> = {
+  control: "Control",
+  ctrl: "Control",
+  meta: "Meta",
+  cmd: "Meta",
+  command: "Meta",
+  alt: "Alt",
+  option: "Alt",
+  shift: "Shift",
+};
+
+function isAllowedPressKey(key: string): boolean {
+  return (
+    PRESS_KEYS.has(key) ||
+    key.length === 1 ||
+    /^F(?:[1-9]|1[0-2])$/.test(key)
+  );
+}
+
+function parsePressChord(
+  keyInput: string,
+  modifiersInput: unknown,
+): { key: string; chord: string; modifiers: string[]; repeat: number } {
+  let key = keyInput === " " ? "Space" : keyInput.trim();
+  const modifiers: string[] = [];
+  const addModifier = (raw: string) => {
+    const normalized = PRESS_MODIFIER_ALIASES[raw.trim().toLowerCase()];
+    if (!normalized) {
+      throw Object.assign(
+        new Error(`envoyhome.bad_params: unknown press modifier: ${raw}`),
+        { code: "bad_params" },
+      );
+    }
+    if (!modifiers.includes(normalized)) modifiers.push(normalized);
+  };
+  if (key !== "+" && key.includes("+")) {
+    const parts = key.split("+");
+    key = String(parts.pop() ?? "").trim();
+    for (const part of parts) {
+      if (part.trim()) addModifier(part);
+    }
+  }
+  if (modifiersInput !== undefined) {
+    if (!Array.isArray(modifiersInput)) {
+      throw Object.assign(new Error("envoyhome.bad_params: press modifiers must be an array"), {
+        code: "bad_params",
+      });
+    }
+    for (const item of modifiersInput) {
+      if (typeof item !== "string") {
+        throw Object.assign(new Error("envoyhome.bad_params: press modifiers must be strings"), {
+          code: "bad_params",
+        });
+      }
+      addModifier(item);
+    }
+  }
+  if (!key || !isAllowedPressKey(key)) {
+    throw Object.assign(
+      new Error("envoyhome.bad_params: press key must be a named key, single printable character, F1-F12, or a chord"),
+      { code: "bad_params" },
+    );
+  }
+  const sendKey = key === "Space" ? " " : key;
+  return {
+    key,
+    chord: [...modifiers, sendKey].join("+"),
+    modifiers,
+    repeat: 1,
+  };
+}
 
 const PROFILES = new Set<BrowserProfile>(["managed", "personal", "remote"]);
 
@@ -258,6 +381,9 @@ type PageLike = {
   /** Set only by the Oasis managed page adapter. */
   oasis?: true;
   goto(url: string, opts?: { waitUntil?: string; timeout?: number }): Promise<unknown>;
+  goBack?(): Promise<unknown>;
+  goForward?(): Promise<unknown>;
+  reload?(): Promise<unknown>;
   url(): string;
   title(): Promise<string>;
   content(): Promise<string>;
@@ -291,6 +417,8 @@ type PageLike = {
   screenshot(opts: { path: string; fullPage?: boolean; type?: string }): Promise<Buffer>;
   waitForLoadState?(state: string, opts?: { timeout?: number }): Promise<void>;
   waitForSelector?(selector: string, opts?: { timeout?: number }): Promise<unknown>;
+  waitForScript?(expression: string, opts?: { timeout?: number }): Promise<unknown>;
+  evaluateExpression?(expression: string): Promise<unknown>;
   waitForTimeout?(ms: number): Promise<void>;
   keyboard?: { press(key: string): Promise<void> };
   close(): Promise<void>;
@@ -1677,6 +1805,25 @@ export class BrowserControlService {
       return await this.runOasisFind(page as unknown as OasisBrowserPage, session, args, profile, targetId);
     }
 
+    if (action === "diff" || action === "resolve") {
+      if (page.oasis !== true) {
+        throw Object.assign(
+          new Error(`envoyhome.tool_unavailable: ${action} action is only available for the managed Oasis profile`),
+          { code: "tool_unavailable" },
+        );
+      }
+      if (action === "diff") {
+        return await this.runOasisDiff(page as unknown as OasisBrowserPage, session, args, profile, targetId);
+      }
+      return await this.runOasisResolve(
+        page as unknown as OasisBrowserPage,
+        session,
+        args,
+        profile,
+        targetId,
+      );
+    }
+
     if (action === "scroll") {
       if (page.oasis !== true) {
         throw Object.assign(
@@ -1705,8 +1852,120 @@ export class BrowserControlService {
         args.includeHidden === true,
         aperture,
       );
+      if (args.compact === true) {
+        const requested = args.compactMaxNodes === undefined ? 200 : Number(args.compactMaxNodes);
+        if (!Number.isFinite(requested) || requested < 1) {
+          throw Object.assign(
+            new Error("envoyhome.bad_params: compactMaxNodes must be a positive integer"),
+            { code: "bad_params" },
+          );
+        }
+        const maxNodes = Math.min(1000, Math.floor(requested));
+        const scene = (snap.scene || {}) as {
+          scroll?: { x?: number; y?: number };
+          nodeCount?: number;
+        };
+        const scrollX = Number(scene.scroll?.x ?? 0);
+        const scrollY = Number(scene.scroll?.y ?? 0);
+        const limit = clampMaxChars(args.maxChars);
+        const compactNodes: Array<Record<string, unknown>> = [];
+        let compactTruncated = snap.truncated || snap.elements.length > maxNodes;
+        for (const element of snap.elements.slice(0, maxNodes)) {
+          const candidate = compactSnapshotElement(element, scrollX, scrollY);
+          if (JSON.stringify([...compactNodes, candidate]).length > limit) {
+            compactTruncated = true;
+            break;
+          }
+          compactNodes.push(candidate);
+        }
+        if (compactNodes.length < snap.elements.length && !compactTruncated) {
+          compactTruncated = true;
+        }
+        return JSON.stringify({
+          action: "snapshot",
+          profile,
+          targetId,
+          url: page.url(),
+          title,
+          snapshotId: snap.snapshotId,
+          snapshot: {
+            snapshotId: snap.snapshotId,
+            compact: true,
+            compactNodes,
+            compactTotalNodeCount: Number(scene.nodeCount ?? snap.elements.length),
+            compactReturnedNodeCount: compactNodes.length,
+            truncated: compactTruncated,
+            ...(snap.scene ? { scene: snap.scene } : {}),
+          },
+          ...(blocked
+            ? { blocked: blocked.blocked, message: blocked.message }
+            : {}),
+        });
+      }
       return JSON.stringify({
         action: "snapshot",
+        profile,
+        targetId,
+        url: page.url(),
+        title,
+        snapshotId: snap.snapshotId,
+        snapshot: snap,
+        ...(blocked
+          ? { blocked: blocked.blocked, message: blocked.message }
+          : {}),
+      });
+    }
+
+    if (action === "back" || action === "forward" || action === "reload") {
+      const navigateHistory =
+        action === "back"
+          ? page.goBack
+          : action === "forward"
+            ? page.goForward
+            : page.reload;
+      if (typeof navigateHistory !== "function") {
+        throw Object.assign(
+          new Error(`envoyhome.tool_unavailable: ${action} is not available for this profile`),
+          { code: "tool_unavailable" },
+        );
+      }
+      try {
+        await navigateHistory.call(page);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/blockedbyclient|net::ERR_BLOCKED|SSRF|unsafe|refused/i.test(msg)) {
+          throw Object.assign(
+            new Error("envoyhome.unsafe: browser history navigation blocked (SSRF)"),
+            { code: "unsafe" },
+          );
+        }
+        throw err;
+      }
+      try {
+        assertBrowserNavigateUrl(page.url());
+      } catch {
+        throw Object.assign(
+          new Error("envoyhome.unsafe: browser history landed on a refused URL"),
+          { code: "unsafe" },
+        );
+      }
+      const title = await page.title().catch(() => "");
+      const textSample = await page.innerText("body").catch(() => "");
+      const blocked = detectBrowserBlocked({
+        url: page.url(),
+        title,
+        textSample: textSample.slice(0, 2_000),
+        mode: "advisory",
+      });
+      const snap = await this.stampSnapshot(
+        session,
+        targetId,
+        page,
+        clampMaxChars(args.maxChars),
+        args.includeHidden === true,
+      );
+      return JSON.stringify({
+        action,
         profile,
         targetId,
         url: page.url(),
@@ -1793,7 +2052,40 @@ export class BrowserControlService {
           bytes: shot.bytes,
         });
       }
-      const shot = await this.writeScreenshot(page, accountId, args.fullPage === true);
+      if (
+        page.oasis !== true &&
+        (args.rect !== undefined || args.scale !== undefined)
+      ) {
+        throw Object.assign(
+          new Error("envoyhome.tool_unavailable: screenshot rect/scale are only available for the managed Oasis profile"),
+          { code: "tool_unavailable" },
+        );
+      }
+      if (
+        page.oasis === true &&
+        (args.rect !== undefined || args.scale !== undefined || args.fullDocument !== undefined)
+      ) {
+        const regionShot = await this.writeOasisGeometryScreenshot(
+          page as unknown as OasisBrowserPage,
+          accountId,
+          args,
+        );
+        return JSON.stringify({
+          action: "screenshot",
+          profile,
+          targetId,
+          ...(regionShot.rect ? { rect: regionShot.rect } : {}),
+          ...(regionShot.fullDocument ? { fullDocument: true } : {}),
+          ...(regionShot.scale !== undefined ? { scale: regionShot.scale } : {}),
+          path: regionShot.path,
+          bytes: regionShot.bytes,
+        });
+      }
+      const shot = await this.writeScreenshot(
+        page,
+        accountId,
+        args.fullPage === true || args.fullDocument === true,
+      );
       return JSON.stringify({
         action: "screenshot",
         profile,
@@ -1801,6 +2093,151 @@ export class BrowserControlService {
         path: shot.path,
         bytes: shot.bytes,
       });
+    }
+
+    if (action === "screenshot_diff") {
+      const resolveShot = (value: unknown, label: string): string => {
+        const rel = typeof value === "string" ? value.trim() : "";
+        if (
+          !rel ||
+          rel.includes("\0") ||
+          !rel.toLowerCase().endsWith(".png") ||
+          rel.startsWith("/") ||
+          rel.includes("://")
+        ) {
+          throw Object.assign(
+            new Error(`envoyhome.bad_params: screenshot_diff ${label} must be a relative account-files PNG path`),
+            { code: "bad_params" },
+          );
+        }
+        try {
+          return safeJoin(this.paths.accountFiles(accountId), rel);
+        } catch {
+          throw Object.assign(
+            new Error(`envoyhome.bad_params: screenshot_diff ${label} path is outside account files`),
+            { code: "bad_params" },
+          );
+        }
+      };
+      const baselinePath = resolveShot(args.baseline, "baseline");
+      const currentPath = resolveShot(args.current, "current");
+      for (const [label, path] of [
+        ["baseline", baselinePath],
+        ["current", currentPath],
+      ] as const) {
+        const st = await stat(path).catch(() => null);
+        if (!st || !st.isFile()) {
+          return JSON.stringify({
+            action: "screenshot_diff",
+            profile,
+            targetId,
+            ok: false,
+            error: "file_missing",
+            message: `screenshot_diff ${label} PNG is missing`,
+          });
+        }
+        if (st.size > BROWSER_CONTROL_SCREENSHOT_MAX_BYTES) {
+          return JSON.stringify({
+            action: "screenshot_diff",
+            profile,
+            targetId,
+            ok: false,
+            error: "file_too_large",
+            message: `screenshot_diff ${label} PNG exceeds ${BROWSER_CONTROL_SCREENSHOT_MAX_BYTES} bytes`,
+          });
+        }
+      }
+      let diffPath: string | undefined;
+      if (args.diffPath !== undefined && args.diffPath !== null) {
+        const diffRel = typeof args.diffPath === "string" ? args.diffPath.trim() : "";
+        if (!diffRel.startsWith("output/browser/")) {
+          throw Object.assign(
+            new Error("envoyhome.bad_params: screenshot_diff diffPath must be under output/browser/"),
+            { code: "bad_params" },
+          );
+        }
+        diffPath = resolveShot(diffRel, "diffPath");
+      }
+      const rawThreshold = Number(args.threshold);
+      const threshold =
+        Number.isFinite(rawThreshold) && rawThreshold >= 0 && rawThreshold <= 1
+          ? rawThreshold
+          : 0.1;
+      const result = await comparePngFiles({
+        baselinePath,
+        currentPath,
+        ...(diffPath ? { diffPath } : {}),
+        threshold,
+        includeAA: args.includeAA === true,
+      });
+      return JSON.stringify({
+        action: "screenshot_diff",
+        profile,
+        targetId,
+        ...result,
+        baseline: args.baseline,
+        current: args.current,
+        ...(diffPath
+          ? { diffPath: String(args.diffPath ?? "").trim() }
+          : {}),
+      });
+    }
+
+    if (action === "eval" || action === "html") {
+      if (page.oasis !== true) {
+        throw Object.assign(
+          new Error(`envoyhome.tool_unavailable: ${action} is only available for the managed Oasis profile`),
+          { code: "tool_unavailable" },
+        );
+      }
+      const limit = clampMaxChars(args.maxChars);
+      if (action === "html") {
+        const html = await page.content();
+        return JSON.stringify({
+          action: "html",
+          profile,
+          targetId,
+          ok: true,
+          html: html.slice(0, limit),
+          truncated: html.length > limit,
+        });
+      }
+      const expression = String(args.expression ?? args.script ?? "").trim();
+      if (!expression) {
+        throw Object.assign(new Error("envoyhome.bad_params: eval requires expression"), {
+          code: "bad_params",
+        });
+      }
+      try {
+        const oasisPage = page as unknown as OasisBrowserPage;
+        if (typeof oasisPage.evaluateExpression !== "function") {
+          throw new Error("Oasis page has no evaluateExpression");
+        }
+        const value = await oasisPage.evaluateExpression(expression);
+        let serialized: string;
+        try {
+          serialized = JSON.stringify(value) ?? String(value);
+        } catch {
+          serialized = String(value);
+        }
+        return JSON.stringify({
+          action: "eval",
+          profile,
+          targetId,
+          ok: true,
+          value: serialized.slice(0, limit),
+          truncated: serialized.length > limit,
+        });
+      } catch (err) {
+        return JSON.stringify({
+          action: "eval",
+          profile,
+          targetId,
+          ok: false,
+          error: "eval_failed",
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
 
     if (action === "stroke" || action === "stroke_batch") {
@@ -1854,6 +2291,22 @@ export class BrowserControlService {
 
     if (action === "act") {
       return this.runAct(page, session, args, profile, origin, accountId, targetId);
+    }
+
+    if (action === "fill") {
+      if (page.oasis !== true) {
+        throw Object.assign(
+          new Error("envoyhome.tool_unavailable: fill is only available for the managed Oasis profile"),
+          { code: "tool_unavailable" },
+        );
+      }
+      return await this.runOasisFill(
+        page as unknown as OasisBrowserPage,
+        session,
+        args,
+        profile,
+        targetId,
+      );
     }
 
     throw Object.assign(new Error(`envoyhome.bad_params: unhandled action ${action}`), {
@@ -1970,6 +2423,170 @@ export class BrowserControlService {
   private clearTabSnapshot(session: BrowserSession, targetId: string): void {
     session.snapshotByTab.delete(targetId);
     session.elementsByTab.delete(targetId);
+  }
+
+  /** Preflighted multi-field fill via Oasis fillForm (sourceId-safe across edits). */
+  private async runOasisFill(
+    page: OasisBrowserPage,
+    session: BrowserSession,
+    args: Record<string, unknown>,
+    profile: BrowserProfile,
+    targetId: string,
+  ): Promise<string> {
+    const currentSnap = session.snapshotByTab.get(targetId);
+    const givenSnap = typeof args.snapshotId === "string" ? args.snapshotId.trim() : "";
+    if (!givenSnap || !currentSnap || givenSnap !== currentSnap) {
+      return JSON.stringify({
+        action: "fill",
+        profile,
+        targetId,
+        error: "stale_snapshot",
+        message: "snapshotId missing or stale — take a new snapshot",
+        expectedSnapshotId: currentSnap ?? null,
+        gotSnapshotId: givenSnap || null,
+      });
+    }
+    const beforeUrl = page.url();
+    const title = await page.title().catch(() => "");
+    const textSample = await page.innerText("body").catch(() => "");
+    const blocked = detectBrowserBlocked({
+      url: beforeUrl,
+      title,
+      textSample: textSample.slice(0, 2_000),
+      mode: "act",
+    });
+    if (blocked) {
+      return JSON.stringify({
+        action: "fill",
+        profile,
+        ok: false,
+        targetId,
+        snapshotId: currentSnap,
+        blocked: blocked.blocked,
+        message: blocked.message,
+        url: beforeUrl,
+      });
+    }
+    const rawFields = Array.isArray(args.fields) ? args.fields : [];
+    if (rawFields.length === 0 || rawFields.length > 50) {
+      throw Object.assign(new Error("envoyhome.bad_params: fill requires 1..50 fields"), {
+        code: "bad_params",
+      });
+    }
+    const fields: Array<{ handle: string; text: string; clear?: boolean; keystrokes?: boolean }> = [];
+    for (let i = 0; i < rawFields.length; i += 1) {
+      const rec = rawFields[i];
+      if (!rec || typeof rec !== "object" || Array.isArray(rec)) {
+        throw Object.assign(new Error(`envoyhome.bad_params: fill fields[${i}] must be an object`), {
+          code: "bad_params",
+        });
+      }
+      const f = rec as Record<string, unknown>;
+      const handle = typeof f.ref === "string" ? f.ref.trim() : "";
+      if (!handle || typeof f.text !== "string") {
+        throw Object.assign(
+          new Error(`envoyhome.bad_params: fill fields[${i}] requires ref and string text`),
+          { code: "bad_params" },
+        );
+      }
+      fields.push({
+        handle,
+        text: f.text,
+        ...(f.clear === true ? { clear: true } : {}),
+        ...(f.keystrokes === true ? { keystrokes: true } : {}),
+      });
+    }
+    const stampedEls = session.elementsByTab.get(targetId) ?? [];
+    for (let i = 0; i < fields.length; i += 1) {
+      if (!page.hasRef(fields[i]!.handle)) {
+        return JSON.stringify({
+          action: "fill",
+          profile,
+          targetId,
+          ok: false,
+          error: "stale_ref",
+          message: `field ${i} ref not found — take a new snapshot`,
+          failedIndex: i,
+          snapshotId: currentSnap,
+        });
+      }
+      const meta = stampedEls.find((e) => String(e.ref ?? "") === fields[i]!.handle);
+      if (meta && isPaymentFieldElement(meta)) {
+        return JSON.stringify({
+          action: "fill",
+          profile,
+          targetId,
+          ok: false,
+          error: "blocked",
+          blocked: "payment",
+          message: "Payment / card field refused — use propose_handoff.",
+          failedIndex: i,
+          snapshotId: currentSnap,
+        });
+      }
+    }
+    if (!page.lastRevision) {
+      return JSON.stringify({
+        action: "fill",
+        profile,
+        targetId,
+        ok: false,
+        error: "stale_ref",
+        message: "no Oasis observation revision — take a new snapshot",
+        snapshotId: currentSnap,
+      });
+    }
+    await page.ensureNetworkTracker();
+    let result: Awaited<ReturnType<OasisBrowserPage["session"]["fillForm"]>>;
+    try {
+      result = await page.session.fillForm({
+        fields,
+        revision: page.lastRevision,
+        ...(args.submit === true ? { submit: true } : {}),
+      });
+    } catch (err) {
+      return JSON.stringify({
+        action: "fill",
+        profile,
+        targetId,
+        ok: false,
+        error: "fill_failed",
+        message: err instanceof Error ? err.message : String(err),
+        snapshotId: currentSnap,
+      });
+    }
+    if (!result.ok) {
+      const failedTarget =
+        "handle" in result
+          ? { ref: result.handle, kind: result.kind, name: result.name }
+          : {};
+      return JSON.stringify({
+        action: "fill",
+        profile,
+        targetId,
+        ok: false,
+        error: result.reason,
+        message: result.message,
+        failedIndex: result.failedIndex,
+        ...failedTarget,
+        snapshotId: currentSnap,
+      });
+    }
+    page.noteActionRevision(result.revision);
+    this.clearTabSnapshot(session, targetId);
+    return JSON.stringify({
+      action: "fill",
+      profile,
+      targetId,
+      ok: true,
+      snapshotId: currentSnap,
+      snapshotConsumed: true,
+      filledCount: result.filledCount,
+      fields: result.fields,
+      navigated: result.navigated,
+      url: result.url,
+      ...(args.submit === true ? { submit: true } : {}),
+    });
   }
 
   /** §9.5i — validate handoff payload; turn-service parks the choice card. */
@@ -2842,6 +3459,84 @@ export class BrowserControlService {
     return { path: `output/browser/${fileName}`, bytes: st?.size ?? 0 };
   }
 
+  /** Oasis renderPng geometry: document rect, fullDocument and scale for viewport captures. */
+  private async writeOasisGeometryScreenshot(
+    page: OasisBrowserPage,
+    accountId: string,
+    args: Record<string, unknown>,
+  ): Promise<{
+    path: string;
+    bytes: number;
+    rect?: { x: number; y: number; width: number; height: number };
+    fullDocument?: boolean;
+    scale?: number;
+  }> {
+    const fullDocument = args.fullDocument === true || args.fullPage === true;
+    let rect: { x: number; y: number; width: number; height: number } | undefined;
+    if (args.rect !== undefined) {
+      if (!args.rect || typeof args.rect !== "object" || Array.isArray(args.rect)) {
+        throw Object.assign(new Error("envoyhome.bad_params: screenshot rect must be {x,y,width,height}"), {
+          code: "bad_params",
+        });
+      }
+      const r = args.rect as Record<string, unknown>;
+      const x = Number(r.x);
+      const y = Number(r.y);
+      const width = Number(r.width ?? r.w);
+      const height = Number(r.height ?? r.h);
+      if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
+        throw Object.assign(
+          new Error("envoyhome.bad_params: screenshot rect needs finite x/y and positive width/height"),
+          { code: "bad_params" },
+        );
+      }
+      if (fullDocument) {
+        throw Object.assign(new Error("envoyhome.bad_params: screenshot accepts rect or fullDocument, not both"), {
+          code: "bad_params",
+        });
+      }
+      rect = { x, y, width, height };
+    }
+    let scale: number | undefined;
+    if (args.scale !== undefined) {
+      const raw = Number(args.scale);
+      if (!Number.isFinite(raw)) {
+        throw Object.assign(new Error("envoyhome.bad_params: screenshot scale must be finite"), {
+          code: "bad_params",
+        });
+      }
+      scale = Math.max(0.25, Math.min(2, raw));
+    }
+    const outDir = join(this.paths.accountFiles(accountId), "output", "browser");
+    await mkdir(outDir, { recursive: true });
+    const fileName = `shot-${Date.now()}.png`;
+    const abs = join(outDir, fileName);
+    const pngOptions: import("@oasiswww/browser").OasisRenderPngOptions = {
+      ...(rect ? { rect } : {}),
+      ...(fullDocument ? { fullDocument: true } : {}),
+      ...(scale !== undefined ? { scale } : {}),
+    };
+    const bytes = await page.session.renderPng(pngOptions);
+    await writeFile(abs, bytes);
+    const st = await stat(abs).catch(() => null);
+    if (st && st.size > BROWSER_CONTROL_SCREENSHOT_MAX_BYTES) {
+      await unlink(abs).catch(() => undefined);
+      throw Object.assign(
+        new Error(
+          `envoyhome.bad_params: screenshot exceeds ${BROWSER_CONTROL_SCREENSHOT_MAX_BYTES} bytes`,
+        ),
+        { code: "bad_params" },
+      );
+    }
+    return {
+      path: `output/browser/${fileName}`,
+      bytes: st?.size ?? bytes.length,
+      ...(rect ? { rect } : {}),
+      ...(fullDocument ? { fullDocument: true } : {}),
+      ...(scale !== undefined ? { scale } : {}),
+    };
+  }
+
   private async runWait(
     page: PageLike,
     session: BrowserSession,
@@ -2898,6 +3593,21 @@ export class BrowserControlService {
               await new Promise((r) => setTimeout(r, 50));
             }
           }
+        } else if (until === "script") {
+          const script = String(args.script ?? args.expression ?? "").trim();
+          if (!script) {
+            throw Object.assign(
+              new Error("envoyhome.bad_params: wait until=script requires script"),
+              { code: "bad_params" },
+            );
+          }
+          if (typeof page.waitForScript !== "function") {
+            throw Object.assign(
+              new Error("envoyhome.tool_unavailable: wait until=script is unavailable for this profile"),
+              { code: "tool_unavailable" },
+            );
+          }
+          await page.waitForScript(script, { timeout: ms });
         } else if (until === "networkidle" || until === "load" || until === "domcontentloaded") {
           const state = until === "networkidle" ? "networkidle" : until === "load" ? "load" : "domcontentloaded";
           if (typeof page.waitForLoadState === "function") {
@@ -2943,20 +3653,23 @@ export class BrowserControlService {
 
   private async runPress(
     page: PageLike,
-    _session: BrowserSession,
+    session: BrowserSession,
     args: Record<string, unknown>,
     profile: BrowserProfile,
     targetId: string,
   ): Promise<string> {
-    const keyRaw = String(args.key ?? args.text ?? "").trim();
-    const key = keyRaw === " " ? "Space" : keyRaw;
-    if (!key || !PRESS_KEYS.has(key)) {
-      throw Object.assign(
-        new Error(
-          `envoyhome.bad_params: press key must be one of ${[...PRESS_KEYS].join("|")}`,
-        ),
-        { code: "bad_params" },
-      );
+    const parsed = parsePressChord(String(args.key ?? args.text ?? ""), args.modifiers);
+    const rawRepeat = Number(args.repeat);
+    const repeat =
+      args.repeat === undefined
+        ? 1
+        : Number.isInteger(rawRepeat) && rawRepeat >= 1
+          ? Math.min(50, rawRepeat)
+          : NaN;
+    if (!Number.isFinite(repeat)) {
+      throw Object.assign(new Error("envoyhome.bad_params: press repeat must be an integer 1..50"), {
+        code: "bad_params",
+      });
     }
     if (!page.keyboard?.press) {
       throw Object.assign(
@@ -2965,14 +3678,17 @@ export class BrowserControlService {
       );
     }
     if (page.oasis === true) await (page as unknown as OasisBrowserPage).ensureNetworkTracker();
-    await page.keyboard.press(key === "Space" ? " " : key);
+    for (let i = 0; i < repeat; i += 1) await page.keyboard.press(parsed.chord);
     // Press can submit forms / change focus — require a fresh snapshot before next act.
-    this.clearTabSnapshot(_session, targetId);
+    this.clearTabSnapshot(session, targetId);
     return JSON.stringify({
       action: "press",
       profile,
       ok: true,
-      key,
+      key: parsed.key,
+      chord: parsed.chord,
+      ...(parsed.modifiers.length ? { modifiers: parsed.modifiers } : {}),
+      ...(repeat > 1 ? { repeat } : {}),
       targetId,
       url: page.url(),
       snapshotConsumed: true,
@@ -3249,7 +3965,7 @@ export class BrowserControlService {
     }
   }
 
-  /** Oasis native scene search (`findInScene`), then stamp a fresh snapshot so matches are actionable. */
+  /** Geometry-aware SDL search (ported from the DSH plugin), then stamp a fresh actionable snapshot. */
   private async runOasisFind(
     page: OasisBrowserPage,
     session: BrowserSession,
@@ -3259,8 +3975,57 @@ export class BrowserControlService {
   ): Promise<string> {
     const query = typeof args.query === "string" ? args.query.trim() : "";
     const kind = typeof args.kind === "string" ? args.kind.trim().toUpperCase() : "";
-    if (!query && !kind) {
-      throw Object.assign(new Error("envoyhome.bad_params: find requires query and/or kind"), {
+    const rawRect = args.rect;
+    let rect: { x: number; y: number; w: number; h: number } | undefined;
+    if (rawRect !== undefined) {
+      if (!rawRect || typeof rawRect !== "object" || Array.isArray(rawRect)) {
+        throw Object.assign(new Error("envoyhome.bad_params: find rect must be {x,y,w,h}"), {
+          code: "bad_params",
+        });
+      }
+      const r = rawRect as Record<string, unknown>;
+      const x = Number(r.x);
+      const y = Number(r.y);
+      const w = Number(r.w ?? r.width);
+      const h = Number(r.h ?? r.height);
+      if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) {
+        throw Object.assign(new Error("envoyhome.bad_params: find rect requires finite x/y and positive w/h"), {
+          code: "bad_params",
+        });
+      }
+      rect = { x, y, w, h };
+    }
+    const minWidth =
+      args.minWidth === undefined ? undefined : Number(args.minWidth);
+    const minHeight =
+      args.minHeight === undefined ? undefined : Number(args.minHeight);
+    if (minWidth !== undefined && (!Number.isFinite(minWidth) || minWidth < 0)) {
+      throw Object.assign(new Error("envoyhome.bad_params: find minWidth must be a non-negative number"), {
+        code: "bad_params",
+      });
+    }
+    if (minHeight !== undefined && (!Number.isFinite(minHeight) || minHeight < 0)) {
+      throw Object.assign(new Error("envoyhome.bad_params: find minHeight must be a non-negative number"), {
+        code: "bad_params",
+      });
+    }
+    const visibleOnly = args.visibleOnly === true;
+    let within = "";
+    if (args.within !== undefined) {
+      if (typeof args.within !== "string" || !args.within.trim()) {
+        throw Object.assign(new Error("envoyhome.bad_params: find within must be a handle ref"), {
+          code: "bad_params",
+        });
+      }
+      within = args.within.trim();
+    }
+    if (within && rect) {
+      throw Object.assign(new Error("envoyhome.bad_params: find accepts within or rect, not both"), {
+        code: "bad_params",
+      });
+    }
+    if (!query && !kind && !rect && !within && !visibleOnly && minWidth === undefined && minHeight === undefined) {
+      throw Object.assign(new Error("envoyhome.bad_params: find requires query/kind or a geometry filter"), {
         code: "bad_params",
       });
     }
@@ -3273,18 +4038,51 @@ export class BrowserControlService {
       clampMaxChars(args.maxChars),
       args.includeHidden === true,
     );
-    const res = await page.findInScene(query, { ...(kind ? { kind } : {}), maxResults });
-    if (!res.available) {
+    const observation = page.lastObservation;
+    if (!observation?.available) {
       return JSON.stringify({
         action: "find",
         profile,
         targetId,
         ok: false,
         error: "scene_unavailable",
-        reason: res.reason,
+        reason: observation?.reason ?? "observation unavailable",
       });
     }
-    if (res.revision !== page.lastRevision) {
+    if (within) {
+      const revision =
+        typeof args.revision === "string" && args.revision.trim()
+          ? args.revision.trim()
+          : page.lastRevision;
+      const resolved = page.session.resolveSceneHandle(within, revision);
+      if (!resolved.ok) {
+        return JSON.stringify({
+          action: "find",
+          profile,
+          targetId,
+          ok: false,
+          error: resolved.reason === "stale-revision" ? "stale_revision" : "stale_ref",
+          message: resolved.message,
+          currentRevision: resolved.currentRevisionToken,
+        });
+      }
+      rect = resolved.cssRect;
+    }
+    const documentObservation = await page.session.observeSpatialScene({
+      mode: "document",
+      includeOffscreenSummary: true,
+    });
+    if (!documentObservation.available) {
+      return JSON.stringify({
+        action: "find",
+        profile,
+        targetId,
+        ok: false,
+        error: "scene_unavailable",
+        reason: documentObservation.reason,
+      });
+    }
+    if (documentObservation.provenance.revisionToken !== page.lastRevision) {
       return JSON.stringify({
         action: "find",
         profile,
@@ -3295,6 +4093,15 @@ export class BrowserControlService {
         snapshotId: snap.snapshotId,
       });
     }
+    const res = searchOasisSceneNodes(documentObservation.snapshot.nodes, {
+      query,
+      ...(kind ? { kind } : {}),
+      maxResults,
+      ...(rect ? { rect } : {}),
+      visibleOnly,
+      ...(minWidth !== undefined ? { minWidth } : {}),
+      ...(minHeight !== undefined ? { minHeight } : {}),
+    });
     const matches = res.matches.map((m) => ({ ...m, ref: m.handle }));
     return JSON.stringify({
       action: "find",
@@ -3305,9 +4112,163 @@ export class BrowserControlService {
       ...(kind ? { kind } : {}),
       totalMatches: res.totalMatches,
       matches,
+      ...(rect ? { rect } : {}),
+      ...(visibleOnly ? { visibleOnly: true } : {}),
+      ...(minWidth !== undefined ? { minWidth } : {}),
+      ...(minHeight !== undefined ? { minHeight } : {}),
+      ...(within ? { within } : {}),
       snapshotId: snap.snapshotId,
       ...(snap.sketch ? { sketch: snap.sketch } : {}),
       ...(snap.sketchTruncated ? { sketchTruncated: true } : {}),
+    });
+  }
+
+  /** SDK structured scene diff (prealpha.13+), with secret-safe node summaries. */
+  private async runOasisDiff(
+    page: OasisBrowserPage,
+    session: BrowserSession,
+    args: Record<string, unknown>,
+    profile: BrowserProfile,
+    targetId: string,
+  ): Promise<string> {
+    const sinceRevision =
+      typeof args.sinceRevision === "string" ? args.sinceRevision.trim() : "";
+    if (!sinceRevision) {
+      throw Object.assign(
+        new Error("envoyhome.bad_params: diff requires sinceRevision from a previous snapshot"),
+        { code: "bad_params" },
+      );
+    }
+    const delta = await page.diffSince(sinceRevision);
+    if (!delta.available) {
+      return JSON.stringify({
+        action: "diff",
+        profile,
+        targetId,
+        ok: false,
+        error: "scene_unavailable",
+        reason: delta.reason,
+        revision: delta.revision,
+      });
+    }
+
+    const snap = await this.stampSnapshot(
+      session,
+      targetId,
+      page,
+      clampMaxChars(args.maxChars),
+      args.includeHidden === true,
+    );
+    if (delta.baselineMissing) {
+      const fullSketch = redactSensitiveSketch(delta.sketch, delta.snapshot.nodes);
+      const limit = clampMaxChars(args.maxChars);
+      const sketch = fullSketch.length > limit ? fullSketch.slice(0, limit) : fullSketch;
+      return JSON.stringify({
+        action: "diff",
+        profile,
+        targetId,
+        ok: true,
+        baselineMissing: true,
+        revision: delta.revision,
+        snapshotId: snap.snapshotId,
+        sketch,
+        ...(fullSketch.length > limit ? { sketchTruncated: true } : {}),
+      });
+    }
+
+    const sensitiveHandles = new Set(
+      delta.snapshot.nodes.filter(isSensitiveSnapshotInput).map((node) => node.handle),
+    );
+    const briefNode = (node: { handle?: string; kind: string; name?: string; sourceId?: string; cssRect?: unknown }) => ({
+      ...(node.handle ? { ref: node.handle } : {}),
+      kind: node.kind,
+      name: String(node.name ?? ""),
+      ...(node.sourceId ? { sourceId: node.sourceId } : {}),
+      ...(node.cssRect ? { cssRect: node.cssRect } : {}),
+    });
+    const fullText = redactSensitiveSketch(delta.diff.text, delta.snapshot.nodes);
+    const limit = clampMaxChars(args.maxChars);
+    const text = fullText.length > limit ? fullText.slice(0, limit) : fullText;
+    return JSON.stringify({
+      action: "diff",
+      profile,
+      targetId,
+      ok: true,
+      baselineMissing: false,
+      revision: delta.revision,
+      snapshotId: snap.snapshotId,
+      unchanged: delta.diff.unchanged,
+      addedCount: delta.diff.added.length,
+      removedCount: delta.diff.removed.length,
+      changedCount: delta.diff.changed.length,
+      added: delta.diff.added.slice(0, 20).map(briefNode),
+      removed: delta.diff.removed.slice(0, 20).map(briefNode),
+      changed: delta.diff.changed.slice(0, 20).map((change) => ({
+        sourceId: change.sourceId,
+        ref: change.handle,
+        kind: change.kind,
+        name: change.name,
+        changes: sensitiveHandles.has(change.handle)
+          ? ["[redacted]"]
+          : change.changes,
+      })),
+      text,
+      ...(fullText.length > limit ? { textTruncated: true } : {}),
+      ...(delta.diff.scrollChanged ? { scrollChanged: delta.diff.scrollChanged } : {}),
+      ...(delta.diff.focusChanged ? { focusChanged: delta.diff.focusChanged } : {}),
+    });
+  }
+
+  /** Resolve a current handle without dispatching input or returning field state values. */
+  private async runOasisResolve(
+    page: OasisBrowserPage,
+    session: BrowserSession,
+    args: Record<string, unknown>,
+    profile: BrowserProfile,
+    targetId: string,
+  ): Promise<string> {
+    const ref = typeof args.ref === "string" ? args.ref.trim() : "";
+    if (!ref) {
+      throw Object.assign(new Error("envoyhome.bad_params: resolve requires ref"), {
+        code: "bad_params",
+      });
+    }
+    const revision =
+      typeof args.revision === "string" && args.revision.trim()
+        ? args.revision.trim()
+        : page.lastRevision;
+    const res = page.session.resolveSceneHandle(ref, revision);
+    if (!res.ok) {
+      return JSON.stringify({
+        action: "resolve",
+        profile,
+        targetId,
+        ok: false,
+        error: res.reason,
+        message: res.message,
+        currentRevision: res.currentRevisionToken,
+      });
+    }
+    return JSON.stringify({
+      action: "resolve",
+      profile,
+      targetId,
+      ok: true,
+      ref,
+      snapshotId: session.snapshotByTab.get(targetId) ?? null,
+      target: {
+        handle: res.handle,
+        sourceId: res.sourceId,
+        kind: res.kind,
+        name: res.name,
+        cssRect: res.cssRect,
+        clippedCssRect: res.clippedCssRect,
+        documentPoint: res.documentPoint,
+        viewportPoint: res.viewportPoint,
+        visible: res.visible,
+        occluded: res.occluded,
+        revision: res.provenance?.revisionToken,
+      },
     });
   }
 
@@ -3738,12 +4699,13 @@ export class BrowserControlService {
     try {
       const delta = await page.diffSince(revision);
       if (delta.available && delta.baselineMissing === false) {
+        const safeDiffText = redactSensitiveSketch(delta.diff.text, delta.snapshot.nodes);
         const diffLimit = clampMaxChars(args.maxChars);
-        if (delta.diff.text.length > diffLimit) {
-          sceneDiff = delta.diff.text.slice(0, diffLimit);
+        if (safeDiffText.length > diffLimit) {
+          sceneDiff = safeDiffText.slice(0, diffLimit);
           sceneDiffTruncated = true;
         } else {
-          sceneDiff = delta.diff.text;
+          sceneDiff = safeDiffText;
         }
       }
     } catch {

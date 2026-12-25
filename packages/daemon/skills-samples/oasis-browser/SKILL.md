@@ -15,6 +15,18 @@ use our builtin `browser` tool. Do **not** call the raw `Oasis.*` SDK/CDP method
 Use this together with `browser-automation`. That skill is the entry contract (profiles,
 forms, approvals, commit walls); this one is the SDL observation/action playbook.
 
+## Native-first policy
+
+Prefer an explicit Oasis action from EnvoyHome's builtin `browser` (`snapshot`, `find`,
+`resolve`, `diff`, `act`, `scroll`, `wait`, `screenshot`, `print`, `stroke`) over
+reconstructing the same operation with page JavaScript. `eval` is a diagnostic escape
+hatch, not the action loop.
+
+EnvoyHome does not expose a separate native `oasis serve`/CDP session: that path cannot
+apply EnvoyHome's per-request SSRF policy to redirects and subresources. Native-first
+therefore means using the existing in-process Oasis/SDK-backed `browser` actions. Do not
+launch raw Oasis CDP or call SDK methods yourself.
+
 ## What SDL gives us
 
 Oasis settles the visual world and returns a compact, deterministic `100×100` Spatial
@@ -61,21 +73,37 @@ ORDER logical=HEADER(@e2)>MAIN(@e5)>NAV(@e12) visual-reading=HEADER(@e2)>NAV(@e1
   - `camera:{x,y,width,height}` — peek at a document rectangle without scrolling
   - pass `includeUnpainted`, `includeNestedFrames`, `pageIndex`, `maxBytes` when needed
   - `maxChars` bounds sketch + elements; `sketchTruncated:true` means the sketch was clipped.
-- `find {query, kind?, maxResults?}` calls Oasis `findInScene` across name, painted text,
-  href, value, placeholder. It returns `matches[]` (including `ref`, `kind`, `name`,
-  `text`, `cssRect`, `visibleInViewport`, `scrollTargetY`) plus a fresh `snapshotId` + `sketch`.
-  Use it for page-wide lookup instead of guessing CSS selectors.
+  - `compact:true` with optional `compactMaxNodes` (default 200) returns
+    `snapshot.compactNodes` with geometry/labels/state and omits `elements`/`sketch`;
+    the `snapshotId` is still actionable. Use for cheap scanning.
+- `find {query, kind?, maxResults?}` searches the document across name, painted text,
+  href, value, placeholder. Geometry filters: `visibleOnly`, `rect:{x,y,w,h}` (document
+  CSS px), `within` (a handle ref, optional `revision`), `minWidth`, `minHeight`.
+  `within` and `rect` are mutually exclusive. It returns `matches[]` (including `ref`,
+  `kind`, `name`, `text`, `cssRect`, `visibleInViewport`, `scrollTargetY`, sourceId and
+  visibility where present) plus a fresh `snapshotId` + `sketch`. `totalMatches` is the
+  filtered total. Use it for page-wide lookup instead of guessing CSS selectors.
 - For a visible match, act immediately with that `snapshotId`; for an offscreen match,
   call `scroll {ref}` or scroll to its `scrollTargetY`, then use the fresh snapshot.
 - `scroll` supports pixel deltas (`deltaY`, `deltaX`, and `x`/`y`) or handle alignment
   (`ref` + `align` such as `center`). It returns a fresh snapshot.
 - `screenshot {ref, grid:"10x10", padding, scale}` is for visual QA and canvas mapping.
-  `grid` labels map 1:1 to Oasis stroke handle coordinates. Do not use screenshots for
-  ordinary piloting.
+  `grid` labels map 1:1 to Oasis stroke handle coordinates. Without `ref`, screenshot
+  accepts document `rect:{x,y,width,height}`, `fullDocument:true` (alias `fullPage:true`)
+  and viewport `scale` 0.25–2; rect and fullDocument are mutually exclusive. Do not use
+  screenshots for ordinary piloting.
 - `text` gives readable page prose; `wait` supports `load`, `networkidle`, `selector`,
-  `timeout`; use a fresh snapshot after waiting.
+  `script`, `timeout`; use a fresh snapshot after waiting. `script` takes a JS expression
+  via `script` (alias `expression`) and uses Oasis `waitForScript`.
 - `snapshot.scene` adds provenance/revision metadata, viewport, scroll, document extent,
   focus, offscreen summaries, order divergence and truncation counts.
+- `diff {sinceRevision}` uses `snapshot.scene.provenance.revisionToken` from an earlier
+  snapshot and returns counts, bounded node summaries, a redacted text diff, and a fresh
+  `snapshotId`. Sensitive `changed` fields become `[redacted]`; added-node state is not
+  returned.
+- `resolve {ref}` validates the handle at the current revision without dispatching input
+  and returns kind/name/geometry/visibility (never field values). `back`, `forward`, and
+  `reload` are available and each returns a fresh snapshot.
 
 ## Nested frames / iframes
 
@@ -111,17 +139,23 @@ ORDER logical=HEADER(@e2)>MAIN(@e5)>NAV(@e12) visual-reading=HEADER(@e2)>NAV(@e1
 
 | Oasis concept / vendor call | EnvoyHome builtin `browser` action |
 | --- | --- |
-| `observeSpatialScene` / `diffSpatialScene` | `snapshot`, or the inline `diff` on `act` |
+| `observeSpatialScene` | `snapshot` |
+| `diffSpatialScene` | inline `diff` on `act`, or `diff {sinceRevision}` |
+| `resolveSceneHandle` | `resolve {ref,revision?}` (no input dispatch) |
+| `back` / `forward` / `reload` | `back` / `forward` / `reload` |
 | `findInScene` | `find` |
 | `scroll` / `scrollToHandle` | `scroll` (deltas or `ref` + `align`) |
 | `clickHandle` / `hoverHandle` | `act kind:"click"` / `act kind:"hover"` |
 | `typeIntoHandle` | `act kind:"type"` (supports `text`, `clear`, `keystrokes`, `submit`) |
+| `fillForm` batch | `fill {snapshotId,fields:[{ref,text,clear?,keystrokes?}],submit?}` |
 | `selectOption` | `act kind:"select"` (real option value) |
 | `drag` ref-to-ref | `act kind:"drag"` (`ref` + `toRef`, optional `steps`, `path` waypoints) |
 | `setInputFiles` | form flow via `propose_form` (Owner chooses the file), never invent host paths |
 | downloads / listDownloads | `downloads` (list; `downloadId` to read text) |
 | `captureViewportImage` crop | `screenshot {ref, grid}` |
-| `pressKey` | `press` with the supported named keys |
+| PNG visual comparison | `screenshot_diff {baseline,current,diffPath?}` (account-file-relative) |
+| page diagnostics | `eval {expression}`, `html` (managed Oasis only; bounded results) |
+| `pressKey` | `press` — named keys, printable chars, F1–F12, chords (`Meta+z`), `modifiers`, `repeat` |
 | print / PDF | `print` (and `export_document` with `engine:"oasis"`) |
 | pen stroke / strokeBatch | `stroke` / `stroke_batch` |
 
@@ -129,14 +163,14 @@ Important gaps in the current wrapper (do not emit as if they exist):
 
 - No direct coordinate `clickPoint`. Use a semantic handle; for a canvas you may use
   `act kind:"click"` with the CANVAS ref plus `ratioX`/`ratioY` when a point inside that
-  handle is needed. Coordinate drag and `Oasis.fillForm` batching are not exposed.
-- `press` accepts a fixed set of named keys (Enter, Tab, Escape, Backspace, Delete,
-  arrows, Home, End, PageUp, PageDown, Space). It does **not** accept arbitrary letters
-  or modifier chords like `Meta+z`, `Meta+Enter`, `[` / `]` yet.
+  handle is needed. Coordinate drag from→to is not exposed.
+- `fill` (top-level action) accepts 1–50 INPUT/TEXTAREA fields `{ref,text,clear?,
+  keystrokes?}` with `snapshotId` and optional `submit`; all refs are preflighted and
+  payment fields refused before editing. It consumes the snapshot.
+- `press` supports named keys, single printable characters, F1–F12 and chords such as
+  `Meta+z` / `Control+Shift+Enter`, plus `modifiers` and `repeat`.
 - Stroke `jitter` / `spacingPx` batch defaults are not exposed; the wrapper does support
   pressure, tilt/twist, pressureProfile, curve, steps and modifiers.
-- `back` / `forward` are not exposed as browser actions.
-
 If a task requires one of those missing primitives, say so or use a semantic alternative;
 never pretend the raw Oasis call is available through the `browser` tool.
 

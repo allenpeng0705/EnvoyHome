@@ -4,6 +4,18 @@ EnvoyHome's builtin `browser` tool runs on **Oasis**, using the `@oasiswww/brows
 Node SDK. Chromium, Obscura and Playwright are no longer used as managed browser
 engines.
 
+## Native-first policy
+
+Prefer an explicit Oasis action exposed by EnvoyHome (`snapshot`, `find`, `resolve`, `diff`,
+`act`, `scroll`, `wait`, `screenshot`, `print`, `stroke`, …) over reconstructing the same
+operation with page JavaScript. `eval` is a diagnostic escape hatch, not the preferred
+interaction loop.
+
+EnvoyHome intentionally does **not** expose a separate `oasis serve`/native-CDP session yet:
+the DSH plugin's `oasis_native` path cannot apply EnvoyHome's per-request SSRF policy to
+redirects and subresources. Until that path can carry the same policy, native-first means
+"prefer the existing Oasis-backed `browser` actions", not "launch raw Oasis CDP yourself".
+
 ## Requirements
 
 | Requirement | Detail |
@@ -99,14 +111,18 @@ once (whose persistent profile already retains its own session).
 
 `browser` is the same builtin tool as before. Oasis supports:
 
-- `doctor`, `status`, `start`, `stop`, `tabs`, `open`, `focus`, `close`, `navigate`
-- `snapshot`, `find`, `scroll`, `text`, `screenshot`, `print`, `act`, `stroke`, `stroke_batch`, `wait`, `press`
+- `doctor`, `status`, `start`, `stop`, `tabs`, `open`, `focus`, `close`, `navigate`, `back`, `forward`, `reload`
+- `snapshot`, `find`, `diff`, `resolve`, `scroll`, `text`, `screenshot`, `screenshot_diff`, `print`, `act`, `fill`, `stroke`, `stroke_batch`, `wait`, `press`
+- `eval`, `html` (managed Oasis diagnostics; see notes)
 - `downloads` (managed Oasis only)
 - `propose_form`, `apply_form`
 - `propose_handoff`
 
 Action notes:
 
+- **History** — `back`, `forward`, and `reload` use Oasis prealpha.15's SDK navigation methods,
+  re-check the resulting URL through the same SSRF guard as navigate, and return a fresh
+  `snapshot` + `snapshotId`.
 - **Apertures** — `snapshot` accepts `mode:"document"` (whole page), `mode:"subtree"` with
   a `ref`/`handle` root, or `camera:{x,y,width,height}` for an explicit document rectangle.
   Document/subtree/camera snapshots include offscreen nodes (bounded by the normal
@@ -119,6 +135,23 @@ Action notes:
   handles are not safe `act` targets in the current wrapper. Use a control the wrapper
   exposes, open the frame URL as a page when allowed, or hand off.
   `find`, `scroll`, etc. still use the default viewport aperture.
+- **Compact observations** — `snapshot` accepts `compact:true` and optional
+  `compactMaxNodes` (default 200, max 1000; still bounded by the 150-element snapshot cap
+  and `maxChars`). It returns `snapshot.compactNodes` with refs, kind/name/text, sourceId,
+  `cssRect`/`viewportRect`/`clippedCssRect`, visibility, visual style and relevant state
+  flags, and **omits** the full `elements`/`sketch`. `compactTotalNodeCount` is the scene
+  node count; `compactReturnedNodeCount` is what was returned. The `snapshotId` and refs
+  remain actionable exactly like a normal snapshot. Use this to scan dense layouts cheaply;
+  take a normal snapshot when you need full state, custom geometry, or sketch context.
+- **Geometry-aware find** — `find` accepts `visibleOnly:true`, `rect:{x,y,w,h}` (document
+  CSS px; match box inside the rect), `within` (a handle ref; optional `revision`, the
+  current revision by default), `minWidth`, and `minHeight`. `within` and `rect` are
+  mutually exclusive. Results are searched across the whole document (not just viewport),
+  `totalMatches` is the filtered total, and each match still carries `ref`, `cssRect`,
+  `visibleInViewport`, `scrollTargetY`, `snapshotId` and `sketch` (within budget).
+  A `within` ref that cannot resolve returns `stale_ref`/`stale_revision` with the Oasis
+  message/current revision. Visible matches can be acted on directly; scroll an offscreen
+  match and take a fresh snapshot before acting.
 - **SDL + scene metadata** — Oasis snapshots include the full Oasis **Spatial Description
   Language** in `snapshot.sketch` and semantic metadata in `snapshot.scene`: schemaVersion,
   url/title, the five-part `provenance` + `revisionToken`, `rootHandles`, `digest`,
@@ -135,24 +168,45 @@ Action notes:
   `val="[redacted]"`. Secrets entered through a form card therefore cannot leak on a later
   snapshot.
 - **Search the page** — `{ "action": "find", "query": "Sign in", "kind": "BUTTON",
-  "maxResults": 25 }` runs Oasis `findInScene` across name/painted text/href/value/
+  "maxResults": 25 }` searches the document scene across name/painted text/href/value/
   placeholder (kind optional; max 100). It returns `matches[]` with `ref` (the `@eN`
-  handle), `kind`, `name`, `text`, `href`, `cssRect`, `visibleInViewport`, `scrollTargetY`, plus a
-  fresh `snapshotId` and `sketch`. Visible matches can be acted on immediately with that
-  `snapshotId`; for an offscreen match use `scroll {ref}` or `scrollTargetY`, then take a
-  fresh snapshot before `act`.
+  handle), `kind`, `name`, `text`, `href` (never for sensitive fields), `sourceId`,
+  `cssRect`, `visibleInViewport`, `scrollTargetY`, plus a fresh `snapshotId` and `sketch`.
+  Combine with the geometry filters above. Visible matches can be acted on immediately
+  with that `snapshotId`; for an offscreen match use `scroll {ref}` or `scrollTargetY`,
+  then take a fresh snapshot before `act`.
 - **Scroll** — `{ "action": "scroll", "deltaY": 600 }` (or `x`/`y`/`deltaX`) calls Oasis
   scroll, or `{ "action": "scroll", "ref": "@e7", "align": "center" }` scrolls that
   handle into view (SDK-level scroll-to-handle), then returns a fresh `snapshot` + `snapshotId`.
 - **Scene diff after act** — successful `act` results include `diff`: Oasis
   `diffSpatialScene` text (`+`/`~`/`-`/`SCROLL`/`FOCUS`) showing what just changed.
   The diff text uses the caller's `maxChars` budget (default 40,000 chars) and sets
-  `diffTruncated: true` when it is clipped.
+  `diffTruncated: true` when it is clipped. Sensitive input values are replaced with
+  `[redacted]` before the text is returned.
+- **Structured diff** — `{ "action": "diff", "sinceRevision": "<snapshot.scene.provenance.revisionToken>" }`
+  runs Oasis's viewport `diffSpatialScene` and returns `addedCount` / `removedCount` /
+  `changedCount`, bounded summaries (no raw field values), a redacted text diff, and a
+  fresh `snapshotId`. If the baseline is missing it returns `baselineMissing: true` and a
+  redacted sketch. Sensitive added nodes are summarized without `state`; sensitive
+  `changed[].changes` become `["[redacted]"]`. The diff text is clipped by `maxChars`.
+- **Resolve a handle (no input)** — `{ "action": "resolve", "ref": "@e7" }` calls
+  `resolveSceneHandle` against the current revision and returns kind/name/sourceId,
+  geometry, document/viewport points, visibility/occlusion, and provenance. It does not
+  dispatch input and never returns field state or values. Stale/unknown handles return
+  `ok:false` with the Oasis reason and current revision. Optional `revision` selects the
+  lock to test.
 - **Snapshot IDs / refs** — `snapshot` returns a monotonic `snapshotId`; `act` must send
   that exact id and a `ref` from the snapshot. Missing/stale values fail with
   `stale_snapshot` / `stale_ref`. Refs are Oasis `@eN` handles linked to the captured
   Oasis revision.
-- **`act.kind`** — `click`, `type`, `select`, `drag`.
+- **`act.kind`** — `click`, `type`, `select`, `drag`. `hover` is also supported.
+- **Batched fill** — `{ "action":"fill", "snapshotId":"s1", "fields":[
+  {"ref":"@e4","text":"Ada","clear":true}, {"ref":"@e5","text":"ada@example.test"}],
+  "submit":false }` calls Oasis `fillForm` after checking every ref and blocking payment
+  fields before any edit. It accepts 1–50 INPUT/TEXTAREA fields; each supports `clear` and
+  `keystrokes`. It fills into Oasis in one call, returns `filledCount`, `fields`,
+  `navigated`, `url`, and consumes the snapshot. On failure it returns `failedIndex` and
+  the Oasis reason; edits before a later field failure cannot be rolled back.
 - **select** — option values come from the real DOM (`<option value="g">Green` works),
   not only labels.
 - **drag** — source/target refs must be in the snapshot. Elements with
@@ -161,8 +215,24 @@ Action notes:
   [{x,y},…]` (viewport CSS px waypoints) create a multi-segment drag.
 - **hover** — `act kind:"hover"` resolves the handle then moves the pointer over it,
   triggering CSS `:hover`/pointerenter handlers. It consumes the snapshot like other acts.
-- **Wait** — `until` supports `load`, `networkidle`, `selector`, `timeout`
-  (ms capped at 15 s; overall browser action ≤ 30 s). `networkidle` tracks top-page
+- **Screenshot diff** — `{ "action": "screenshot_diff", "baseline": "output/browser/a.png", "current": "output/browser/b.png", "diffPath": "output/browser/diff.png", "threshold": 0.1, "includeAA": false }`
+  decodes two account-file PNGs with pngjs/pixelmatch and returns `ok`, `width`, `height`,
+  `changedPixels`, `totalPixels`, `percent`, `identical`, `bounds`, and `threshold`.
+  Optional `diffPath` (must be `output/browser/...`) writes a transparent pixel-mask PNG.
+  Paths are account-file-relative (jail-checked), never host absolute paths; both inputs
+  must be `.png` and each is limited to the 5 MiB screenshot cap. A dimension mismatch
+  returns `ok:false`, `reason:"dimensions-mismatch"`, and both sizes.
+- **Diagnostics (`eval` / `html`)** — managed Oasis only. `{ "action": "eval", "expression":
+  "document.title" }` runs a page-context expression and returns a JSON-string `value`
+  (clipped by `maxChars`, with `truncated`); `{ "action": "html", "maxChars": 12000 }`
+  returns the settled page HTML. `eval` failures return `ok:false`, `error:"eval_failed"`.
+  These are debug escape hatches: page scripts can read cookies/credentials, so request
+  only what is needed, never paste secrets into evidence, and do not use them to bypass
+  authentication or consent. There is no pre-navigation init-script hook.
+- **Wait** — `until` supports `load`, `networkidle`, `selector`, `script`, `timeout`
+  (ms capped at 15 s; overall browser action ≤ 30 s). `script` takes a JavaScript
+  expression via `script` (alias `expression`) and uses Oasis `waitForScript`; it waits
+  for a truthy expression and returns the normal wait result. `networkidle` tracks top-page
   `fetch`/`XMLHttpRequest` activity plus resource timing and waits for zero in-flight
   plus 500 ms quiet; worker/service-worker traffic is not tracked.
 - **Verify** — `act.verify` is `none | text | screenshot`; attended default is `text`,
@@ -202,7 +272,10 @@ Action notes:
   and capture only that element (surgical crop); optional `padding` 0–200 px (default 8),
   `scale` 0.25–2 (default 1). Add `grid: true | "10x10" | "NxM"` to overlay a labelled
   0–100 coordinate grid on the crop (rasterized with resvg, so max 20×20). Omitting `ref`
-  captures the viewport/full page as before.
+  captures the viewport/full page as before. `screenshot` also supports `rect:{x,y,width,height}`
+  in document CSS px, `fullDocument:true` (alias of `fullPage:true`), and `scale` 0.25–2
+  for non-ref captures. `rect` and `fullDocument` are mutually exclusive; rect/scale are
+  managed-Oasis only.
 - **Pen strokes / drawing** — `stroke` takes `snapshotId` plus `ref` and `points:
   [{x,y,pressure?,tiltX?,tiltY?}, …]`. By default points are 0–100 inside the referenced
   element (`coordinateSpace:"handle"`); `"viewport"` and `"document"` are also accepted.
@@ -220,7 +293,10 @@ Action notes:
   (1–3), sub-target `offsetX`/`offsetY` or `ratioX`/`ratioY`, and modifier booleans or
   a `modifiers: ["Shift",…]` list; `act kind=type` accepts `keystrokes: true` for
   per-character events and `submit: true`. `act kind=select` uses DOM selectedIndex with
-  real option values (equivalent semantics to CDP `Oasis.selectOption`).
+  real option values (equivalent semantics to CDP `Oasis.selectOption`). `press` accepts
+  named keys, single printable characters, F1–F12 and chords such as `Control+a`,
+  `Meta+z`, `Control+Shift+Enter`; add `modifiers:["Shift"]` and/or `repeat:1..50` for
+  more cases (repeat defaults to 1).
 - **Forms/files** — `propose_form` derives fields from the current snapshot (including
   `kind:file` and real select values). `apply_form` is daemon-internal (Owner Submit
   answer path), resolves files through the jail, and consumes the snapshot. Hidden
@@ -232,7 +308,7 @@ Action notes:
   - `{ "action": "downloads", "downloadId": "<id>" }` — read that file's text, capped by
     `maxChars`
 
-## Request-level SSRF policy (Oasis prealpha.8)
+## Request-level SSRF policy (Oasis prealpha.15)
 
 Managed Oasis launches attach `createOasisRequestPolicy` through the SDK's
 `requestPolicy` hook. It runs before any bytes are sent for documents, redirects,
@@ -245,7 +321,7 @@ test-only `BrowserControlService.oasisAllowPrivateNetworkForTests` opt-in.
 
 ## Agent skill samples
 
-Six complementary, EnvoyHome-adapted browser skills live under
+Ten complementary, EnvoyHome-adapted browser skills live under
 `packages/daemon/skills-samples/`:
 
 - [`browser-automation/SKILL.md`](../packages/daemon/skills-samples/browser-automation/SKILL.md) —
@@ -266,6 +342,14 @@ Six complementary, EnvoyHome-adapted browser skills live under
 - [`web-app-playbooks/SKILL.md`](../packages/daemon/skills-samples/web-app-playbooks/SKILL.md) —
   shared recipes and safety boundaries for Google-Docs-style editors, GitHub, Notion and
   CRM/dashboard apps.
+- [`oasis-visual-qa/SKILL.md`](../packages/daemon/skills-samples/oasis-visual-qa/SKILL.md) —
+  state-based visual QA: SDL visibility/occlusion checks, screenshots, and `screenshot_diff`.
+- [`oasis-print-publishing/SKILL.md`](../packages/daemon/skills-samples/oasis-print-publishing/SKILL.md) —
+  live-page and Markdown VMPrint PDF, presets, timeline decks, screenshots and verification.
+- [`oasis-report-builder/SKILL.md`](../packages/daemon/skills-samples/oasis-report-builder/SKILL.md) —
+  turn research and extracted data into a cited, verified PDF report.
+- [`oasis-web-debug/SKILL.md`](../packages/daemon/skills-samples/oasis-web-debug/SKILL.md) —
+  reproduce app bugs with `eval`/`html` instrumentation, SDL snapshots, diffs and evidence.
 
 These reference skills are adapted to EnvoyHome's builtin `browser` tool, not the raw Oasis
 SDK/CDP, and cite the vendor originals (`oasis-browser` / `oasis-photopea`). They are
@@ -361,8 +445,8 @@ still timed out from this host after enabling the VPN, so it is not included.
 ### VPN / proxy note for live-site tests
 
 On macOS the VPN may expose only a system HTTP proxy (for example `127.0.0.1:7890`).
-`curl -x` and a browser using the system proxy work, but Oasis prealpha.8 direct routes do
-not use that proxy and its `proxy`/`useEnvProxy` launch options reached plain `http://`
+`curl -x` and a browser using the system proxy work, but Oasis direct routes (probed on prealpha.8)
+did not use that proxy and its `proxy`/`useEnvProxy` launch options reached plain `http://`
 pages yet failed HTTPS destinations with `HTTP exchange failed` in our probe (including with
 the test-only `allowPrivateNetwork`). Google, Facebook and Wikipedia therefore remain
 unverified through Oasis. To run those live tests, use a VPN mode that routes the host
@@ -445,7 +529,7 @@ reproducible behaviour:
 ```bash
 ENVOYHOME_OASIS_UPDATE=latest ./scripts/build-desktop.sh macos
 # or pin a particular version:
-ENVOYHOME_OASIS_UPDATE=0.1.0-prealpha.8 ./scripts/build-desktop.sh macos
+ENVOYHOME_OASIS_UPDATE=0.1.0-prealpha.15 ./scripts/build-desktop.sh macos
 ```
 
 ```powershell
@@ -465,14 +549,14 @@ Use the repo update script (cross-platform) — it pins the exact version, updat
 lockfile, builds the daemon and runs the live Oasis tests:
 
 ```bash
-pnpm oasis:update 0.1.0-prealpha.8
+pnpm oasis:update 0.1.0-prealpha.15
 # or find the registry version first:
 pnpm oasis:update --latest
 # also restage the desktop daemon bundle:
-pnpm oasis:update 0.1.0-prealpha.8 --stage
+pnpm oasis:update 0.1.0-prealpha.15 --stage
 # skip tests (not recommended) / preview without changing files:
-pnpm oasis:update 0.1.0-prealpha.8 --no-test
-pnpm oasis:update 0.1.0-prealpha.8 --dry-run
+pnpm oasis:update 0.1.0-prealpha.15 --no-test
+pnpm oasis:update 0.1.0-prealpha.15 --dry-run
 ```
 
 The script runs `pnpm --filter @envoyhome/daemon add --save-exact

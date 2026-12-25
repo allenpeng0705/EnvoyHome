@@ -2243,7 +2243,7 @@ test(
 );
 
 test(
-  "Oasis SDK live: prealpha.8 denies private-network navigation by default",
+  "Oasis SDK live: prealpha.15 denies private-network navigation by default",
   { skip: !hasVmModules },
   async (t) => {
     const fx = await openOasisFixture(t, "<!doctype html><title>Local target</title><h1>Local target</h1>");
@@ -3258,6 +3258,493 @@ test(
       const fresh = await fx.svc.runTool({ action: "snapshot" }, { accountId: "alice" });
       assert.doesNotMatch(fresh, /hunter2|123456|tok_abcdef/);
       assert.match(fresh, /ada@example\.test/);
+    } finally {
+      await fx.cleanup();
+    }
+  },
+);
+
+test(
+  "Oasis e2e: back, forward and reload return fresh snapshots for history states",
+  { skip: !hasVmModules },
+  async (t) => {
+    const html =
+      '<!doctype html><title>History states</title><h1>History states</h1>' +
+      '<button id="next" type="button">Next step</button><div id="state">one</div>' +
+      '<script>' +
+      'const state=document.getElementById("state");' +
+      'const sync=()=>{state.textContent=new URLSearchParams(location.search).get("step")==="2"?"two":"one"};' +
+      'sync(); addEventListener("popstate",sync);' +
+      'document.getElementById("next").addEventListener("click",()=>{history.pushState({},"","?step=2");sync()});' +
+      '</script>';
+    const fx = await openOasisFixture(t, html);
+    if (!fx) return;
+    try {
+      const { svc } = fx;
+      const run = async (args: Record<string, unknown>) =>
+        JSON.parse(await svc.runTool(args, { accountId: "alice" })) as Record<string, unknown>;
+      const pageText = async () =>
+        String(((await run({ action: "text" })) as { text?: string }).text || "");
+      const nav = await run({ action: "navigate", url: fx.url });
+      const btn = ((nav.snapshot as { elements?: Array<Record<string, unknown>> }).elements || [])
+        .find((e) => e.kind === "BUTTON" && e.name === "Next step");
+      assert.ok(btn?.ref);
+      const clicked = await run({ action: "act", snapshotId: nav.snapshotId, kind: "click", ref: btn.ref, verify: "none" });
+      assert.equal(clicked.ok, true);
+      assert.match(await pageText(), /two/);
+      const back = await run({ action: "back" });
+      assert.ok(String(back.snapshotId || "").startsWith("s"));
+      assert.match(await pageText(), /one/);
+      assert.doesNotMatch(String(back.url || ""), /step=2/);
+      const forward = await run({ action: "forward" });
+      assert.ok(String(forward.snapshotId || "").startsWith("s"));
+      assert.match(await pageText(), /two/);
+      const reload = await run({ action: "reload" });
+      assert.ok(String(reload.snapshotId || "").startsWith("s"));
+      assert.match(await pageText(), /two/);
+    } finally {
+      await fx.cleanup();
+    }
+  },
+);
+
+test(
+  "Oasis e2e: wait until=script observes an asynchronous page condition",
+  { skip: !hasVmModules },
+  async (t) => {
+    const html =
+      '<!doctype html><title>Script wait</title><button id="start" type="button">Start async</button>' +
+      '<div id="status">waiting</div><script>' +
+      'document.getElementById("start").addEventListener("click",()=>{setTimeout(()=>{window.scriptReady=true;document.getElementById("status").textContent="ready"},250)});' +
+      '</script>';
+    const fx = await openOasisFixture(t, html);
+    if (!fx) return;
+    try {
+      const { svc } = fx;
+      const run = async (args: Record<string, unknown>) =>
+        JSON.parse(await svc.runTool(args, { accountId: "alice" })) as Record<string, unknown>;
+      const nav = await run({ action: "navigate", url: fx.url });
+      const btn = ((nav.snapshot as { elements?: Array<Record<string, unknown>> }).elements || [])
+        .find((e) => e.name === "Start async");
+      assert.ok(btn?.ref);
+      await run({ action: "act", snapshotId: nav.snapshotId, kind: "click", ref: btn.ref, verify: "none" });
+      const waited = await run({
+        action: "wait",
+        until: "script",
+        script: "window.scriptReady === true",
+        ms: 3000,
+      });
+      assert.equal(waited.ok, true, JSON.stringify(waited));
+      const text = await run({ action: "text" });
+      assert.match(String(text.text || ""), /ready/);
+    } finally {
+      await fx.cleanup();
+    }
+  },
+);
+
+test(
+  "Oasis e2e: structured diff and resolve — redacts OTP values and validates handles",
+  { skip: !hasVmModules },
+  async (t) => {
+    const html =
+      '<!doctype html><title>Diff redaction</title><button id="change" type="button">Change</button>' +
+      '<label>One-time code <input id="otp" aria-label="One-time code"></label>' +
+      '<div id="out">before</div><script>' +
+      'document.getElementById("change").addEventListener("click",()=>{' +
+      'document.getElementById("otp").value="123456";document.getElementById("out").textContent="after";});' +
+      '</script>';
+    const fx = await openOasisFixture(t, html);
+    if (!fx) return;
+    try {
+      const { svc } = fx;
+      const run = async (args: Record<string, unknown>) =>
+        JSON.parse(await svc.runTool(args, { accountId: "alice" })) as Record<string, unknown>;
+      const nav = await run({ action: "navigate", url: fx.url });
+      const snapshot = nav.snapshot as { elements?: Array<Record<string, unknown>>; scene?: { provenance?: { revisionToken?: string } } };
+      const rev = String(snapshot.scene?.provenance?.revisionToken || "");
+      assert.ok(rev);
+      const btn = (snapshot.elements || []).find((e) => e.name === "Change");
+      assert.ok(btn?.ref);
+      const acted = await run({ action: "act", snapshotId: nav.snapshotId, kind: "click", ref: btn.ref, verify: "none" });
+      assert.equal(acted.ok, true);
+      assert.doesNotMatch(JSON.stringify(acted), /123456/);
+      assert.match(String(acted.diff || ""), /\[redacted\]/);
+
+      const d = await run({ action: "diff", sinceRevision: rev });
+      assert.equal(d.ok, true, JSON.stringify(d));
+      assert.equal(d.baselineMissing, false);
+      assert.ok(Number(d.changedCount) >= 1);
+      assert.ok(Number(d.addedCount) >= 1);
+      assert.doesNotMatch(JSON.stringify(d), /123456/);
+      assert.match(String(d.text || ""), /\[redacted\]/);
+      assert.ok(String(d.snapshotId || "").startsWith("s"));
+
+      const fresh = await run({ action: "snapshot" });
+      const btn2 = ((fresh.snapshot as { elements?: Array<Record<string, unknown>> }).elements || [])
+        .find((e) => e.name === "Change");
+      assert.ok(btn2?.ref);
+      const resolved = await run({ action: "resolve", ref: btn2.ref });
+      assert.equal(resolved.ok, true, JSON.stringify(resolved));
+      assert.equal((resolved.target as { kind?: string }).kind, "BUTTON");
+      assert.equal("value" in (resolved.target as Record<string, unknown>), false);
+
+      const unknown = await run({ action: "resolve", ref: "@e999" });
+      assert.equal(unknown.ok, false);
+      assert.equal(unknown.error, "unknown-handle");
+    } finally {
+      await fx.cleanup();
+    }
+  },
+);
+
+test(
+  "Oasis e2e: screenshot_diff compares real screenshots and writes a path-jailed diff PNG",
+  { skip: !hasVmModules },
+  async (t) => {
+    const html =
+      '<!doctype html><title>Visual QA</title><button id="change" type="button">Change</button>' +
+      '<div id="panel" style="width:200px;height:80px;background:#ef4444;color:white">before</div>' +
+      '<script>document.getElementById("change").addEventListener("click",()=>{' +
+      'document.getElementById("panel").style.background="#2563eb";document.getElementById("panel").textContent="after";});</script>';
+    const fx = await openOasisFixture(t, html);
+    if (!fx) return;
+    try {
+      const { svc } = fx;
+      const { readFile } = await import("node:fs/promises");
+      const { join } = await import("node:path");
+      const run = async (args: Record<string, unknown>) =>
+        JSON.parse(await svc.runTool(args, { accountId: "alice" })) as Record<string, unknown>;
+      const nav = await run({ action: "navigate", url: fx.url });
+      const before = await run({ action: "screenshot" });
+      const btn = ((nav.snapshot as { elements?: Array<Record<string, unknown>> }).elements || [])
+        .find((e) => e.name === "Change");
+      assert.ok(btn?.ref);
+      assert.equal((await run({ action: "act", snapshotId: nav.snapshotId, kind: "click", ref: btn.ref })).ok, true);
+      const after = await run({ action: "screenshot" });
+      const missing = await run({ action: "screenshot_diff", baseline: "output/browser/missing.png", current: before.path });
+      assert.equal(missing.ok, false);
+      assert.equal(missing.error, "file_missing");
+      const same = await run({ action: "screenshot_diff", baseline: before.path, current: before.path });
+      assert.equal(same.ok, true, JSON.stringify(same));
+      assert.equal(same.identical, true);
+      assert.equal(same.changedPixels, 0);
+      const result = await run({
+        action: "screenshot_diff",
+        baseline: before.path,
+        current: after.path,
+        diffPath: "output/browser/test-visual-diff.png",
+      });
+      assert.equal(result.ok, true, JSON.stringify(result));
+      assert.equal(result.identical, false);
+      assert.ok(Number(result.changedPixels) > 0);
+      assert.ok(result.bounds && typeof result.bounds === "object");
+      const diffPng = await readFile(join(fx.paths.accountFiles("alice"), "output/browser/test-visual-diff.png"));
+      assert.equal(diffPng[0], 0x89);
+      assert.equal(diffPng[1], 0x50);
+    } finally {
+      await fx.cleanup();
+    }
+  },
+);
+
+test(
+  "Oasis e2e: eval and html provide instrumentation hooks for web debugging",
+  { skip: !hasVmModules },
+  async (t) => {
+    const html =
+      '<!doctype html><title>Debug hooks</title><div id="status">before</div>' +
+      '<script>window.__debug={answer:42};</script>';
+    const fx = await openOasisFixture(t, html);
+    if (!fx) return;
+    try {
+      const { svc } = fx;
+      const run = async (args: Record<string, unknown>) =>
+        JSON.parse(await svc.runTool(args, { accountId: "alice" })) as Record<string, unknown>;
+      await run({ action: "navigate", url: fx.url });
+      const read = await run({ action: "eval", expression: "window.__debug.answer" });
+      assert.equal(read.ok, true, JSON.stringify(read));
+      assert.equal(JSON.parse(String(read.value)), 42);
+      const mutate = await run({
+        action: "eval",
+        expression: "document.getElementById('status').textContent='changed'; 'ok'",
+      });
+      assert.equal(mutate.ok, true, JSON.stringify(mutate));
+      assert.equal(JSON.parse(String(mutate.value)), "ok");
+      assert.match(String((await run({ action: "text" })).text || ""), /changed/);
+      const htmlResult = await run({ action: "html" });
+      assert.equal(htmlResult.ok, true, JSON.stringify(htmlResult));
+      assert.match(String(htmlResult.html || ""), /id="status"/);
+      const failed = await run({ action: "eval", expression: "(() => { throw new Error('boom') })()" });
+      assert.equal(failed.ok, false);
+      assert.equal(failed.error, "eval_failed");
+    } finally {
+      await fx.cleanup();
+    }
+  },
+);
+
+test(
+  "Oasis e2e: compact snapshot returns bounded geometry/labels and remains actionable",
+  { skip: !hasVmModules },
+  async (t) => {
+    const html =
+      '<!doctype html><title>Compact snapshot</title><h1>Compact snapshot</h1>' +
+      '<button id="go" type="button">Go</button><div id="out">idle</div>' +
+      '<script>document.getElementById("go").addEventListener("click",()=>{document.getElementById("out").textContent="clicked"});</script>';
+    const fx = await openOasisFixture(t, html);
+    if (!fx) return;
+    try {
+      const { svc } = fx;
+      const run = async (args: Record<string, unknown>) =>
+        JSON.parse(await svc.runTool(args, { accountId: "alice" })) as Record<string, unknown>;
+      await run({ action: "navigate", url: fx.url });
+      const compact = await run({ action: "snapshot", compact: true, compactMaxNodes: 10 });
+      const snap = compact.snapshot as {
+        snapshotId?: string;
+        compact?: boolean;
+        compactNodes?: Array<Record<string, unknown>>;
+        compactTotalNodeCount?: number;
+        compactReturnedNodeCount?: number;
+        elements?: unknown;
+        sketch?: unknown;
+      };
+      assert.equal(compact.snapshotId, snap.snapshotId);
+      assert.equal(snap.compact, true);
+      assert.equal(snap.elements, undefined);
+      assert.equal(snap.sketch, undefined);
+      assert.equal(snap.compactReturnedNodeCount, snap.compactNodes?.length);
+      assert.ok(Number(snap.compactTotalNodeCount) >= Number(snap.compactReturnedNodeCount));
+      const go = (snap.compactNodes || []).find((n) => n.name === "Go");
+      assert.ok(go?.ref);
+      assert.ok(go.cssRect && go.viewportRect);
+      assert.equal("overlaps" in go, false);
+      const clicked = await run({
+        action: "act",
+        snapshotId: compact.snapshotId,
+        kind: "click",
+        ref: go.ref,
+        verify: "none",
+      });
+      assert.equal(clicked.ok, true, JSON.stringify(clicked));
+      assert.match(String((await run({ action: "text" })).text || ""), /clicked/);
+    } finally {
+      await fx.cleanup();
+    }
+  },
+);
+
+test(
+  "Oasis e2e: find supports geometry filters with exact filtered totals",
+  { skip: !hasVmModules },
+  async (t) => {
+    const html =
+      '<!doctype html><title>Filtered find</title><div id="top">' +
+      '<button id="alpha" style="width:260px;height:44px" type="button">Action Alpha</button>' +
+      '<button id="small" style="width:70px;height:20px" type="button">Action Small</button>' +
+      '</div><div style="height:1400px"></div>' +
+      '<button id="bottom" style="width:260px;height:44px" type="button">Action Bottom</button>';
+    const fx = await openOasisFixture(t, html);
+    if (!fx) return;
+    try {
+      const { svc } = fx;
+      const run = async (args: Record<string, unknown>) =>
+        JSON.parse(await svc.runTool(args, { accountId: "alice" })) as Record<string, unknown>;
+      await run({ action: "navigate", url: fx.url });
+      const all = await run({ action: "find", query: "Action" });
+      assert.equal(all.ok, true);
+      assert.equal(all.totalMatches, 3);
+
+      const wide = await run({ action: "find", query: "Action", minWidth: 150 });
+      assert.equal(wide.totalMatches, 2);
+      assert.ok((wide.matches as Array<Record<string, unknown>>).every((m) => String(m.name || "").includes("Alpha") || String(m.name || "").includes("Bottom")));
+
+      const tall = await run({ action: "find", query: "Action", minHeight: 40 });
+      assert.equal(tall.totalMatches, 2);
+
+      const alpha = (all.matches as Array<Record<string, unknown>>).find((m) => m.name === "Action Alpha");
+      assert.ok(alpha?.ref && alpha?.cssRect);
+      const within = await run({ action: "find", query: "Action", within: alpha.ref });
+      assert.equal(within.ok, true, JSON.stringify(within));
+      assert.equal(within.totalMatches, 1);
+      assert.equal((within.matches as Array<Record<string, unknown>>)[0]?.name, "Action Alpha");
+
+      const byRect = await run({ action: "find", query: "Action", rect: alpha.cssRect });
+      assert.equal(byRect.totalMatches, 1);
+      assert.equal((byRect.matches as Array<Record<string, unknown>>)[0]?.name, "Action Alpha");
+
+      const visible = await run({ action: "find", query: "Action", visibleOnly: true });
+      assert.equal(visible.ok, true, JSON.stringify(visible));
+      assert.equal(visible.totalMatches, 2);
+    } finally {
+      await fx.cleanup();
+    }
+  },
+);
+
+test(
+  "Oasis e2e: screenshot rect, scale and fullDocument produce the requested PNG geometry",
+  { skip: !hasVmModules },
+  async (t) => {
+    const html =
+      '<!doctype html><title>Shot geometry</title><div style="width:600px;height:1600px;background:linear-gradient(#ef4444,#2563eb)">tall</div>';
+    const fx = await openOasisFixture(t, html);
+    if (!fx) return;
+    try {
+      const { svc } = fx;
+      const { readFile } = await import("node:fs/promises");
+      const { join } = await import("node:path");
+      const { createRequire } = await import("node:module");
+      const { PNG } = createRequire(import.meta.url)("pngjs") as {
+        PNG: { sync: { read(data: Uint8Array): { width: number; height: number } } };
+      };
+      const run = async (args: Record<string, unknown>) =>
+        JSON.parse(await svc.runTool(args, { accountId: "alice" })) as Record<string, unknown>;
+      const readShot = async (r: Record<string, unknown>) =>
+        PNG.sync.read(await readFile(join(fx.paths.accountFiles("alice"), String(r.path || ""))));
+      await run({ action: "navigate", url: fx.url });
+      const region = await run({
+        action: "screenshot",
+        rect: { x: 0, y: 0, width: 300, height: 160 },
+        scale: 0.5,
+      });
+      const regionPng = await readShot(region);
+      assert.deepEqual([regionPng.width, regionPng.height], [150, 80]);
+      assert.equal((region.rect as { width?: number })?.width, 300);
+      assert.equal(region.scale, 0.5);
+      const full = await run({ action: "screenshot", fullDocument: true });
+      const fullPng = await readShot(full);
+      assert.ok(fullPng.height > 800, JSON.stringify(fullPng));
+      assert.equal(full.fullDocument, true);
+      await assert.rejects(
+        run({ action: "screenshot", rect: { x: 0, y: 0, width: 10, height: 10 }, fullDocument: true }),
+        /screenshot accepts rect or fullDocument/,
+      );
+    } finally {
+      await fx.cleanup();
+    }
+  },
+);
+
+test(
+  "Oasis e2e: press supports modifier chords and repeated key presses",
+  { skip: !hasVmModules },
+  async (t) => {
+    const html =
+      '<!doctype html><title>Key chords</title><button>Focusable</button><script>' +
+      'window.__keys=[];addEventListener("keydown",e=>window.__keys.push({' +
+      'key:e.key,ctrl:e.ctrlKey,meta:e.metaKey,shift:e.shiftKey}));</script>';
+    const fx = await openOasisFixture(t, html);
+    if (!fx) return;
+    try {
+      const { svc } = fx;
+      const run = async (args: Record<string, unknown>) =>
+        JSON.parse(await svc.runTool(args, { accountId: "alice" })) as Record<string, unknown>;
+      await run({ action: "navigate", url: fx.url });
+      const chord = await run({ action: "press", key: "Control+a" });
+      assert.equal(chord.ok, true, JSON.stringify(chord));
+      assert.equal(chord.chord, "Control+a");
+      assert.deepEqual(chord.modifiers, ["Control"]);
+      const repeat = await run({ action: "press", key: "x", repeat: 3 });
+      assert.equal(repeat.ok, true, JSON.stringify(repeat));
+      assert.equal(repeat.repeat, 3);
+      const events = await run({ action: "eval", expression: "window.__keys" });
+      const keys = JSON.parse(String(events.value)) as Array<Record<string, unknown>>;
+      assert.equal(keys.length, 4, JSON.stringify(keys));
+      assert.equal(keys[0]?.ctrl, true, JSON.stringify(keys[0]));
+      assert.equal(keys[0]?.key, "a", JSON.stringify(keys[0]));
+      assert.deepEqual(keys.slice(1).map((k) => k.key), ["x", "x", "x"]);
+    } finally {
+      await fx.cleanup();
+    }
+  },
+);
+
+test(
+  "Oasis e2e: batched fill preflights all refs before editing and fills fields",
+  { skip: !hasVmModules },
+  async (t) => {
+    const html =
+      '<!doctype html><title>Batched fill</title>' +
+      '<label>First name <input id="first" aria-label="First name"></label>' +
+      '<label>Email <input id="email" aria-label="Email"></label>';
+    const fx = await openOasisFixture(t, html);
+    if (!fx) return;
+    try {
+      const { svc } = fx;
+      const run = async (args: Record<string, unknown>) =>
+        JSON.parse(await svc.runTool(args, { accountId: "alice" })) as Record<string, unknown>;
+      const nav = await run({ action: "navigate", url: fx.url });
+      const snap = nav.snapshot as { elements?: Array<Record<string, unknown>> };
+      const first = (snap.elements || []).find((e) => e.name === "First name");
+      const email = (snap.elements || []).find((e) => e.name === "Email");
+      assert.ok(first?.ref && email?.ref);
+
+      const rejected = await run({
+        action: "fill",
+        snapshotId: nav.snapshotId,
+        fields: [
+          { ref: first.ref, text: "Should not write" },
+          { ref: "@e999", text: "bad" },
+        ],
+      });
+      assert.equal(rejected.ok, false);
+      assert.equal(rejected.error, "stale_ref");
+      assert.equal(rejected.failedIndex, 1);
+      const before = await run({ action: "snapshot" });
+      const firstBefore = ((before.snapshot as { elements?: Array<Record<string, unknown>> }).elements || [])
+        .find((e) => e.name === "First name");
+      assert.ok(!String(firstBefore?.value || "").includes("Should not write"));
+
+      const filled = await run({
+        action: "fill",
+        snapshotId: before.snapshotId,
+        fields: [
+          { ref: firstBefore?.ref, text: "Ada" },
+          { ref: email.ref, text: "ada@example.test" },
+        ],
+      });
+      assert.equal(filled.ok, true, JSON.stringify(filled));
+      assert.equal(filled.filledCount, 2);
+      assert.equal(filled.snapshotConsumed, true);
+      const after = await run({ action: "snapshot" });
+      const values = ((after.snapshot as { elements?: Array<Record<string, unknown>> }).elements || [])
+        .filter((e) => e.inputType === "text" || e.inputType === "email")
+        .map((e) => String(e.value || ""));
+      assert.deepEqual(values, ["Ada", "ada@example.test"]);
+    } finally {
+      await fx.cleanup();
+    }
+  },
+);
+
+test(
+  "Oasis e2e: fill refuses a challenge page before editing fields",
+  { skip: !hasVmModules },
+  async (t) => {
+    const html =
+      '<!doctype html><title>Just a moment...</title><h1>Checking your browser</h1>' +
+      '<label>Email <input aria-label="Email"></label><p>Verification challenge</p>';
+    const fx = await openOasisFixture(t, html);
+    if (!fx) return;
+    try {
+      const { svc } = fx;
+      const run = async (args: Record<string, unknown>) =>
+        JSON.parse(await svc.runTool(args, { accountId: "alice" })) as Record<string, unknown>;
+      const nav = await run({ action: "navigate", url: fx.url });
+      assert.equal(nav.blocked, "challenge");
+      const email = ((nav.snapshot as { elements?: Array<Record<string, unknown>> }).elements || [])
+        .find((e) => e.name === "Email");
+      assert.ok(email?.ref);
+      const attempted = await run({
+        action: "fill",
+        snapshotId: nav.snapshotId,
+        fields: [{ ref: email.ref, text: "should-not-write" }],
+      });
+      assert.equal(attempted.ok, false);
+      assert.equal(attempted.blocked, "challenge");
+      const text = await run({ action: "text" });
+      assert.doesNotMatch(String(text.text || ""), /should-not-write/);
     } finally {
       await fx.cleanup();
     }

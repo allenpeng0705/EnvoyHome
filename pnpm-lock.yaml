@@ -143,8 +143,8 @@ importers:
         specifier: 3.2.2
         version: 3.2.2
       '@oasiswww/browser':
-        specifier: 0.1.0-prealpha.8
-        version: 0.1.0-prealpha.8
+        specifier: 0.1.0-prealpha.15
+        version: 0.1.0-prealpha.15
       '@resvg/resvg-js':
         specifier: ^2.6.2
         version: 2.6.2
@@ -163,6 +163,12 @@ importers:
       pdfkit:
         specifier: ^0.20.2
         version: 0.20.2
+      pixelmatch:
+        specifier: 8.0.0
+        version: 8.0.0
+      pngjs:
+        specifier: 7.0.0
+        version: 7.0.0
       pptxgenjs:
         specifier: ^3.12.0
         version: 3.12.0
@@ -724,11 +730,29 @@ packages:
     resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
     engines: {node: '>= 20.19.0'}
 
-  '@oasiswww/browser-darwin-arm64@0.1.0-prealpha.5':
-    resolution: {integrity: sha512-VTvFg6SYPUqfiuxCNVphOtfUjhgBmDabuSPxsWrXFD7r95bk4fD77Cy+5bxSWQPAlkOXy1hRSwBmkLpjDDw9yw==}
+  '@oasiswww/browser-darwin-arm64@0.1.0-prealpha.10':
+    resolution: {integrity: sha512-JOBAp4Gm2+acmkruI+v9tgtTur88GrQ/PbzHy68D2kgbtZN7fKXl5fN0LujB9g9UNXdTsIX48fzVLIAGyxcSCQ==}
     engines: {node: '>=22.12.0'}
     cpu: [arm64]
     os: [darwin]
+
+  '@oasiswww/browser-linux-arm64@0.1.0-prealpha.13':
+    resolution: {integrity: sha512-T0UpHM5K4ypzj0MWvpDMF2s5XyJ7McsUx97AOaRvrt0uAs4LhWiaiGfOrYNF4oF7OfXLuCZqXJLGPLHCPSeysA==}
+    engines: {node: '>=22.12.0'}
+    cpu: [arm64]
+    os: [linux]
+
+  '@oasiswww/browser-linux-x64@0.1.0-prealpha.12':
+    resolution: {integrity: sha512-BrTtJyBDGlO0yVZrf4vKp/O2xq3bmysvMPlJMjV9fhLsBDSW09deUmkJm3GcDfxlTZIBET+UU6cJBke9BuIUVg==}
+    engines: {node: '>=22.12.0'}
+    cpu: [x64]
+    os: [linux]
+
+  '@oasiswww/browser-win32-arm64@0.1.0-prealpha.13':
+    resolution: {integrity: sha512-XhRKM7MZ35/Y2Dao5kycMmbuGXjM26LALXfSgbDNcszjISKnAT9njvi8yiI1QxjMog/+lSn2/2N0Kj0AYfRm0Q==}
+    engines: {node: '>=22.12.0'}
+    cpu: [arm64]
+    os: [win32]
 
   '@oasiswww/browser-win32-x64@0.1.0-prealpha.5':
     resolution: {integrity: sha512-Q4Jmf0CS7N/rzhC0hcYn2xN87ATe6gCPkmzWhGQcIheqiiPgyENhbNdSU7XmQPsSNJOkAXmIr30hcYjLpb7kew==}
@@ -736,8 +760,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@oasiswww/browser@0.1.0-prealpha.8':
-    resolution: {integrity: sha512-ZZOviMEfcBRE0UXU6GMUI7yYwzMe5Av4qdJ7xOC922CfpaAEc6l/ZvUZ9+E113a83RMcVvS3KOhl0ILCuhXZWA==}
+  '@oasiswww/browser@0.1.0-prealpha.15':
+    resolution: {integrity: sha512-Bc5ERYw2Kt/19VrqXNvShaaAM9htLXe0rPsUdwson2KCZRq9yKg5P0qSdgF+md7u47wPG1imH1hRfhZ4YPCtlg==}
     engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
@@ -2245,12 +2269,20 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
+  pixelmatch@8.0.0:
+    resolution: {integrity: sha512-cIqOLfh5k52us715qf3B3+kTOxZv+WDv77HN7xokLScYQGYQHi4m/ynoDIPpvF2LvCyUJGyvzY64i0QCXtzu1g==}
+    hasBin: true
+
   png-js@2.0.0:
     resolution: {integrity: sha512-GdzJuUMc6ZSpxFJWVxtOH1bzYHym+TOnveqUjb+VJIbZWbZzyiRGFiKhbiielfpYbgMlhHVhsJ0FTazfuRFkMA==}
 
   pngjs@5.0.0:
     resolution: {integrity: sha512-40QW5YalBNfQo5yRYmiw7Yz6TKKVr3h6970B2YE+3fQpsWcrbj1PzJgxeJ19DRQjhMbKPIuMY8rFaXc8moolVw==}
     engines: {node: '>=10.13.0'}
+
+  pngjs@7.0.0:
+    resolution: {integrity: sha512-LKWqWJRhstyYo9pGvgor/ivk2w94eSjE3RGVuzLGlr3NmD8bf7RcYGze1mNdEHRP6TRP6rMuDHk5t44hnTRyow==}
+    engines: {node: '>=14.19.0'}
 
   points-on-curve@0.2.0:
     resolution: {integrity: sha512-0mYKnYYe9ZcqMCWhUjItv/oHjvgEsfKvnUTg8sAtnHr3GVy7rGkXCb6d5cSyqrWqL4k81b9CPg3urd+T7aop3A==}
@@ -3132,13 +3164,22 @@ snapshots:
 
   '@noble/hashes@2.4.0': {}
 
-  '@oasiswww/browser-darwin-arm64@0.1.0-prealpha.5':
+  '@oasiswww/browser-darwin-arm64@0.1.0-prealpha.10':
+    optional: true
+
+  '@oasiswww/browser-linux-arm64@0.1.0-prealpha.13':
+    optional: true
+
+  '@oasiswww/browser-linux-x64@0.1.0-prealpha.12':
+    optional: true
+
+  '@oasiswww/browser-win32-arm64@0.1.0-prealpha.13':
     optional: true
 
   '@oasiswww/browser-win32-x64@0.1.0-prealpha.5':
     optional: true
 
-  '@oasiswww/browser@0.1.0-prealpha.8':
+  '@oasiswww/browser@0.1.0-prealpha.15':
     dependencies:
       entities: 8.0.0
       parse5: 8.0.1
@@ -3146,7 +3187,10 @@ snapshots:
       saxes: 6.0.0
       ws: 8.22.0
     optionalDependencies:
-      '@oasiswww/browser-darwin-arm64': 0.1.0-prealpha.5
+      '@oasiswww/browser-darwin-arm64': 0.1.0-prealpha.10
+      '@oasiswww/browser-linux-arm64': 0.1.0-prealpha.13
+      '@oasiswww/browser-linux-x64': 0.1.0-prealpha.12
+      '@oasiswww/browser-win32-arm64': 0.1.0-prealpha.13
       '@oasiswww/browser-win32-x64': 0.1.0-prealpha.5
     transitivePeerDependencies:
       - bufferutil
@@ -4829,11 +4873,17 @@ snapshots:
 
   picomatch@4.0.7: {}
 
+  pixelmatch@8.0.0:
+    dependencies:
+      pngjs: 7.0.0
+
   png-js@2.0.0:
     dependencies:
       fflate: 0.8.3
 
   pngjs@5.0.0: {}
+
+  pngjs@7.0.0: {}
 
   points-on-curve@0.2.0: {}
 
