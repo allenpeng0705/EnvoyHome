@@ -60,7 +60,7 @@ tests remain the source of truth for what the shipped prealpha.7 SDK does.
 | Surgical cropping | `screenshot { ref, padding?, scale? }` uses `renderPng({handle, revision, padding, scale})`, writes crop under output/browser/; stale handle returns ok:false. |
 | Native page printing | New `print` browser action calls Oasis `renderPdf` and writes `output/browser/page-*.pdf` (format/pageSize/margins/scale/background/media/layout/pageRanges); live test checks PDF header/file size/options. |
 | Cookie import | Owner-scope manual JSON/Netscape import (2 MiB/5000) + primary **Import from Chrome** via configured Chrome CDP: `Storage.getCookies` → Oasis cookies.json merge, 0600, session reload; values never returned. |
-| SDL enrichment | `snapshot` passes `includeUnpainted`, `includeNestedFrames`, `pageIndex`, `maxBytes`; `scene` now exposes `schemaVersion`, url/title, full 5-part provenance, rootHandles, digest; elements expose all 38 SDL kinds with interactive flag, normalized/CSS rects, clipped rects, logical/paint indices, parent/children handles, overlaps, visual cues, scrollport state and value; act diff uses maxChars budget with diffTruncated. |
+| SDL enrichment | `snapshot` passes `includeUnpainted`, `includeNestedFrames`, `pageIndex`, `maxBytes`; `scene` now exposes `schemaVersion`, url/title, full 5-part provenance, rootHandles, digest; elements expose all 37 SDK SDL kinds with interactive flag, normalized/CSS rects, clipped rects, logical/paint indices, parent/children handles, overlaps, visual cues, scrollport state and value; act diff uses maxChars budget with diffTruncated. |
 | Markdown→PDF via VMPrint | `export_document` gains `engine:"oasis"` (PDF only): Markdown→existing HTML→ephemeral Oasis page→`renderPdf` vector artifact; `pdfOptions` passes page settings. Live test checks `%PDF-` + engine. |
 | Scroll | New browser action `scroll` (x/y/deltaX/deltaY) calls Oasis scroll, returns scroll/extents + fresh snapshotId/snapshot. |
 | Pointer/keyboard depth | Oasis `act kind=click` passes button/clickCount/offsetX/offsetY/ratioX/ratioY/modifier booleans or modifiers[]; `type` supports keystrokes/submit. |
@@ -100,8 +100,9 @@ shift-modifier click, scroll→find→act, surgical screenshot crop, diff output
 
 ## Boundaries
 
-- SSRF per-request interception remains the known vendor gap (initial/final URL checks
-  stay).
+- SSRF per-request interception was closed in Oasis prealpha.8: `requestPolicy` runs before
+  bytes are sent and `allowPrivateNetwork` defaults to false. EnvoyHome attaches
+  `createOasisRequestPolicy` to all Oasis launches and keeps a test-only loopback opt-in.
 - The vendor's SDL byte budgets/revision guarantees apply to the library's observed
   behaviour; EnvoyHome additionally imposes its own 40 000-char snapshot cap and element
   cap 150.

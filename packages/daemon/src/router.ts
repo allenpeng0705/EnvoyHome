@@ -1584,6 +1584,10 @@ export function createDispatcher(deps: RouterDeps) {
             cookieDomains?: string[];
             chromeCookies?: boolean;
             clearManagedCookies?: boolean;
+            webSessionAdd?: { label?: unknown; domains?: unknown; probeUrl?: unknown };
+            webSessionEdit?: { id?: unknown; label?: unknown; domains?: unknown; probeUrl?: unknown };
+            webSessionRemoveId?: string;
+            webSessionTestId?: string;
           } = {};
           if (typeof params.enabled === "boolean") patch.enabled = params.enabled;
           if (typeof params.unattendedEnabled === "boolean") {
@@ -1620,6 +1624,27 @@ export function createDispatcher(deps: RouterDeps) {
           }
           if (params.chromeCookies === true) patch.chromeCookies = true;
           if (params.clearManagedCookies === true) patch.clearManagedCookies = true;
+          if (params.webSessionAdd && typeof params.webSessionAdd === "object" && !Array.isArray(params.webSessionAdd)) {
+            patch.webSessionAdd = params.webSessionAdd as {
+              label?: unknown;
+              domains?: unknown;
+              probeUrl?: unknown;
+            };
+          }
+          if (typeof params.webSessionRemoveId === "string" && params.webSessionRemoveId.trim()) {
+            patch.webSessionRemoveId = params.webSessionRemoveId.trim();
+          }
+          if (params.webSessionEdit && typeof params.webSessionEdit === "object" && !Array.isArray(params.webSessionEdit)) {
+            patch.webSessionEdit = params.webSessionEdit as {
+              id?: unknown;
+              label?: unknown;
+              domains?: unknown;
+              probeUrl?: unknown;
+            };
+          }
+          if (typeof params.webSessionTestId === "string" && params.webSessionTestId.trim()) {
+            patch.webSessionTestId = params.webSessionTestId.trim();
+          }
           return await deps.browserControl.setConfig(patch);
         } catch (err) {
           mapStoreError(err);

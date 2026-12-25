@@ -2611,4 +2611,76 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get browserControlCookieImportFailed => 'Cookie import failed.';
+
+  @override
+  String get connTabWebSessions => 'Web Sessions';
+
+  @override
+  String get webSessionsLede =>
+      'Connect common websites so the browser agent can use your existing login sessions.';
+
+  @override
+  String get webSessionsCustomTitle => 'Add a custom site';
+
+  @override
+  String get webSessionsName => 'Site name';
+
+  @override
+  String get webSessionsDomains => 'Cookie domains';
+
+  @override
+  String get webSessionsDomainsHint =>
+      'Comma- or space-separated; subdomains are included.';
+
+  @override
+  String get webSessionsProbeUrl => 'Test URL (optional)';
+
+  @override
+  String get webSessionsAdd => 'Add site';
+
+  @override
+  String get webSessionsEdit => 'Edit site';
+
+  @override
+  String get webSessionsRemove => 'Remove site';
+
+  @override
+  String get webSessionsRemoveConfirm =>
+      'Remove this custom site? Its cookies stay in the managed profile.';
+
+  @override
+  String get webSessionsTest => 'Test session';
+
+  @override
+  String get webSessionsNoCookies => 'No matching cookies yet';
+
+  @override
+  String get webSessionsCookieCount => 'Matching cookies';
+
+  @override
+  String get webSessionsActionFailed => 'Web session action failed';
+
+  @override
+  String get webSessionsSaved => 'Web session updated';
+
+  @override
+  String get webSessionsCustomBadge => 'custom';
+
+  @override
+  String get webSessionsTestSignedIn =>
+      'Session looks active — no login wall detected.';
+
+  @override
+  String get webSessionsTestLoginWall =>
+      'Login wall detected — cookies may be missing or expired.';
+
+  @override
+  String get webSessionsTestBlocked => 'Session test blocked by the site.';
+
+  @override
+  String get webSessionsTestUnavailable =>
+      'Session test unavailable — check browser control/runtime.';
+
+  @override
+  String get webSessionsTestError => 'Session test failed.';
 }

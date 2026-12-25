@@ -822,8 +822,11 @@ class EnvoyHomeSession {
     return _call('home.listMcpTools', params);
   }
 
-  Future<Map<String, dynamic>> getBrowserControlConfig() =>
-      _call('home.getBrowserControlConfig', {});
+  Future<Map<String, dynamic>> getBrowserControlConfig({String? accountId}) {
+    final params = <String, dynamic>{};
+    if (accountId != null && accountId.isNotEmpty) params['accountId'] = accountId;
+    return _call('home.getBrowserControlConfig', params);
+  }
 
   Future<Map<String, dynamic>> setBrowserControlConfig({
     bool? enabled,
@@ -840,6 +843,10 @@ class EnvoyHomeSession {
     bool? chromeCookies,
     bool? clearManagedCookies,
     List<String>? cookieDomains,
+    Map<String, dynamic>? webSessionAdd,
+    Map<String, dynamic>? webSessionEdit,
+    String? webSessionRemoveId,
+    String? webSessionTestId,
   }) async {
     final params = <String, dynamic>{};
     if (enabled != null) params['enabled'] = enabled;
@@ -856,6 +863,10 @@ class EnvoyHomeSession {
     if (chromeCookies != null) params['chromeCookies'] = chromeCookies;
     if (clearManagedCookies != null) params['clearManagedCookies'] = clearManagedCookies;
     if (cookieDomains != null) params['cookieDomains'] = cookieDomains;
+    if (webSessionAdd != null) params['webSessionAdd'] = webSessionAdd;
+    if (webSessionEdit != null) params['webSessionEdit'] = webSessionEdit;
+    if (webSessionRemoveId != null) params['webSessionRemoveId'] = webSessionRemoveId;
+    if (webSessionTestId != null) params['webSessionTestId'] = webSessionTestId;
     return _call('home.setBrowserControlConfig', params);
   }
 

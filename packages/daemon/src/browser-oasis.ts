@@ -4,10 +4,10 @@
 // The Oasis SDK is loaded dynamically so the daemon can still boot on platforms
 // where @oasiswww/browser (or its native optional dependency) is unavailable.
 //
-// NOTE (temporary): Oasis prealpha.7 has no request-interception hook. The Oasis
-// path therefore has the initial-URL + final-URL SSRF checks only — no
-// per-request/redirect guard. Pending vendor work; do not represent this path
-// as SSRF-complete.
+// SSRF: the managed launch in browser-control attaches createOasisRequestPolicy
+// (host/credential checks + resolved-address checks) via Oasis prealpha.8's
+// requestPolicy hook. Oasis also denies private networks by default; test
+// fixtures opt in explicitly through BrowserControlService's test flag.
 
 import { writeFile } from "node:fs/promises";
 
@@ -126,6 +126,34 @@ function isVisible(v: string): boolean {
  * the builtin `browser` tool. All 38 SDL kinds are represented; `interactive`
  * marks the actionable subset and `ref` is the Oasis `@eN` handle.
  */
+const SENSITIVE_SNAPSHOT_VALUE_RE =
+  /\b(password|passwd|passcode|pin|otp|2fa|mfa|one[-\s]?time|verification\s*code|secret|token)\b|密码|验证码|校验码/i;
+
+function isSensitiveSnapshotInput(node: SpatialSceneNode): boolean {
+  return (
+    String(node.state.inputType ?? "").toLowerCase() === "password" ||
+    SENSITIVE_SNAPSHOT_VALUE_RE.test(String(node.name ?? "")) ||
+    SENSITIVE_SNAPSHOT_VALUE_RE.test(String(node.state.placeholder ?? ""))
+  );
+}
+
+/** Remove sensitive input values that Oasis still prints in its raw SDL sketch. */
+export function redactSensitiveSketch(
+  sketch: string,
+  nodes: readonly SpatialSceneNode[],
+): string {
+  const handles = new Set(nodes.filter(isSensitiveSnapshotInput).map((n) => n.handle));
+  if (handles.size === 0) return sketch;
+  return sketch
+    .split("\n")
+    .map((line) => {
+      const handle = /(?:^|\s)(@e[0-9]+)(?=\s|$)/.exec(line)?.[1];
+      if (!handle || !handles.has(handle)) return line;
+      return line.replace(/\bval=(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/g, 'val="[redacted]"');
+    })
+    .join("\n");
+}
+
 export function spatialSnapshotToElements(
   snapshot: SpatialSceneSnapshot,
   opts?: { includeHidden?: boolean; cap?: number },
@@ -151,6 +179,7 @@ export function spatialSnapshotToElements(
     const el: Record<string, unknown> = {
       ref: node.handle,
       interactive,
+      kind: node.kind,
       tag: node.tag ?? node.kind.toLowerCase(),
       role: node.role ?? KIND_ROLE[node.kind] ?? node.kind.toLowerCase(),
       name,
@@ -191,7 +220,8 @@ export function spatialSnapshotToElements(
     if (state.front) el.front = true;
     if (state.href) el.href = state.href;
     if (state.selected) el.selected = true;
-    if (state.value !== undefined) el.value = state.value;
+    // Never copy password/OTP-like values into the model-facing snapshot.
+    if (state.value !== undefined && !isSensitiveSnapshotInput(node)) el.value = state.value;
     if (Array.isArray(state.options)) {
       el.selectOptions = state.options.map((label) => ({
         value: String(label),
@@ -803,6 +833,8 @@ export class OasisBrowserPage {
    */
   async strokeByRef(input: {
     ref?: string;
+    /** Frozen handle box for a stroke_batch (handles reindex after mutations). */
+    resolvedRect?: { x: number; y: number; w: number; h: number };
     points: Array<{ x: number; y: number; pressure?: number; tiltX?: number; tiltY?: number }>;
     coordinateSpace?: "handle" | "viewport" | "document";
     pointerType?: "pen" | "mouse" | "touch";
@@ -825,14 +857,18 @@ export class OasisBrowserPage {
     let rect: { x: number; y: number; w: number; h: number } | null = null;
     if (space === "handle") {
       if (!input.ref) return { ok: false, message: "coordinateSpace=handle requires ref" };
-      let res: ReturnType<OasisSessionLike["resolveSceneHandle"]>;
-      try {
-        res = this.session.resolveSceneHandle(input.ref, this.lastRevision);
-      } catch (err) {
-        return { ok: false, message: err instanceof Error ? err.message : String(err) };
+      if (input.resolvedRect) {
+        rect = input.resolvedRect;
+      } else {
+        let res: ReturnType<OasisSessionLike["resolveSceneHandle"]>;
+        try {
+          res = this.session.resolveSceneHandle(input.ref, this.lastRevision);
+        } catch (err) {
+          return { ok: false, message: err instanceof Error ? err.message : String(err) };
+        }
+        if (!res.ok) return { ok: false, message: res.message || res.reason };
+        rect = res.cssRect;
       }
-      if (!res.ok) return { ok: false, message: res.message || res.reason };
-      rect = res.cssRect;
     }
     const scroll = { x: 0, y: 0 };
     if (space === "viewport" && this.lastObservation?.available) {
@@ -1017,7 +1053,10 @@ export class OasisBrowserPage {
     try {
       raw = await this.session.evaluate(
         `JSON.stringify((() => {
-          const e = document.querySelectorAll('select')[${ordinal}];
+          const selectEls = [...document.querySelectorAll('select')].filter((el) =>
+            el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden',
+          );
+          const e = selectEls[${ordinal}];
           if (!e) return { ok: false, message: 'select not found' };
           const wanted = ${wanted};
           const opts = [...e.options];

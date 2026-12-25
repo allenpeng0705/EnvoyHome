@@ -32,13 +32,27 @@ import {
   probeOasisRuntime,
   spatialSnapshotToElements,
 } from "./browser-oasis.js";
-import { isBlockedHostname } from "./skill-remote.js";
 import {
   cookieDomains,
   mergeOasisCookieRecords,
   parseBrowserCookies,
   type ParseBrowserCookiesResult,
 } from "./browser-cookie-import.js";
+import {
+  WEB_SESSION_PRESETS,
+  buildWebSessionInfos,
+  normalizeWebSessionDomains,
+  type WebSessionInfo,
+  type WebSessionSite,
+} from "./web-session-sites.js";
+import {
+  assertBrowserNavigateUrl,
+  assertBrowserNetworkUrl,
+  createOasisRequestPolicy,
+} from "./browser-request-policy.js";
+import { redactSensitiveSketch } from "./browser-oasis.js";
+
+export { assertBrowserNavigateUrl, assertBrowserNetworkUrl } from "./browser-request-policy.js";
 import { assertHandoffOpenUrl } from "./outbound-url.js";
 import {
   resolveSandboxPath,
@@ -193,6 +207,15 @@ export type BrowserControlConfigFile = {
   updatedAt: string;
 };
 
+export type WebSessionTestResult = {
+  ok: boolean;
+  status: "likely_signed_in" | "login_wall" | "blocked" | "unavailable" | "error";
+  finalUrl?: string;
+  title?: string;
+  blocked?: string;
+  message?: string;
+};
+
 export type BrowserCookieImportResult = {
   imported: number;
   skipped: number;
@@ -225,6 +248,10 @@ export type BrowserControlPublicConfig = {
   managedCookieDomains?: string[];
   cookieImport?: BrowserCookieImportResult;
   cookieCleared?: boolean;
+  /** Site-centric view of the account's managed profile cookies (only when accountId given). */
+  webSessions?: WebSessionInfo[];
+  /** One-shot result of webSessionTestId on a setConfig call. */
+  webSessionTest?: WebSessionTestResult;
 };
 
 type PageLike = {
@@ -401,47 +428,6 @@ export function assertRemoteCdpUrl(raw: string): URL {
   return url;
 }
 
-/** SSRF for browser navigate/open — http(s) only; same host blocks as skill-remote. */
-export function assertBrowserNavigateUrl(raw: string): URL {
-  let url: URL;
-  try {
-    url = new URL(String(raw).trim());
-  } catch {
-    throw Object.assign(new Error("envoyhome.bad_params: invalid URL"), { code: "bad_params" });
-  }
-  if (url.protocol !== "https:" && url.protocol !== "http:") {
-    throw Object.assign(new Error("envoyhome.unsafe: browser URL must be http(s)"), {
-      code: "unsafe",
-    });
-  }
-  if (url.username || url.password) {
-    throw Object.assign(new Error("envoyhome.unsafe: browser URL must not include credentials"), {
-      code: "unsafe",
-    });
-  }
-  if (isBlockedHostname(url.hostname)) {
-    throw Object.assign(new Error(`envoyhome.unsafe: browser URL host refused: ${url.hostname}`), {
-      code: "unsafe",
-    });
-  }
-  return url;
-}
-
-/** Allow data/blob/about; otherwise same as navigate SSRF (redirects + subresources). */
-export function assertBrowserNetworkUrl(raw: string): void {
-  const s = String(raw);
-  if (
-    s.startsWith("data:") ||
-    s.startsWith("blob:") ||
-    s.startsWith("about:") ||
-    s.startsWith("chrome:") ||
-    s.startsWith("chrome-extension:")
-  ) {
-    return;
-  }
-  assertBrowserNavigateUrl(s);
-}
-
 const SSRF_GUARDED_PAGES = new WeakSet<object>();
 
 /** Install a request route that aborts SSRF-unsafe requests (incl. redirects). Idempotent per page. */
@@ -570,6 +556,9 @@ async function probeCdpEndpoint(endpoint: string): Promise<boolean> {
 }
 
 export class BrowserControlService {
+  /** Tests may explicitly allow loopback fixtures; production stays default-deny. */
+  oasisAllowPrivateNetworkForTests = false;
+
   private cfg: BrowserControlConfigFile = defaultConfig();
   private remoteToken = "";
   private sessions = new Map<string, BrowserSession>();
@@ -593,6 +582,246 @@ export class BrowserControlService {
 
   private managedProfileDir(accountId: string): string {
     return join(this.paths.stateDir, "browser-profiles", accountId, "managed-oasis");
+  }
+
+  private webSessionStorePath(): string {
+    return join(this.paths.stateDir, "browser-web-sessions.json");
+  }
+
+  private async readWebSessionStore(): Promise<Record<string, WebSessionSite[]>> {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await readFile(this.webSessionStorePath(), "utf8")) as unknown;
+    } catch (err) {
+      if (err && typeof err === "object" && (err as { code?: string }).code === "ENOENT") return {};
+      throw err;
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const out: Record<string, WebSessionSite[]> = {};
+    for (const [accountId, value] of Object.entries(raw as Record<string, unknown>)) {
+      if (!Array.isArray(value)) continue;
+      const sites: WebSessionSite[] = [];
+      for (const item of value) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        const x = item as Record<string, unknown>;
+        const id = typeof x.id === "string" ? x.id.trim() : "";
+        const label = typeof x.label === "string" ? x.label.trim() : "";
+        const domains = normalizeWebSessionDomains(x.domains);
+        if (!id || !label || domains.length === 0) continue;
+        sites.push({
+          id,
+          label,
+          domains,
+          custom: true,
+          ...(typeof x.probeUrl === "string" && x.probeUrl ? { probeUrl: x.probeUrl } : {}),
+          ...(typeof x.createdAt === "string" ? { createdAt: x.createdAt } : {}),
+        });
+      }
+      out[accountId] = sites;
+    }
+    return out;
+  }
+
+  private async writeWebSessionStore(store: Record<string, WebSessionSite[]>): Promise<void> {
+    await mkdir(this.paths.stateDir, { recursive: true });
+    await writeFile(this.webSessionStorePath(), `${JSON.stringify(store, null, 2)}\n`, {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+  }
+
+  /** Site preset/custom entries plus cookie match counts (no cookie values returned). */
+  async listWebSessions(
+    accountId: string,
+    cookieRecords: readonly unknown[],
+  ): Promise<WebSessionInfo[]> {
+    let custom: WebSessionSite[] = [];
+    try {
+      custom = (await this.readWebSessionStore())[accountId] ?? [];
+    } catch {
+      // A corrupt optional site registry must not hide built-in presets.
+      custom = [];
+    }
+    return buildWebSessionInfos([...WEB_SESSION_PRESETS, ...custom], cookieRecords);
+  }
+
+  private async addWebSession(accountId: string, input: {
+    label?: unknown;
+    domains?: unknown;
+    probeUrl?: unknown;
+  }): Promise<WebSessionSite> {
+    const label = typeof input.label === "string" ? input.label.trim().slice(0, 80) : "";
+    const domains = normalizeWebSessionDomains(input.domains);
+    if (!label || domains.length === 0) {
+      throw Object.assign(new Error("envoyhome.bad_params: custom site needs a label and at least one domain"), {
+        code: "bad_params",
+      });
+    }
+    let probeUrl: string | undefined;
+    if (typeof input.probeUrl === "string" && input.probeUrl.trim()) {
+      try {
+        const u = new URL(input.probeUrl.trim());
+        if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("unsupported protocol");
+        probeUrl = u.href;
+      } catch {
+        throw Object.assign(new Error("envoyhome.bad_params: custom site probeUrl must be an http(s) URL"), {
+          code: "bad_params",
+        });
+      }
+    }
+    const store = await this.readWebSessionStore();
+    const list = store[accountId] ?? [];
+    if ([...WEB_SESSION_PRESETS, ...list].some((s) => s.label.toLowerCase() === label.toLowerCase())) {
+      throw Object.assign(new Error("envoyhome.bad_params: a web-session site with this label already exists"), {
+        code: "bad_params",
+      });
+    }
+    const site: WebSessionSite = {
+      id: `custom-${randomUUID().slice(0, 8)}`,
+      label,
+      domains,
+      custom: true,
+      createdAt: new Date().toISOString(),
+      ...(probeUrl ? { probeUrl } : {}),
+    };
+    store[accountId] = [...list, site];
+    await this.writeWebSessionStore(store);
+    return site;
+  }
+
+  private async removeWebSession(accountId: string, id: string): Promise<void> {
+    const store = await this.readWebSessionStore();
+    const list = store[accountId] ?? [];
+    const next = list.filter((s) => s.id !== id);
+    if (next.length === list.length) {
+      throw Object.assign(new Error("envoyhome.bad_params: unknown custom web site"), { code: "bad_params" });
+    }
+    if (next.length === 0) delete store[accountId];
+    else store[accountId] = next;
+    await this.writeWebSessionStore(store);
+  }
+
+  private validateWebSessionProbeUrl(value: unknown): string | undefined {
+    if (typeof value !== "string" || !value.trim()) return undefined;
+    try {
+      const u = new URL(value.trim());
+      if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("unsupported protocol");
+      return u.href;
+    } catch {
+      throw Object.assign(new Error("envoyhome.bad_params: custom site probeUrl must be an http(s) URL"), {
+        code: "bad_params",
+      });
+    }
+  }
+
+  private async editWebSession(accountId: string, input: {
+    id?: unknown;
+    label?: unknown;
+    domains?: unknown;
+    probeUrl?: unknown;
+  }): Promise<WebSessionSite> {
+    const id = typeof input.id === "string" ? input.id.trim() : "";
+    const store = await this.readWebSessionStore();
+    const list = store[accountId] ?? [];
+    const idx = list.findIndex((s) => s.id === id);
+    if (!id || idx < 0) {
+      throw Object.assign(new Error("envoyhome.bad_params: unknown custom web site"), { code: "bad_params" });
+    }
+    const current = list[idx]!;
+    const label = typeof input.label === "string" ? input.label.trim().slice(0, 80) : current.label;
+    const domains = input.domains === undefined ? current.domains : normalizeWebSessionDomains(input.domains);
+    if (!label || domains.length === 0) {
+      throw Object.assign(new Error("envoyhome.bad_params: custom site needs a label and at least one domain"), {
+        code: "bad_params",
+      });
+    }
+    const others = list.filter((_, i) => i !== idx);
+    if ([...WEB_SESSION_PRESETS, ...others].some((s) => s.label.toLowerCase() === label.toLowerCase())) {
+      throw Object.assign(new Error("envoyhome.bad_params: a web-session site with this label already exists"), {
+        code: "bad_params",
+      });
+    }
+    const next: WebSessionSite = { ...current, label, domains };
+    if (input.probeUrl !== undefined) {
+      const probeUrl = this.validateWebSessionProbeUrl(input.probeUrl);
+      if (probeUrl) next.probeUrl = probeUrl;
+      else delete next.probeUrl;
+    }
+    list[idx] = next;
+    store[accountId] = list;
+    await this.writeWebSessionStore(store);
+    return next;
+  }
+
+  /** Navigate the managed Oasis profile to the site's probe URL and infer login state. */
+  private async testWebSession(accountId: string, siteId: string): Promise<WebSessionTestResult> {
+    let site: WebSessionSite | undefined;
+    try {
+      const store = await this.readWebSessionStore();
+      site = [...WEB_SESSION_PRESETS, ...(store[accountId] ?? [])].find((s) => s.id === siteId);
+    } catch (err) {
+      return { ok: false, status: "error", message: `could not read web-session store: ${String(err)}` };
+    }
+    if (!site) {
+      throw Object.assign(new Error("envoyhome.bad_params: unknown web-session site"), { code: "bad_params" });
+    }
+    if (!site.probeUrl) {
+      throw Object.assign(new Error("envoyhome.bad_params: web-session site has no probeUrl"), { code: "bad_params" });
+    }
+    try {
+      const raw = await this.runTool(
+        { action: "navigate", url: site.probeUrl, profile: "managed" },
+        { accountId },
+      );
+      const nav = JSON.parse(raw) as {
+        error?: string;
+        blocked?: string;
+        url?: string;
+        title?: string;
+        message?: string;
+      };
+      if (nav.error) {
+        return {
+          ok: false,
+          status: nav.error === "runtime_missing" ? "unavailable" : "error",
+          ...(nav.url ? { finalUrl: nav.url } : {}),
+          message: nav.message || nav.error,
+        };
+      }
+      if (nav.blocked === "login_wall") {
+        return {
+          ok: false,
+          status: "login_wall",
+          blocked: nav.blocked,
+          ...(nav.url ? { finalUrl: nav.url } : {}),
+          ...(nav.title ? { title: nav.title } : {}),
+          ...(nav.message ? { message: nav.message } : {}),
+        };
+      }
+      if (nav.blocked) {
+        return {
+          ok: false,
+          status: "blocked",
+          blocked: nav.blocked,
+          ...(nav.url ? { finalUrl: nav.url } : {}),
+          ...(nav.title ? { title: nav.title } : {}),
+          ...(nav.message ? { message: nav.message } : {}),
+        };
+      }
+      return {
+        ok: true,
+        status: "likely_signed_in",
+        ...(nav.url ? { finalUrl: nav.url } : {}),
+        ...(nav.title ? { title: nav.title } : {}),
+      };
+    } catch (err) {
+      const error = err as { code?: string; message?: string };
+      return {
+        ok: false,
+        status: error?.code === "tool_unavailable" ? "unavailable" : "error",
+        message: error instanceof Error ? error.message : String(err),
+      };
+    }
   }
 
   /** Read-only summary for the UI; never returns cookie values. */
@@ -893,6 +1122,7 @@ export class BrowserControlService {
         const records = await this.readManagedCookieRecords(accountId);
         out.managedCookieCount = records.length;
         out.managedCookieDomains = cookieDomains(records);
+        out.webSessions = await this.listWebSessions(accountId, records);
       } catch {
         // Cookie summary is optional; a corrupt jar must not hide browser settings.
       }
@@ -950,6 +1180,10 @@ export class BrowserControlService {
     cookieDomains?: string[];
     chromeCookies?: boolean;
     clearManagedCookies?: boolean;
+    webSessionAdd?: { label?: unknown; domains?: unknown; probeUrl?: unknown };
+    webSessionEdit?: { id?: unknown; label?: unknown; domains?: unknown; probeUrl?: unknown };
+    webSessionRemoveId?: string;
+    webSessionTestId?: string;
   }): Promise<BrowserControlPublicConfig> {
     if (input.acknowledgeElevated === true) {
       this.cfg.elevatedAcknowledgedAt = new Date().toISOString();
@@ -1085,11 +1319,40 @@ export class BrowserControlService {
       }
       cookieImport = await this.importCookiesFromChrome(input.accountId, input.cookieDomains);
     }
+    const wsOps = [
+      input.webSessionAdd !== undefined,
+      input.webSessionEdit !== undefined,
+      input.webSessionRemoveId !== undefined,
+      input.webSessionTestId !== undefined,
+    ].filter(Boolean).length;
+    if (wsOps > 1) {
+      throw Object.assign(new Error("envoyhome.bad_params: use only one web-session operation per call"), {
+        code: "bad_params",
+      });
+    }
+    if (wsOps === 1) {
+      if (!input.accountId) {
+        throw Object.assign(new Error("envoyhome.bad_params: accountId required for web session change"), {
+          code: "bad_params",
+        });
+      }
+      if (input.webSessionAdd !== undefined) {
+        await this.addWebSession(input.accountId, input.webSessionAdd);
+      } else if (input.webSessionEdit !== undefined) {
+        await this.editWebSession(input.accountId, input.webSessionEdit);
+      } else if (input.webSessionRemoveId !== undefined) {
+        await this.removeWebSession(input.accountId, input.webSessionRemoveId);
+      }
+    }
     this.cfg.updatedAt = new Date().toISOString();
     await this.persistConfig();
+    const webSessionTest = input.webSessionTestId !== undefined
+      ? await this.testWebSession(input.accountId ?? "", input.webSessionTestId)
+      : undefined;
     const out = await this.getPublicConfig(input.accountId);
     if (cookieImport) out.cookieImport = cookieImport;
     if (cookieCleared) out.cookieCleared = true;
+    if (webSessionTest) out.webSessionTest = webSessionTest;
     return out;
   }
 
@@ -3235,6 +3498,13 @@ export class BrowserControlService {
         code: "bad_params",
       });
     }
+    const batchRef = action === "stroke_batch"
+      ? (typeof args.ref === "string" ? args.ref.trim() : typeof args.handle === "string" ? args.handle.trim() : "")
+      : "";
+    // App UIs can add / reorder scene nodes after the first stroke (e.g. a new
+    // layer/history entry), so a handle re-resolved after an internal observe
+    // may no longer point at the same canvas. Freeze the batch's initial box.
+    const batchRect = batchRef ? (page.nodeForRef(batchRef)?.cssRect ?? null) : null;
     let strokeCount = 0;
     let keyCount = 0;
     let pointsDispatched = 0;
@@ -3261,7 +3531,8 @@ export class BrowserControlService {
         continue;
       }
       const points = Array.isArray(a.points) ? (a.points as Array<Record<string, unknown>>) : [];
-      const ref = typeof a.ref === "string" ? a.ref.trim() : typeof a.handle === "string" ? a.handle.trim() : "";
+      const explicitRef = typeof a.ref === "string" ? a.ref.trim() : typeof a.handle === "string" ? a.handle.trim() : "";
+      const ref = explicitRef || batchRef;
       const coordinateSpace =
         a.coordinateSpace === "viewport" || a.coordinateSpace === "document" || a.coordinateSpace === "handle"
           ? a.coordinateSpace
@@ -3270,6 +3541,7 @@ export class BrowserControlService {
             : "viewport";
       const res = await page.strokeByRef({
         ...(ref ? { ref } : {}),
+        ...(!explicitRef && batchRect ? { resolvedRect: batchRect } : {}),
         points: points as never,
         coordinateSpace,
         pointerType:
@@ -3745,7 +4017,9 @@ export class BrowserControlService {
           list = next;
         }
       }
-      let sketch: string | undefined = observation.sketch;
+      let sketch: string | undefined = observation.sketch
+        ? redactSensitiveSketch(observation.sketch, observation.snapshot.nodes)
+        : observation.sketch;
       let sketchTruncated = false;
       const sketchBudget = maxChars - JSON.stringify(list).length - 400;
       if (sketch && sketchBudget > 200) {
@@ -3997,6 +4271,10 @@ export class BrowserControlService {
       viewport: { width: 1280, height: 800 },
       userAgent:
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+      ...(this.oasisAllowPrivateNetworkForTests ? { allowPrivateNetwork: true } : {}),
+      requestPolicy: createOasisRequestPolicy({
+        allowPrivateNetwork: this.oasisAllowPrivateNetworkForTests,
+      }),
     });
     const oasisSession = asOasisSession(raw);
     if (!oasisSession) {

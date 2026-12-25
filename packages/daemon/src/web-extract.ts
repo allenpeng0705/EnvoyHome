@@ -1,6 +1,7 @@
 // web_extract — Design §9.5f.2 / V-OUT-28 / V-OUT-30. HTTPS → readable Markdown (SSRF).
 
 import { assertPublicHttpsUrl } from "./skill-remote.js";
+import { createOasisRequestPolicy } from "./browser-request-policy.js";
 import { probeOasisRuntime } from "./browser-oasis.js";
 
 export const WEB_EXTRACT_DEFAULT_MAX_CHARS = 20_000;
@@ -178,6 +179,7 @@ async function runOasisExtract(url: string, maxChars: number): Promise<WebExtrac
       viewport: { width: 1280, height: 800 },
       userAgent:
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+      requestPolicy: createOasisRequestPolicy(),
     });
     try {
       let timer: ReturnType<typeof setTimeout> | undefined;

@@ -2508,4 +2508,70 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get browserControlCookieImportFailed => 'Cookie 导入失败。';
+
+  @override
+  String get connTabWebSessions => '网站会话';
+
+  @override
+  String get webSessionsLede => '连接常用网站，让浏览器代理可以使用你已有的登录会话。';
+
+  @override
+  String get webSessionsCustomTitle => '添加自定义站点';
+
+  @override
+  String get webSessionsName => '站点名称';
+
+  @override
+  String get webSessionsDomains => 'Cookie 域名';
+
+  @override
+  String get webSessionsDomainsHint => '用逗号或空格分隔；包含子域名。';
+
+  @override
+  String get webSessionsProbeUrl => '测试 URL（可选）';
+
+  @override
+  String get webSessionsAdd => '添加站点';
+
+  @override
+  String get webSessionsEdit => '编辑站点';
+
+  @override
+  String get webSessionsRemove => '移除站点';
+
+  @override
+  String get webSessionsRemoveConfirm => '移除此自定义站点？其 Cookie 仍保留在托管配置中。';
+
+  @override
+  String get webSessionsTest => '测试会话';
+
+  @override
+  String get webSessionsNoCookies => '尚无匹配的 Cookie';
+
+  @override
+  String get webSessionsCookieCount => '匹配的 Cookie';
+
+  @override
+  String get webSessionsActionFailed => '网站会话操作失败';
+
+  @override
+  String get webSessionsSaved => '网站会话已更新';
+
+  @override
+  String get webSessionsCustomBadge => '自定义';
+
+  @override
+  String get webSessionsTestSignedIn => '会话看起来正常 — 未检测到登录墙。';
+
+  @override
+  String get webSessionsTestLoginWall => '检测到登录墙 — Cookie 可能缺失或已过期。';
+
+  @override
+  String get webSessionsTestBlocked => '站点拦截了会话测试。';
+
+  @override
+  String get webSessionsTestUnavailable => '无法测试会话 — 请检查浏览器控制/运行时。';
+
+  @override
+  String get webSessionsTestError => '会话测试失败。';
 }

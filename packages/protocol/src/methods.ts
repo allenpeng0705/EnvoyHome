@@ -1769,6 +1769,22 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
           ["imported", "skipped", "total", "domains", "source"],
         ),
         cookieCleared: bool(),
+        webSessions: arr(
+          obj(
+            {
+              id: str(),
+              label: str(),
+              domains: arr(str()),
+              probeUrl: str(),
+              custom: bool(),
+              createdAt: str(),
+              cookieCount: int({ minimum: 0 }),
+              matchedDomains: arr(str()),
+              connected: bool(),
+            },
+            ["id", "label", "domains", "custom", "cookieCount", "matchedDomains", "connected"],
+          ),
+        ),
       },
       [
         "enabled",
@@ -1815,6 +1831,20 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
         chromeCookies: bool(),
         /** Remove all managed-Oasis cookies for accountId. */
         clearManagedCookies: bool(),
+        /** Add a residential/account-specific site preset (label + cookie domains). */
+        webSessionAdd: obj(
+          { label: str({ minLength: 1 }), domains: arr(str()), probeUrl: str() },
+          ["label", "domains"],
+        ),
+        /** Remove one custom web-session site by id. */
+        webSessionRemoveId: str(),
+        /** Edit a custom web-session site in place (id required; omitted fields preserve values). */
+        webSessionEdit: obj(
+          { id: str({ minLength: 1 }), label: str(), domains: arr(str()), probeUrl: str() },
+          ["id"],
+        ),
+        /** Navigate the managed profile to the site's probeUrl and classify login state. */
+        webSessionTestId: str(),
       },
       [],
     ),
@@ -1851,6 +1881,32 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
           ["imported", "skipped", "total", "domains", "source"],
         ),
         cookieCleared: bool(),
+        webSessions: arr(
+          obj(
+            {
+              id: str(),
+              label: str(),
+              domains: arr(str()),
+              probeUrl: str(),
+              custom: bool(),
+              createdAt: str(),
+              cookieCount: int({ minimum: 0 }),
+              matchedDomains: arr(str()),
+              connected: bool(),
+            },
+            ["id", "label", "domains", "custom", "cookieCount", "matchedDomains", "connected"],
+          ),
+        ),        webSessionTest: obj(
+          {
+            ok: bool(),
+            status: enumOf("likely_signed_in", "login_wall", "blocked", "unavailable", "error"),
+            finalUrl: str(),
+            title: str(),
+            blocked: str(),
+            message: str(),
+          },
+          ["ok", "status"],
+        ),
       },
       [
         "enabled",

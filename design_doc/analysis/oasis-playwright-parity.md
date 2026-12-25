@@ -1,5 +1,7 @@
 # Oasis SDK vs the Playwright driver — replacement parity
 
+> **SSRF update 2026-12-24:** Oasis prealpha.8 ships `requestPolicy` and a default-deny `allowPrivateNetwork`. The SSRF blocker/“no interception hook” rows below are prealpha.7-era observations and are superseded by `docs/oasis-browser.md`. Other prealpha.7 evidence is retained as historical.
+
 > Historical research snapshot. Engine names retired by the 2026-12-23 Oasis migration may appear; current behavior is defined by the Design and `docs/oasis-browser.md`.
 
 **Status:** research snapshot 2026-12-23. **Non-normative.**

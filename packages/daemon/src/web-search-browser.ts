@@ -2,6 +2,7 @@
 // Uses the Oasis SDK behind the SERP interface; no external browser driver.
 
 import { assertPublicHttpsUrl } from "./skill-remote.js";
+import { createOasisRequestPolicy } from "./browser-request-policy.js";
 import type { WebSearchHit } from "./web-search.js";
 
 /** Fixed-template SERP hosts only (Design §9.5f.1) — including redirect hops. */
@@ -492,6 +493,7 @@ async function defaultOasisFetchHtml(
     viewport: { width: 1280, height: 800 },
     userAgent:
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    requestPolicy: createOasisRequestPolicy(),
   });
   try {
     let timer: ReturnType<typeof setTimeout> | undefined;

@@ -1,12 +1,12 @@
-# Oasis managed browser tool — coverage audit (2026-12-23)
+# Oasis managed browser tool — coverage audit (2026-12-23; SSRF update 2026-12-24)
 
 Question: is the Oasis-backed `browser` tool enough for Design §9.5g, and do we have enough
 tests?
 
 ## Verdict
 
-Yes for the v1 managed-browser contract, with the already-accepted SSRF gap and the
-single-instance (one page) simplification. New live tests cover the action set end-to-end
+Yes for the v1 managed-browser contract, with the single-instance (one page) simplification.
+The formerly accepted SSRF gap is closed in Oasis prealpha.8 (see below). New live tests cover the action set end-to-end
 through `BrowserControlService.runTool` on the real Oasis SDK.
 
 ## Live coverage added (`packages/daemon/test/browser-oasis.test.ts`)
@@ -40,8 +40,9 @@ Without the flag the live cases skip cleanly (6 pass / 7 skip).
 
 ## Limits / follow-ups (not blockers for v1)
 
-- **SSRF per-request/redirect interception**: still pending Oasis vendor; initial/final URL
-  checks only (known temporary gap).
+- ~~**SSRF per-request/redirect interception**~~: **resolved 2026-12-24** — Oasis prealpha.8
+  `requestPolicy` + default-deny `allowPrivateNetwork`; EnvoyHome attaches
+  `createOasisRequestPolicy` to managed browser, SERP, web-extract and Markdown-export launches.
 - **Single page per Oasis instance**: `open` reuses the current tab; `tabs` returns one.
   Multi-tab is deliberately not part of v1 (see `oasis-playwright-parity.md` §5.4).
 - **Drag refs**: pointer-only plain divs without `draggable`/role remain unaddressable.

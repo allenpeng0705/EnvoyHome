@@ -334,4 +334,17 @@ function materializeNodeModules(metafile, out) {
   console.log(`daemon node_modules: ${seen.size} packages beside the bundle`);
 }
 
-if (packaged) materializeNodeModules(result.metafile, outDir);
+if (packaged) {
+  materializeNodeModules(result.metafile, outDir);
+
+  // Packaged installs have no repository checkout, so ship the sample skills
+  // (including the Oasis-adapted browser skills) beside the daemon bundle.
+  const skillsSrc = join(repoRoot, "packages", "daemon", "skills-samples");
+  const skillsOut = join(outDir, "skills-samples");
+  if (!existsSync(join(skillsSrc, "browser-automation", "SKILL.md"))) {
+    console.error("daemon package: browser-automation skill sample is missing from the checkout.");
+    process.exit(1);
+  }
+  cpSync(skillsSrc, skillsOut, { recursive: true });
+  console.log("daemon skills-samples: bundled with the daemon");
+}

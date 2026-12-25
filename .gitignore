@@ -39,6 +39,7 @@ logs/
 # Test artifacts
 coverage/
 .nyc_output/
+/test-artifacts/
 
 # Dart / Flutter
 .dart_tool/

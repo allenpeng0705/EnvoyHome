@@ -9393,6 +9393,7 @@ async function showView(id) {
         ${tab("mqtt", "nav.mqtt")}
         ${tab("channels", "nav.channels")}
         ${tab("websearch", "nav.webSearch")}
+        ${tab("websessions", "nav.webSessions")}
         ${tab("browser", "nav.browserControl")}
       </div>`;
       const shell = (panel) =>
@@ -9407,6 +9408,7 @@ async function showView(id) {
               next !== "homeassistant" &&
               next !== "mqtt" &&
               next !== "websearch" &&
+              next !== "websessions" &&
               next !== "browser"
             ) {
               return;
@@ -10987,6 +10989,189 @@ async function showView(id) {
           }
           showToast(t("app.saved"), "ok");
           await showView("connections");
+        });
+        return;
+      }
+
+      if (connectionsTab === "websessions") {
+        const aid = accountId();
+        if (!aid) {
+          el.innerHTML = shell(`<p class="err">${escapeHtml(t("webSessions.needAccount"))}</p>`);
+          wireTabs();
+          return;
+        }
+        const ans = await rpc("home.getBrowserControlConfig", { accountId: aid });
+        if (ans.error) {
+          el.innerHTML = shell(`<p class="err">${escapeHtml(errMsg(ans) || t("webSessions.loadFailed"))}</p>`);
+          wireTabs();
+          return;
+        }
+        const cfg = ans.result || {};
+        const sites = Array.isArray(cfg.webSessions) ? cfg.webSessions : [];
+        const cards = sites.map((s) => {
+          const sid = escapeHtml(String(s.id || ""));
+          const label = escapeHtml(String(s.label || ""));
+          const domains = Array.isArray(s.domains) ? s.domains.map(String) : [];
+          const matched = Array.isArray(s.matchedDomains) ? s.matchedDomains.map(String) : [];
+          const count = Number(s.cookieCount || 0);
+          const status = count > 0
+            ? t("webSessions.cookieCount").replace("{count}", String(count)).replace("{domains}", matched.join(", ") || "—")
+            : t("webSessions.noCookies");
+          return `<div class="card" data-web-session="${sid}" style="margin:0.75rem 0">
+            <p><strong>${label}</strong>${s.custom === true ? ` <span class="pill">${escapeHtml(t("webSessions.customBadge"))}</span>` : ""}</p>
+            <p class="muted">${escapeHtml(domains.join(", "))}</p>
+            ${s.probeUrl ? `<p class="muted">${escapeHtml(String(s.probeUrl))}</p>` : ""}
+            <p class="muted">${escapeHtml(status)}</p>
+            <div class="row-actions">
+              <button type="button" data-ws-chrome="${sid}">${escapeHtml(t("browserControl.cookieImportFromChrome"))}</button>
+              <input type="file" data-ws-file="${sid}" accept=".json,.txt,application/json,text/plain" />
+              <button type="button" data-ws-upload="${sid}">${escapeHtml(t("browserControl.cookieImportButton"))}</button>
+              ${s.probeUrl ? `<button type="button" data-ws-test="${sid}">${escapeHtml(t("webSessions.test"))}</button>` : ""}
+              ${s.custom === true ? `<button type="button" data-ws-edit="${sid}">${escapeHtml(t("webSessions.edit"))}</button>` : ""}
+              ${s.custom === true ? `<button type="button" data-ws-remove="${sid}">${escapeHtml(t("webSessions.remove"))}</button>` : ""}
+            </div>
+          </div>`;
+        }).join("");
+        el.innerHTML = shell(`
+          <p class="lede">${escapeHtml(t("webSessions.lede"))}</p>
+          <p class="muted">${escapeHtml(t("browserControl.cookieImportHint"))}</p>
+          <div class="card" style="margin:0.75rem 0">
+            <p><strong>${escapeHtml(t("webSessions.customTitle"))}</strong></p>
+            <label class="field"><span>${escapeHtml(t("webSessions.name"))}</span><input type="text" id="ws-name" /></label>
+            <label class="field"><span>${escapeHtml(t("webSessions.domains"))}</span><input type="text" id="ws-domains" placeholder="crm.example.com, example.com" /></label>
+            <p class="muted">${escapeHtml(t("webSessions.domainsHint"))}</p>
+            <label class="field"><span>${escapeHtml(t("webSessions.probeUrl"))}</span><input type="text" id="ws-probe" placeholder="https://crm.example.com/" /></label>
+            <div class="row-actions"><button type="button" class="primary" id="ws-add">${escapeHtml(t("webSessions.add"))}</button></div>
+          </div>
+          ${cards || `<p class="muted">${escapeHtml(t("webSessions.noCookies"))}</p>`}
+        `);
+        wireTabs();
+        const siteById = new Map(sites.map((s) => [String(s.id), s]));
+        const wsOk = (r, inlineMessage) => {
+          if (r.error) {
+            showToast(errMsg(r) || inlineMessage || t("webSessions.actionFailed"), "err");
+            return false;
+          }
+          return true;
+        };
+        document.getElementById("ws-add")?.addEventListener("click", async () => {
+          const label = document.getElementById("ws-name")?.value?.trim() || "";
+          const domainsText = document.getElementById("ws-domains")?.value || "";
+          const domains = domainsText.split(/[,\s]+/).map((d) => d.trim()).filter(Boolean);
+          const probeUrl = document.getElementById("ws-probe")?.value?.trim() || "";
+          if (!label || domains.length === 0) {
+            showToast(t("webSessions.actionFailed"), "err");
+            return;
+          }
+          const r = await rpc("home.setBrowserControlConfig", {
+            accountId: aid,
+            webSessionAdd: { label, domains, ...(probeUrl ? { probeUrl } : {}) },
+          });
+          if (!wsOk(r)) return;
+          showToast(t("app.saved"), "ok");
+          await showView("connections");
+        });
+        el.querySelectorAll("[data-ws-chrome]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const site = siteById.get(btn.getAttribute("data-ws-chrome") || "");
+            if (!site) return;
+            const r = await rpc("home.setBrowserControlConfig", {
+              accountId: aid,
+              chromeCookies: true,
+              cookieDomains: site.domains,
+            });
+            if (!wsOk(r, t("browserControl.cookieImportFailed"))) return;
+            showToast(t("webSessions.imported"), "ok");
+            await showView("connections");
+          });
+        });
+        el.querySelectorAll("[data-ws-upload]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const sid = btn.getAttribute("data-ws-upload") || "";
+            const site = siteById.get(sid);
+            if (!site) return;
+            const card = btn.closest("[data-web-session]");
+            const input = card?.querySelector("[data-ws-file]");
+            const file = input?.files?.[0];
+            if (!file) {
+              showToast(t("webSessions.actionFailed"), "err");
+              return;
+            }
+            const cookiesJson = await file.text();
+            const r = await rpc("home.setBrowserControlConfig", {
+              accountId: aid,
+              cookiesJson,
+              cookieDomains: site.domains,
+            });
+            if (!wsOk(r, t("browserControl.cookieImportFailed"))) return;
+            showToast(t("webSessions.imported"), "ok");
+            await showView("connections");
+          });
+        });
+        el.querySelectorAll("[data-ws-test]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const sid = btn.getAttribute("data-ws-test") || "";
+            const r = await rpc("home.setBrowserControlConfig", { accountId: aid, webSessionTestId: sid });
+            if (!wsOk(r)) return;
+            const tst = r.result?.webSessionTest || {};
+            const key = tst.status === "likely_signed_in"
+              ? "webSessions.testSignedIn"
+              : tst.status === "login_wall"
+                ? "webSessions.testLoginWall"
+                : tst.status === "blocked"
+                  ? "webSessions.testBlocked"
+                  : tst.status === "unavailable"
+                    ? "webSessions.testUnavailable"
+                    : "webSessions.testError";
+            showToast(t(key), tst.status === "likely_signed_in" ? "ok" : "err");
+          });
+        });
+        el.querySelectorAll("[data-ws-edit]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const sid = btn.getAttribute("data-ws-edit") || "";
+            const site = siteById.get(sid);
+            if (!site) return;
+            const fields = await promptForm({
+              title: t("webSessions.edit"),
+              fields: [
+                { name: "label", label: t("webSessions.name"), value: String(site.label || "") },
+                { name: "domains", label: t("webSessions.domains"), value: (site.domains || []).join(", ") },
+                { name: "probeUrl", label: t("webSessions.probeUrl"), value: String(site.probeUrl || "") },
+              ],
+              okLabel: t("app.save"),
+              cancelLabel: t("workflows.cancel"),
+            });
+            if (!fields) return;
+            const label = String(fields.label || "").trim();
+            const domains = String(fields.domains || "").split(/[,\s]+/).map((d) => d.trim()).filter(Boolean);
+            const probeUrl = String(fields.probeUrl || "").trim();
+            const r = await rpc("home.setBrowserControlConfig", {
+              accountId: aid,
+              webSessionEdit: { id: sid, label, domains, probeUrl },
+            });
+            if (!wsOk(r)) return;
+            showToast(t("app.saved"), "ok");
+            await showView("connections");
+          });
+        });
+        el.querySelectorAll("[data-ws-remove]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const sid = btn.getAttribute("data-ws-remove") || "";
+            const site = siteById.get(sid);
+            if (!site) return;
+            const ok = await confirmDialog({
+              title: t("webSessions.remove"),
+              body: t("webSessions.removeConfirm").replace("{name}", String(site.label || "")),
+              okLabel: t("webSessions.remove"),
+              cancelLabel: t("workflows.cancel"),
+              danger: true,
+            });
+            if (!ok) return;
+            const r = await rpc("home.setBrowserControlConfig", { accountId: aid, webSessionRemoveId: sid });
+            if (!wsOk(r)) return;
+            showToast(t("app.saved"), "ok");
+            await showView("connections");
+          });
         });
         return;
       }

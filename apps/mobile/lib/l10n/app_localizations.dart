@@ -4766,6 +4766,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cookie import failed.'**
   String get browserControlCookieImportFailed;
+
+  /// No description provided for @connTabWebSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Web Sessions'**
+  String get connTabWebSessions;
+
+  /// No description provided for @webSessionsLede.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect common websites so the browser agent can use your existing login sessions.'**
+  String get webSessionsLede;
+
+  /// No description provided for @webSessionsCustomTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a custom site'**
+  String get webSessionsCustomTitle;
+
+  /// No description provided for @webSessionsName.
+  ///
+  /// In en, this message translates to:
+  /// **'Site name'**
+  String get webSessionsName;
+
+  /// No description provided for @webSessionsDomains.
+  ///
+  /// In en, this message translates to:
+  /// **'Cookie domains'**
+  String get webSessionsDomains;
+
+  /// No description provided for @webSessionsDomainsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Comma- or space-separated; subdomains are included.'**
+  String get webSessionsDomainsHint;
+
+  /// No description provided for @webSessionsProbeUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Test URL (optional)'**
+  String get webSessionsProbeUrl;
+
+  /// No description provided for @webSessionsAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add site'**
+  String get webSessionsAdd;
+
+  /// No description provided for @webSessionsEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit site'**
+  String get webSessionsEdit;
+
+  /// No description provided for @webSessionsRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove site'**
+  String get webSessionsRemove;
+
+  /// No description provided for @webSessionsRemoveConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this custom site? Its cookies stay in the managed profile.'**
+  String get webSessionsRemoveConfirm;
+
+  /// No description provided for @webSessionsTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Test session'**
+  String get webSessionsTest;
+
+  /// No description provided for @webSessionsNoCookies.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching cookies yet'**
+  String get webSessionsNoCookies;
+
+  /// No description provided for @webSessionsCookieCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Matching cookies'**
+  String get webSessionsCookieCount;
+
+  /// No description provided for @webSessionsActionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Web session action failed'**
+  String get webSessionsActionFailed;
+
+  /// No description provided for @webSessionsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Web session updated'**
+  String get webSessionsSaved;
+
+  /// No description provided for @webSessionsCustomBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'custom'**
+  String get webSessionsCustomBadge;
+
+  /// No description provided for @webSessionsTestSignedIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Session looks active — no login wall detected.'**
+  String get webSessionsTestSignedIn;
+
+  /// No description provided for @webSessionsTestLoginWall.
+  ///
+  /// In en, this message translates to:
+  /// **'Login wall detected — cookies may be missing or expired.'**
+  String get webSessionsTestLoginWall;
+
+  /// No description provided for @webSessionsTestBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Session test blocked by the site.'**
+  String get webSessionsTestBlocked;
+
+  /// No description provided for @webSessionsTestUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Session test unavailable — check browser control/runtime.'**
+  String get webSessionsTestUnavailable;
+
+  /// No description provided for @webSessionsTestError.
+  ///
+  /// In en, this message translates to:
+  /// **'Session test failed.'**
+  String get webSessionsTestError;
 }
 
 class _AppLocalizationsDelegate

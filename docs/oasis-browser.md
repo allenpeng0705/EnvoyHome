@@ -37,7 +37,32 @@ profiles and do not use Oasis or its `managedEngine` setting.
 
 Config RPCs remain `home.getBrowserControlConfig` / `home.setBrowserControlConfig`.
 
-Config RPCs remain `home.getBrowserControlConfig` / `home.setBrowserControlConfig`.
+### Web Sessions tab (Connections → Web Sessions)
+
+The desktop and mobile Owner UI now have a site-centric **Web Sessions** tab over the
+same managed-Oasis cookie profile:
+
+- Built-in presets: Google Docs (`google.com`, `googleusercontent.com`), GitHub,
+  Microsoft 365, Notion. `connected` means matching cookies exist — it does not prove
+  the site will accept the session.
+- Per-site **Import from Chrome** / (desktop) **Import cookie file** uses the site's
+  domain list as the cookie-domain filter, then clears the live Oasis session so the
+  next action reloads.
+- **Test session** navigates the managed Oasis profile to the site `probeUrl` and
+  classifies the result as `likely_signed_in`, `login_wall`, `blocked`, `unavailable`,
+  or `error`. This is a heuristic check, not a guarantee; the result is `webSessionTest`
+  on the `setBrowserControlConfig {accountId, webSessionTestId}` response.
+- `Add a custom site` persists `{ label, domains, probeUrl? }` per EnvoyHome account in
+  `stateDir/browser-web-sessions.json`. Domains accept spaces/commas (or a URL; its
+  host is extracted); subdomains match automatically.
+- Custom sites can be **edited in place** via `webSessionEdit {id,label?,domains?,probeUrl?}`
+  (empty probeUrl clears it) and removed from the tab; their cookies stay in the managed
+  profile.
+- `webSessions` appears in `home.getBrowserControlConfig {accountId}` with only
+  `cookieCount`, `matchedDomains`, and `connected` summaries. Add via
+  `home.setBrowserControlConfig {accountId, webSessionAdd:{label,domains,probeUrl?}}`.
+- Both desktop and mobile Owner UI expose add/edit/test/remove and Chrome import;
+  desktop also has cookie-file upload. The underlying RPC works for any Owner client.
 
 ### Reuse existing login sessions via cookie import (Owner)
 
@@ -88,6 +113,11 @@ Action notes:
   maxChars/element caps); `snapshot.scene.mode` / `scene.subtreeRootHandle` report the
   aperture. Additional Oasis `SpatialSceneObservationOptions` are passed through:
   `includeUnpainted`, `includeNestedFrames`, `pageIndex`, and `maxBytes`.
+  With `includeNestedFrames`, an IFRAME element may carry `nestedFrame` metadata
+  (`url`, `title`, `sameOrigin`, `unavailableReason`, `sketch`). The nested sketch is
+  informational only: inner-frame nodes are not merged into `snapshot.elements` and their
+  handles are not safe `act` targets in the current wrapper. Use a control the wrapper
+  exposes, open the frame URL as a page when allowed, or hand off.
   `find`, `scroll`, etc. still use the default viewport aperture.
 - **SDL + scene metadata** — Oasis snapshots include the full Oasis **Spatial Description
   Language** in `snapshot.sketch` and semantic metadata in `snapshot.scene`: schemaVersion,
@@ -96,15 +126,18 @@ Action notes:
   logical-vs-visual order divergence, node count, truncated-node count. The sketch gives
   hierarchy, painted text, roles, normalized coordinates, visual cues and `@eN` handles.
   It is byte-budgeted alongside `elements` by `maxChars` (`sketchTruncated: true` when cut).
-  `snapshot.elements` now covers all 38 SDL kinds (landmarks, text, media, tables,
-  dialogs, canvas, etc.) with `interactive: true|false`; it carries `rect` (0..100
+  `snapshot.elements` now covers all SDL node kinds exposed by the pinned SDK (37:
+  landmarks, text, media, tables, dialogs, canvas, etc.) with `interactive: true|false`; it carries `rect` (0..100
   normalized), `cssRect`, `clippedCssRect`, `logicalIndex`, `paintIndex`,
-  parent/child handles, `overlaps`, `visual` cues, scrollport/state flags and `value`
-  (including password inputs when Oasis exposes state).
+  parent/child handles, `overlaps`, `visual` cues, scrollport/state flags and `value`.
+  Password inputs and OTP/password-like labels are **redacted** (the snapshot omits their
+  `value`), and the accompanying SDL `sketch` replaces their sensitive `val="…"` text with
+  `val="[redacted]"`. Secrets entered through a form card therefore cannot leak on a later
+  snapshot.
 - **Search the page** — `{ "action": "find", "query": "Sign in", "kind": "BUTTON",
   "maxResults": 25 }` runs Oasis `findInScene` across name/painted text/href/value/
   placeholder (kind optional; max 100). It returns `matches[]` with `ref` (the `@eN`
-  handle), `kind`, `name`, `text`, `href`, `visibleInViewport`, `scrollTargetY`, plus a
+  handle), `kind`, `name`, `text`, `href`, `cssRect`, `visibleInViewport`, `scrollTargetY`, plus a
   fresh `snapshotId` and `sketch`. Visible matches can be acted on immediately with that
   `snapshotId`; for an offscreen match use `scroll {ref}` or `scrollTargetY`, then take a
   fresh snapshot before `act`.
@@ -177,6 +210,8 @@ Action notes:
   (default catmull-rom), `steps` per curve segment, `pressureProfile:
   flat|taper-start|taper-end|taper-both`, twist and Oasis boolean modifiers.
   `stroke_batch` accepts `actions: [{type:"stroke", ref?, points, …}, {type:"pressKey", key}]`.
+  A top-level `ref`/`handle` is inherited by each stroke when the action omits its own ref, and the batch
+  freezes that handle's initial box so app re-renders/reindexing cannot move later strokes.
   Curves use our standard Catmull-Rom / midpoint-quadratic Bézier resampling over the
   same low-level pointer dispatchers Oasis's CDP stroke handler uses; it is not Oasis's
   closed-source implementation. `stroke_batch` runs the whole pass in one in-process
@@ -197,11 +232,194 @@ Action notes:
   - `{ "action": "downloads", "downloadId": "<id>" }` — read that file's text, capped by
     `maxChars`
 
+## Request-level SSRF policy (Oasis prealpha.8)
+
+Managed Oasis launches attach `createOasisRequestPolicy` through the SDK's
+`requestPolicy` hook. It runs before any bytes are sent for documents, redirects,
+subresources, fetch/XHR, iframes, workers and WebSockets. It applies EnvoyHome's
+hostname/credential rules, rejects blocked resolved addresses (including IPv4-mapped IPv6),
+and handles `ws`/`wss` with the same guards. Oasis's own `allowPrivateNetwork` default also
+denies loopback/RFC1918/link-local/metadata addresses. The same policy is attached to the
+Oasis SERP, web-extract and Markdown-export launches. Loopback is only allowed by the
+test-only `BrowserControlService.oasisAllowPrivateNetworkForTests` opt-in.
+
+## Agent skill samples
+
+Six complementary, EnvoyHome-adapted browser skills live under
+`packages/daemon/skills-samples/`:
+
+- [`browser-automation/SKILL.md`](../packages/daemon/skills-samples/browser-automation/SKILL.md) —
+  the entry contract: builtin `browser` actions, profiles, form cards, login/session
+  handling, commit walls, downloads and verify rules.
+- [`oasis-browser/SKILL.md`](../packages/daemon/skills-samples/oasis-browser/SKILL.md) —
+  the Oasis SDL observation/action playbook: SDL notation, snapshot apertures, find,
+  scroll, diffs, revision-bound refs, surgical screenshots and the action mapping.
+- [`oasis-photopea/SKILL.md`](../packages/daemon/skills-samples/oasis-photopea/SKILL.md) —
+  Photopea-style complex-canvas recipes: document/dialog flows, palettes, text, layers,
+  export, pen pressure and explicit wrapper limitations.
+- [`browser-data/SKILL.md`](../packages/daemon/skills-samples/browser-data/SKILL.md) —
+  table/list extraction, pagination and virtual/infinite lists, stable row identity across
+  snapshots, comparison, CSV/JSON export and verification.
+- [`web-research/SKILL.md`](../packages/daemon/skills-samples/web-research/SKILL.md) —
+  web_search/web_research and web_extract workflow, source comparison, citation rules and
+  untrusted-page cautions.
+- [`web-app-playbooks/SKILL.md`](../packages/daemon/skills-samples/web-app-playbooks/SKILL.md) —
+  shared recipes and safety boundaries for Google-Docs-style editors, GitHub, Notion and
+  CRM/dashboard apps.
+
+These reference skills are adapted to EnvoyHome's builtin `browser` tool, not the raw Oasis
+SDK/CDP, and cite the vendor originals (`oasis-browser` / `oasis-photopea`). They are
+samples (install/enable as Owner); the main `browser-automation` skill remains the entry
+contract. `browser-automation` now also covers OAuth/SSO account choice, multiple-account
+switching, repeatable form rows, long multi-step transaction recovery, and the Oasis
+single-page/media limitations; `oasis-browser` adds the nested-frame recipe.
+
+The packaged desktop daemon copies all `skills-samples/` at
+`resources/daemon/skills-samples/` beside the bundle (`apps/desktop/scripts/build-daemon.mjs`),
+and staging fails closed if any sample directory lacks its `SKILL.md`
+(`scripts/stage-desktop-bundle.mjs`). The Oasis-adapted browser skills are therefore
+present in the installed package without a repository checkout.
+
+## Photopea / complex-canvas e2e tests
+
+The Oasis live suite has two Photopea-oriented tests in
+`packages/daemon/test/browser-oasis.test.ts`:
+
+- a deterministic local **Photopea-style** editor test (File → New Project dialog →
+  type Name/Width/Height → Background select → Create → Brush → pen-pressure stroke →
+  screenshot pixel change → Undo).
+- an opt-in **real Photopea** test (https://www.photopea.com): landing page → start editor →
+  File → New… → set Name/Width/Height → Create → Brush → `stroke_batch` multi-shape
+  flowchart (two boxes, arrows, a check mark, underline and a pen-pressure flourish) →
+  compare before/after screenshots. It is skipped unless `ENVOYHOME_PHOTOPEA_E2E=1` because
+  it depends on the public site and its network latency.
+
+```bash
+cd packages/daemon
+ENVOYHOME_PHOTOPEA_E2E=1 node --experimental-vm-modules --test \
+  --test-name-pattern='Photopea' test/browser-oasis.test.ts
+```
+
+The real-site test uses a temporary EnvoyHome state dir/browser profile and does not save
+the new document; the site can change and the test is intentionally opt-in. The local test
+is part of the normal live suite.
+
+### Skill-coverage e2e tests
+
+Additional deterministic local-browser tests cover the specialist skills:
+
+- **browser-data** — a 6-order table: `TABLE`/cell extraction, status filter,
+  pagination, business-key identity across page back-navigation, and CSV download
+  verification through `downloads`.
+- **OAuth/account switching** — an IDP account chooser, consent scope review, signed-in
+  account confirmation, switch account and a second consent.
+- **Repeatable rows / long transaction** — add a third member row, duplicate-email
+  validation, required Owner role, billing terms, review summary, simulated service error
+  on first submit, successful retry and an idempotent "already saved" third submit.
+- **nested frames** — `includeNestedFrames` metadata with nested sketch, while confirming
+  inner nodes are not merged into `snapshot.elements` as action targets.
+- **web-app-playbooks** — a GitHub-like repo header + New issue form, validation error,
+  title/description/labels, and verified Issue #42 creation (in addition to the existing
+  Google-Docs-style editor flow).
+
+`web-research` tool behavior is covered by the existing `web-extract-research` unit tests;
+the existing Google-Docs-style e2e covers the common document-editor playbook.
+New screenshots include `data-table-filtered.png`, `oauth-consent.png`,
+`oauth-signed-in-grace.png`, `oauth-switched-ada.png`, `team-form-review.png`,
+`team-form-retry-success.png`, `nested-frame.png`, and `github-like-issue.png`.
+
+### Real-site smoke tests (opt-in)
+
+`packages/daemon/test/browser-live-sites.test.ts` adds optional live web tests,
+gated by `ENVOYHOME_REAL_SITES_E2E=1`:
+
+- MDN JavaScript docs: navigate, `find` an `Array` LINK, scroll it into view, click it,
+  verify the Array reference title, capture a screenshot.
+- MDN HTML table-basics page: verify a real `TABLE` is exposed with children, scroll to it,
+  capture a screenshot.
+- MDN home: navigate/text/screenshot.
+- GitHub public API: `https://api.github.com/repos/octocat/Hello-World` — verify the real JSON
+  fields (`full_name`, `name`, `private`) through SDL text and capture a screenshot.
+- GitHub HTML public repo page (read-only) — verify the repo title, README text, and a
+  `find`/README match; skips when the HTML page is unreachable via Oasis.
+- LinkedIn public login page (read-only) — verify title and exposed email/password/Sign in
+  fields. No credentials are entered and no login is submitted.
+
+```bash
+cd packages/daemon
+ENVOYHOME_REAL_SITES_E2E=1 \
+ENVOYHOME_TEST_ARTIFACTS_DIR="$PWD/../../test-artifacts/oasis" \
+pnpm run test:browser-real-sites
+```
+
+The live suite is deliberately separate from the deterministic tests and is not required
+for CI. It uses no credentials and mutates nothing. Public-site content can change.
+Artifacts include `live-mdn-array.png`, `live-mdn-table.png`, `live-mdn-home.png`,
+`live-github-api.png`, `live-github-hello-world.png`, and `live-linkedin-login.png`. The GitHub HTML repo page was loadable but intermittent through
+Oasis (HTTP timeout); the API endpoint is the stable live GitHub check for now. Wikipedia
+still timed out from this host after enabling the VPN, so it is not included.
+### VPN / proxy note for live-site tests
+
+On macOS the VPN may expose only a system HTTP proxy (for example `127.0.0.1:7890`).
+`curl -x` and a browser using the system proxy work, but Oasis prealpha.8 direct routes do
+not use that proxy and its `proxy`/`useEnvProxy` launch options reached plain `http://`
+pages yet failed HTTPS destinations with `HTTP exchange failed` in our probe (including with
+the test-only `allowPrivateNetwork`). Google, Facebook and Wikipedia therefore remain
+unverified through Oasis. To run those live tests, use a VPN mode that routes the host
+globally (TUN/global route), or wait for Oasis's HTTPS CONNECT proxy support; the existing
+MDN/GitHub/LinkedIn live tests still reach their sites directly.
+
+A real MDN print attempt exposed an Oasis VMPrint limitation
+(`positioned-inline-containing-fragment-outside-continuous-flow`), so print coverage stays
+deterministic/local rather than forcing that CSS path.
+
+### Saving visual evidence from tests
+
+Screenshots normally go to the temporary account files and are removed with the test
+fixture. Set `ENVOYHOME_TEST_ARTIFACTS_DIR` to an absolute path to copy named PNG evidence
+out before cleanup:
+
+```bash
+cd packages/daemon
+ENVOYHOME_TEST_ARTIFACTS_DIR="$PWD/../../test-artifacts/oasis" \
+ENVOYHOME_PHOTOPEA_E2E=1 \
+node --experimental-vm-modules --test test/browser-oasis.test.ts
+```
+
+### Complex form e2e
+
+The live suite also covers a deterministic three-step application wizard:
+conditional business fields (Country → State → Account type → Company/Company size),
+empty-field and bad-email validation/retry, a plan select, a date text field, numeric
+Team seats, a Notes textarea, checkboxes, a required file upload via
+`propose_form`/`apply_form`, invalid-review validation (missing date, invalid seat count,
+short notes), a corrected review summary, a confirmation checkbox, and final submit.
+
+### Complex Photopea diagram
+
+The real Photopea flow creates a 480×320 document and uses one `stroke_batch` to draw a
+multi-shape flowchart: two top boxes, arrows/arrowheads, a bottom result box, a check
+mark, an underline, and a curved pen-pressure flourish. `stroke_batch` now inherits a
+top-level `ref`/`handle` for each action and freezes that handle's initial box so app
+re-renders/reindexing cannot move later strokes (matching the vendor skill example), and
+`act select` ignores hidden `<select>` elements left in earlier wizard steps when
+resolving its DOM ordinal. `find` matches expose `cssRect` (not `rect`) for picking the
+main CANVAS from several small swatch canvases.
+
+The success path prints lines like:
+
+```text
+[oasis-e2e artifact] /abs/path/search-results.png
+```
+
+Artifact names include `search-results.png`, `search-opened.png`, `login-success.png`,
+`form-success.png`, `form-wizard-success.png`, `paint-studio-grid.png`,
+`google-docs-share-success.png`, `photostudio-before.png` / `photostudio-after.png`, and
+(with the opt-in flag) `photopea-before.png` / `photopea-after.png`. The output folder is gitignored by default
+when using the repository's `test-artifacts/` path.
+
 ## Current limits
 
-- **SSRF request interception is intentionally deferred** pending an Oasis vendor hook.
-  Initial URL and final redirect URL checks remain, but per-request/subresource/redirect
-  interception is not implemented on the Oasis path.
 - **One page per Oasis instance** — `open` reuses the current tab; `tabs` returns one.
   Multi-tab is not part of the v1 design.
 - **`networkidle` is in-page instrumentation**, not a transport-level signal (see above).

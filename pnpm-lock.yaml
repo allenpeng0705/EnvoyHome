@@ -143,8 +143,8 @@ importers:
         specifier: 3.2.2
         version: 3.2.2
       '@oasiswww/browser':
-        specifier: 0.1.0-prealpha.7
-        version: 0.1.0-prealpha.7
+        specifier: 0.1.0-prealpha.8
+        version: 0.1.0-prealpha.8
       '@resvg/resvg-js':
         specifier: ^2.6.2
         version: 2.6.2
@@ -736,8 +736,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@oasiswww/browser@0.1.0-prealpha.7':
-    resolution: {integrity: sha512-qsvtZrepZFA/Baofhbmo6rWQgGbB6R1wUNNvs2c57pT8DneXuNgbycot8CzsDblculJtAPMeOb1jSnngiabujQ==}
+  '@oasiswww/browser@0.1.0-prealpha.8':
+    resolution: {integrity: sha512-ZZOviMEfcBRE0UXU6GMUI7yYwzMe5Av4qdJ7xOC922CfpaAEc6l/ZvUZ9+E113a83RMcVvS3KOhl0ILCuhXZWA==}
     engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
@@ -3138,7 +3138,7 @@ snapshots:
   '@oasiswww/browser-win32-x64@0.1.0-prealpha.5':
     optional: true
 
-  '@oasiswww/browser@0.1.0-prealpha.7':
+  '@oasiswww/browser@0.1.0-prealpha.8':
     dependencies:
       entities: 8.0.0
       parse5: 8.0.1

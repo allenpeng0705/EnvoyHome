@@ -6,6 +6,7 @@
 
 import type { PdfExportOptions } from "@oasiswww/browser";
 import { exportDocumentJs } from "./document-export.js";
+import { createOasisRequestPolicy } from "./browser-request-policy.js";
 import {
   isOasisPdfPreset,
   oasisPdfPresetOptions,
@@ -62,7 +63,11 @@ export async function exportMarkdownPdfWithOasis(
   let session: import("@oasiswww/browser").OasisSession | undefined;
   try {
     const mod = await import("@oasiswww/browser");
-    session = await mod.launch({ html, headless: true });
+    session = await mod.launch({
+      html,
+      headless: true,
+      requestPolicy: createOasisRequestPolicy(),
+    });
     const bytes = await session.renderPdf(withTitle);
     return Buffer.from(bytes);
   } finally {

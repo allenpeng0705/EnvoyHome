@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../state/session_controller.dart';
 
-/// Connections: Pairing | HA | MQTT | Channels | Web search | Browser | MCP.
+/// Connections: Pairing | HA | MQTT | Channels | Web search | Browser | Web Sessions | MCP.
 class ConnectionsScreen extends StatelessWidget {
   const ConnectionsScreen({super.key, required this.session, this.initialTabIndex = 0});
 
@@ -17,8 +17,8 @@ class ConnectionsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return DefaultTabController(
-      length: 7,
-      initialIndex: initialTabIndex.clamp(0, 6),
+      length: 8,
+      initialIndex: initialTabIndex.clamp(0, 7),
       child: Scaffold(
         appBar: AppBar(
           title: Text(l10n.navConnections),
@@ -31,6 +31,7 @@ class ConnectionsScreen extends StatelessWidget {
               Tab(text: l10n.connTabChannels),
               Tab(text: l10n.connTabWebSearch),
               Tab(text: l10n.connTabBrowser),
+              Tab(text: l10n.connTabWebSessions),
               Tab(text: l10n.connTabMcp),
             ],
           ),
@@ -43,6 +44,7 @@ class ConnectionsScreen extends StatelessWidget {
             _ImChannelsTab(session: session),
             _WebSearchTab(session: session),
             _BrowserControlTab(session: session),
+            _WebSessionsTab(session: session),
             _McpServersTab(session: session),
           ],
         ),
@@ -1997,6 +1999,322 @@ class _McpServersTabState extends State<_McpServersTab> {
           child: Text(l10n.mcpSave),
         ),
       ],
+    );
+  }
+}
+
+
+class _WebSessionsTab extends StatefulWidget {
+  const _WebSessionsTab({required this.session});
+  final SessionController session;
+
+  @override
+  State<_WebSessionsTab> createState() => _WebSessionsTabState();
+}
+
+class _WebSessionsTabState extends State<_WebSessionsTab> {
+  List<Map<String, dynamic>> _sites = [];
+  bool _busy = false;
+  bool _loaded = false;
+  bool _isOwner = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_reload());
+  }
+
+  Future<void> _reload() async {
+    final home = widget.session.session;
+    if (home == null) return;
+    try {
+      String? ownerId;
+      try {
+        final own = await home.getHouseholdOwner();
+        ownerId = own['ownerAccountId']?.toString();
+      } catch (_) {}
+      final rawIds = widget.session.hello?['accountIds'];
+      final ids = rawIds is List
+          ? rawIds.map((e) => e.toString()).where((s) => s.isNotEmpty).toList()
+          : <String>[];
+      final isOwner = ownerId != null &&
+          ownerId.isNotEmpty &&
+          ids.length == 1 &&
+          ids.first == ownerId;
+      if (!isOwner) {
+        if (mounted) {
+          setState(() {
+            _isOwner = false;
+            _loaded = true;
+            _sites = [];
+            _error = null;
+          });
+        }
+        return;
+      }
+      final cfg = await home.getBrowserControlConfig(accountId: widget.session.accountId);
+      final raw = cfg['webSessions'];
+      final sites = <Map<String, dynamic>>[];
+      if (raw is List) {
+        for (final item in raw) {
+          if (item is Map) sites.add(Map<String, dynamic>.from(item));
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _isOwner = true;
+        _loaded = true;
+        _sites = sites;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loaded = true;
+      });
+    }
+  }
+
+  Future<void> _importChrome(Map<String, dynamic> site) async {
+    final home = widget.session.session;
+    final aid = widget.session.accountId;
+    if (home == null || aid == null) return;
+    final l10n = AppLocalizations.of(context);
+    final domains = (site['domains'] as List?)?.map((e) => e.toString()).toList() ?? <String>[];
+    setState(() => _busy = true);
+    try {
+      await home.setBrowserControlConfig(accountId: aid, chromeCookies: true, cookieDomains: domains);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.webSessionsSaved)));
+      await _reload();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.webSessionsActionFailed)));
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _testSite(Map<String, dynamic> site) async {
+    final home = widget.session.session;
+    final aid = widget.session.accountId;
+    final l10n = AppLocalizations.of(context);
+    if (home == null || aid == null) return;
+    setState(() => _busy = true);
+    try {
+      final result = await home.setBrowserControlConfig(
+        accountId: aid,
+        webSessionTestId: site['id']?.toString(),
+      );
+      final t = result['webSessionTest'];
+      final status = t is Map ? t['status']?.toString() : null;
+      final text = status == 'likely_signed_in'
+          ? l10n.webSessionsTestSignedIn
+          : status == 'login_wall'
+              ? l10n.webSessionsTestLoginWall
+              : status == 'blocked'
+                  ? l10n.webSessionsTestBlocked
+                  : status == 'unavailable'
+                      ? l10n.webSessionsTestUnavailable
+                      : l10n.webSessionsTestError;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.webSessionsActionFailed)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _editSiteDialog([Map<String, dynamic>? site]) async {
+    final l10n = AppLocalizations.of(context);
+    final nameCtrl = TextEditingController(text: site?['label']?.toString() ?? '');
+    final domainsCtrl = TextEditingController(
+      text: (site?['domains'] as List?)?.map((e) => e.toString()).join(', ') ?? '',
+    );
+    final probeCtrl = TextEditingController(text: site?['probeUrl']?.toString() ?? '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(site == null ? l10n.webSessionsCustomTitle : l10n.webSessionsEdit),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: nameCtrl, decoration: InputDecoration(labelText: l10n.webSessionsName)),
+              TextField(controller: domainsCtrl, decoration: InputDecoration(labelText: l10n.webSessionsDomains)),
+              Text(l10n.webSessionsDomainsHint, style: Theme.of(ctx).textTheme.bodySmall),
+              TextField(controller: probeCtrl, decoration: InputDecoration(labelText: l10n.webSessionsProbeUrl)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.shellCancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.browserControlSave)),
+        ],
+      ),
+    );
+    final label = nameCtrl.text.trim();
+    final domains = domainsCtrl.text
+        .split(RegExp(r'[,\s]+'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final probeUrl = probeCtrl.text.trim();
+    nameCtrl.dispose();
+    domainsCtrl.dispose();
+    probeCtrl.dispose();
+    if (ok != true || !mounted) return;
+    final home = widget.session.session;
+    final aid = widget.session.accountId;
+    if (home == null || aid == null) return;
+    if (label.isEmpty || domains.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.webSessionsActionFailed)));
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await home.setBrowserControlConfig(
+        accountId: aid,
+        webSessionAdd: site == null
+            ? {'label': label, 'domains': domains, 'probeUrl': probeUrl}
+            : null,
+        webSessionEdit: site == null
+            ? null
+            : {'id': site['id'], 'label': label, 'domains': domains, 'probeUrl': probeUrl},
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.webSessionsSaved)));
+      await _reload();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.webSessionsActionFailed)));
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _removeSite(Map<String, dynamic> site) async {
+    final l10n = AppLocalizations.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: Text(l10n.webSessionsRemoveConfirm),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.shellCancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.webSessionsRemove)),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final home = widget.session.session;
+    final aid = widget.session.accountId;
+    if (home == null || aid == null) return;
+    setState(() => _busy = true);
+    try {
+      await home.setBrowserControlConfig(accountId: aid, webSessionRemoveId: site['id']?.toString());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.webSessionsSaved)));
+      await _reload();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.webSessionsActionFailed)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _card(Map<String, dynamic> site) {
+    final l10n = AppLocalizations.of(context);
+    final domains = (site['domains'] as List?)?.map((e) => e.toString()).toList() ?? <String>[];
+    final matched = (site['matchedDomains'] as List?)?.map((e) => e.toString()).toList() ?? <String>[];
+    final count = site['cookieCount'] is num ? (site['cookieCount'] as num).toInt() : 0;
+    final custom = site['custom'] == true;
+    final probe = site['probeUrl']?.toString() ?? '';
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Expanded(child: Text(site['label']?.toString() ?? '', style: Theme.of(context).textTheme.titleMedium)),
+              if (custom) Text(l10n.webSessionsCustomBadge, style: Theme.of(context).textTheme.bodySmall),
+            ]),
+            const SizedBox(height: 4),
+            Text(domains.join(', '), style: Theme.of(context).textTheme.bodySmall),
+            if (probe.isNotEmpty) Text(probe, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 4),
+            Text(
+              count > 0
+                  ? '${l10n.webSessionsCookieCount}: $count (${matched.join(', ')})'
+                  : l10n.webSessionsNoCookies,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: _busy ? null : () => _importChrome(site),
+                  child: Text(l10n.browserControlCookieImportFromChrome),
+                ),
+                if (probe.isNotEmpty)
+                  OutlinedButton(
+                    onPressed: _busy ? null : () => _testSite(site),
+                    child: Text(l10n.webSessionsTest),
+                  ),
+                if (custom)
+                  OutlinedButton(
+                    onPressed: _busy ? null : () => _editSiteDialog(site),
+                    child: Text(l10n.webSessionsEdit),
+                  ),
+                if (custom)
+                  TextButton(
+                    onPressed: _busy ? null : () => _removeSite(site),
+                    child: Text(l10n.webSessionsRemove),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    if (!_loaded) return const Center(child: CircularProgressIndicator());
+    if (!_isOwner) return Center(child: Padding(padding: const EdgeInsets.all(16), child: Text(l10n.browserControlOwnerOnly)));
+    return RefreshIndicator(
+      onRefresh: _reload,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(l10n.webSessionsLede),
+          const SizedBox(height: 8),
+          Text(l10n.browserControlCookieImportHint, style: Theme.of(context).textTheme.bodySmall),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ],
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: _busy ? null : _editSiteDialog,
+            child: Text(l10n.webSessionsAdd),
+          ),
+          const SizedBox(height: 12),
+          ..._sites.map(_card),
+        ],
+      ),
     );
   }
 }

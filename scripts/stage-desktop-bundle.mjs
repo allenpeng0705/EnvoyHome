@@ -28,6 +28,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -515,5 +516,20 @@ function checkStagedOasis() {
   if (!existsSync(platDir)) fail(`Packaged daemon is missing @oasiswww/${platName} (Oasis native runtime).`);
 }
 checkStagedOasis();
+function checkStagedSkills() {
+  const src = path.join(root, "packages", "daemon", "skills-samples");
+  const dest = path.join(resources, "daemon", "skills-samples");
+  const ids = readdirSync(src, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+  if (ids.length === 0) fail("No skill samples found to stage.");
+  for (const id of ids) {
+    if (!existsSync(path.join(dest, id, "SKILL.md"))) {
+      fail(`Packaged daemon is missing skill sample: skills-samples/${id}/SKILL.md`);
+    }
+  }
+  say(`Staged ${ids.length} skill samples beside the daemon.`);
+}
+checkStagedSkills();
 stagePushCredentials();
 say("Staged. The installer scripts can package the app now.");

@@ -1,6 +1,9 @@
 # Oasis adaptation plan — how to handle the parity/adaptation items
 
-**Status:** proposal, 2026-12-23. Non-normative. Companion to
+**Status:** proposal, 2026-12-23. Non-normative. **Update 2026-12-24:** Oasis prealpha.8
+shipped `requestPolicy` and default-deny `allowPrivateNetwork`; EnvoyHome wires
+`createOasisRequestPolicy` into every Oasis launch. The SSRF gap and vendor ask below are
+resolved; historical plan text is retained. Companion to
 `oasis-playwright-parity.md`, `oasis-spatial-browser.md`, `oasis-ssrf-feature-request.md`.
 
 **Question answered:** *"can we adapt Oasis?"* — **Yes: adapt our driver to Oasis's public SDK
@@ -44,11 +47,10 @@ audit:
    concurrent); not required today.
 2. **`wait.until=networkidle`** — remove from Design `wait` args and `browser-automation` skill
    example. Keep `selector`, `timeout`; `load` can be implemented over `evaluate`/events.
-3. **SSRF** — keep the goal, change the mechanism sentence. Today it says route guard + final
-   URL check. Options (from `oasis-ssrf-feature-request.md`): vendor request-policy hook or
-   built-in default private-network block (preferred) — or an egress proxy. Do not drop it.
-   The current implementation itself only checks URL hostnames, not resolved IPs; a
-   connection-time policy would be stronger.
+3. **SSRF** — **resolved in Oasis prealpha.8.** Managed launches attach
+   `createOasisRequestPolicy` via the vendor `requestPolicy` hook (all requests/redirects/
+   subresources/WebSockets) and keep Oasis's default-deny `allowPrivateNetwork`. The policy
+   also checks resolved addresses. See `docs/oasis-browser.md`.
 4. Wording: replace "managed Chromium tab" / Playwright-specific references in the tool
    description and skill with engine-neutral wording.
 
@@ -263,8 +265,9 @@ Verified manually (local test page):
   (text/select/checkbox) → apply_form filled 1 field → wait selector → text.
 
 Pending / not done yet:
-- SSRF per-request guard — deliberately deferred per Owner (initial + final URL checks remain;
-  no route guard for Oasis path). So Design §9.5g's route-guard wording is currently not met.
+- ~~SSRF per-request guard~~ — **resolved 2026-12-24** with Oasis prealpha.8 `requestPolicy`;
+  Design §9.5g now says managed launches attach `createOasisRequestPolicy` and retain the
+  final-URL re-check.
 - drag (no Oasis SDK method; `Oasis.drag` is CDP-only), form metadata augmentation
   (autocomplete/nameAttr/accept/multiple) — Oasis state lacks these; propose_form still works
   from accessible name/placeholder;

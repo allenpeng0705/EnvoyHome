@@ -2,7 +2,7 @@
 
 > Historical research snapshot. Engine names retired by the 2026-12-23 Oasis migration may appear; current behavior is defined by the Design and `docs/oasis-browser.md`.
 
-Status: draft message, 2026-12-23. Non-normative. Context and evidence:
+Status: **resolved in Oasis prealpha.8** — `requestPolicy` (pre-request hook with redirect/subresource/WebSocket coverage) and default-deny `allowPrivateNetwork:false` are now available and wired into EnvoyHome. This file is kept as historical context. Originally drafted 2026-12-23. Context and evidence:
 `oasis-playwright-parity.md` §5.3.
 
 ## Why ask
