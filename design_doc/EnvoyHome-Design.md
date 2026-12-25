@@ -5,7 +5,7 @@
 | **Document** | Single all-in-one design for EnvoyHome |
 | **Role** | Ground truth for **implementation** and **verification** |
 | **Status** | Living draft — refine in place; bump changelog |
-| **Last updated** | 2026-12-24 (Web Sessions: site presets + custom sites) |
+| **Last updated** | 2026-12-25 (product 0.7.3: Oasis managed browser capabilities) |
 | **Not** | A port of HomeClaw; a clone of Hermes / OpenClaw / OpenHuman |
 
 **How to use this doc**
@@ -30,6 +30,7 @@
 
 | Date | Change |
 |------|--------|
+| 2026-12-25g | **Ship (product 0.7.3):** Oasis prealpha.15 managed browser; SDL compact snapshots, geometry-aware find, structured diff/resolve, history/script waits, batched fill, key chords, screenshot geometry/diff, eval/html diagnostics, request-level SSRF policy and Web Sessions; Oasis/VMPrint skills. Desktop and product version 0.7.3; mobile stays 1.1.2+8 (thin client). No `protocolApiVersion` bump. |
 | 2026-12-25f | **Oasis capability parity:** add compact snapshot output, geometry-aware find filters (visibleOnly/rect/within/minWidth/minHeight, document-scope totals), screenshot rect/fullDocument/scale, Oasis fillForm batch action, and press chords/repeat. New e2e tests cover all five. |
 | 2026-12-25e | **Oasis tool/skill follow-up:** add `browser screenshot_diff` (pngjs+pixelmatch, bounds/threshold/diff PNG), managed-Oasis `eval`/`html` diagnostics; add `oasis-visual-qa`, `oasis-print-publishing`, `oasis-report-builder`, `oasis-web-debug` skills; add native-first policy in entry skills/docs. Tests extended; native CDP stays deferred. |
 | 2026-12-25d | **DSH Oasis tool/skill gap review:** map the plugin's five tools and twelve skills to EnvoyHome; keep browser/export as primary, avoid native CDP until per-request policy exists, and prioritize compact SDL + geometry find, screenshot diff/visual QA, one-shot print, then report/session playbooks. Recorded in `design_doc/analysis/dsh-oasis-browser-comparison.md`. |

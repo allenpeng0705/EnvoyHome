@@ -9,7 +9,7 @@ Living plan for **active** EnvoyHome build work. Style aligned with EnvoyMesh [`
 | Field | Value |
 |-------|-------|
 | **Role** | Subordinate to [`EnvoyHome-Design.md`](EnvoyHome-Design.md), [`EnvoyHome-Memory-Design.md`](EnvoyHome-Memory-Design.md), and [`EnvoyHome-Knowledge-RAG-Design.md`](EnvoyHome-Knowledge-RAG-Design.md). **Design wins.** |
-| **Last updated** | 2026-11-28 |
+| **Last updated** | 2026-12-25 |
 | **Owner** | Allen Peng |
 | **G6** | **Accepted 2026-10-09** for Plan text matching Design `2026-10-08f` (with G1) |
 
@@ -1023,6 +1023,7 @@ If you need to change the answer to "in what order we build," edit this doc and 
 
 | Date | Change |
 |------|--------|
+| 2026-12-25 | **Product 0.7.3:** Oasis managed browser release — compact SDL, geometry find, diff/resolve, history, fill, chords, screenshot geometry/diff, eval/html, SSRF policy, Oasis skills. Aligns Design `2026-12-25g`; desktop/product version 0.7.3; mobile stays 1.1.2+8 (thin client). |
 | 2026-12-14 | **Strata UX (V-LLM-13):** Start-only select-as-local UI; `stopStrata` deselects provider; Stop when running+selected. Aligns Design `2026-12-14`. |
 | 2026-12-13r | **Protocol catalogue hygiene:** `home:strata-progress` + Design §4.3.1 for `repairStrataAccess` / `putUnattendedGrants`. Aligns Design `2026-12-13r`. |
 | 2026-12-13q | **Mobile LLM Settings:** Models provider CRUD/keys + Strata Start/Use; Routing soft-fallback UX. Aligns Design `2026-12-13q`. |
