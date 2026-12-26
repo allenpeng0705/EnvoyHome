@@ -1,5 +1,7 @@
 # Analysis: Envoy family
 
+> Historical research snapshot. Engine names retired by the 2026-12-23 Oasis migration may appear; current behavior is defined by the Design and `docs/oasis-browser.md`.
+
 **Status:** Draft — re-verified against the local checkouts on 2026-10-08; merged into ground truth
 [`../EnvoyHome-Design.md`](../EnvoyHome-Design.md) §1.2, §2.3, §3.  
 **Sources:** `../EnvoyMesh` (incl. `EnvoyMesh_GuideBook_0.4.0.md`), `../EnvoyCoder`, `../envoy-harness`,

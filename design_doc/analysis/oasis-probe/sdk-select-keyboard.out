@@ -1,0 +1,10 @@
+(node:44363) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+before Red @e2
+click {"ok":true,"handle":"@e2","kind":"SELECT","name":"Color Red Green Blue","button":0,"clickCount":1,"clickedPoint":{"x":76.45,"y":17.5},"navigated":false,"url":"http://127.0.0.1:64467/59316984-29dd-4015
+after click value r
+press ArrowDown {"ok":true,"key":"ArrowDown","code":"ArrowDown","repeat":1,"navigated":false,"url":"http://127.0.0.1:64467/59316984-29dd-4015-b376-bdff1eae1233.html","revision":"browser-navigation-1:s30:w2:g2:p2:v0:f
+after arrow value g
+press Enter {"ok":true,"key":"Enter","code":"Enter","repeat":1,"navigated":false,"url":"http://127.0.0.1:64467/59316984-29dd-4015-b376-bdff1eae1233.html","revision":"browser-navigation-1:s30:w2:g2:p2:v0:fhtml:sel
+after enter value g
+observed state Green [ 'Red', 'Green', 'Blue' ]

@@ -1,0 +1,15 @@
+set cookie readback: oasis_persist=yes
+profile files after close: [
+  'cookies.json',
+  'cookies.json.members',
+  'cookies.json.writer',
+  'local-storage.json',
+  'local-storage.json.members',
+  'local-storage.json.readers',
+  'local-storage.json.writer',
+  'local-storage.sqlite',
+  'vfs'
+]
+reopen cookie: oasis_persist=yes
+reopen localStorage: v
+concurrent: A B

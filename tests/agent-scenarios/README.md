@@ -31,7 +31,6 @@ pnpm agent:test:web-search  # web packs only (deterministic, faster slice)
 **Live Strata / local model (web_search + web_research + extract + fallback):**
 
 ```bash
-export ENVOYHOME_OBSCURA="$PWD/apps/desktop/src-tauri/resources/obscura/obscura"
 pnpm agent:eval:web          # gen-live-web-search* + extract example
 pnpm agent:eval:web-research # gen-live-web-research* (+ enables research in setup)
 pnpm agent:eval:web-full     # all ~29 live web-related cases (long; auto-allow + 5–10 min/turn)
@@ -67,8 +66,7 @@ ENVOYHOME_AGENT_EVAL_FILTER=gen-live-auto-schedule pnpm agent:eval:auto
 | Layer | Approvals | What it grades | Command |
 |-------|-----------|----------------|---------|
 | **Deterministic matrix** | None (direct tool / compose / mocks) | Exact tool output, sequences, privacy refuse | `pnpm agent:scenarios` (includes `gen-matrix-*` packs) |
-| **Web unit** | None | Providers, browser fallback fixtures, Obscura optional | `pnpm test:web-search-browser` |
-| **Obscura real** | None (fixtures); live HTTPS default in opt-in suite | Bundled binary under `resources/obscura/`; not `ENVOYHOME_LIVE_OBSCURA` at runtime | `pnpm test:obscura-real` (`ENVOYHOME_LIVE_OBSCURA=0` to skip Bing/example.com leg) |
+| **Web unit** | None | Providers, browser fallback fixtures (Oasis readiness mocked) | `pnpm test:web-search-browser` |
 | **Live mac pack** | Auto-allow sandbox writes (`setup.autoAllowApprovals` or env) | Real LLM + `forbidTools: [exec, …]` + honesty regex | `pnpm agent:eval:mac-tools` |
 | **One-shot script** | Same | Matrix + units + optional live | `pnpm agent:test:mac-tools` then `./scripts/agent-eval-mac-tools.sh live` |
 
@@ -169,7 +167,7 @@ pnpm agent:eval:web-research
 # P0 packs (browser + memory inject + ask_user multi-turn):
 pnpm agent:eval:p0
 pnpm agent:eval:browser
-pnpm agent:eval:browser-form   # P2-H live form card (real LLM + Chromium)
+pnpm agent:eval:browser-form   # P2-H live form card (real LLM + Oasis)
 pnpm agent:eval:memory
 pnpm agent:eval:ask
 # Multi-tool agent stress (real LLM + ~/.envoyhome settings):
@@ -177,13 +175,13 @@ pnpm agent:eval:tools
 pnpm agent:eval:complex
 ```
 
-**Browser form live (`gen-live-browser-form*`):** enables managed browser via `setup.browserEnabled`, opens `https://httpbin.org/forms/post`, expects `propose_form` + a `selection: form` choice. The live runner fills `fieldValues` from `liveAnswer.formByKind` / `formDefault` (secrets never logged) and auto-allows Approvals. Needs Playwright Chromium on the daemon host (`npx playwright install chromium`) and an enabled LLM in `~/.envoyhome`.
+**Browser form live (`gen-live-browser-form*`):** enables managed browser via `setup.browserEnabled`, opens `https://httpbin.org/forms/post`, expects `propose_form` + a `selection: form` choice. The live runner fills `fieldValues` from `liveAnswer.formByKind` / `formDefault` (secrets never logged) and auto-allows Approvals. Needs Oasis on the daemon host and an enabled LLM in `~/.envoyhome`.
 
 ### P0 packs (browser / memory / ask_user)
 
 | Pack | Covers |
 |------|--------|
-| `browser-journeys.json` | navigate/text, SSRF refuse, mock + optional Chromium, live soft |
+| `browser-journeys.json` | navigate/text, SSRF refuse, mock, live soft |
 | `browser-form-journeys.json` | P2-H/P2-J `propose_form` / refuse agent `apply_form`; file mock (`browserFormFileMock`); live httpbin + file honesty |
 | `memory-journeys.json` | `memory_remember` / `memory_recall` / `session_search` (facade helpers until Design tools land), live standing inject |
 | `ask-user-multiturn.json` | compose auto-answer → schedule/write; live `liveAnswer` via `home.answerChoice` |
@@ -222,18 +220,17 @@ pnpm agent:eval:plan        # P2-E4 live plan→execute (gen-live-plan*)
 
 Live setup extras (also honored by deterministic runner): `reindexKnowledge`, `seedKnowYou` (`[{key,text}]` → `home.updateKnowYou` supersede), `knowledgePolicy`, `demoHa` (`home.startDemoHa`), `enableHeartbeat`. Doc KB is `files/knowledge/` (+ section index); KnowYou is episodic — not chat-stream MEMORY. Parent attended turns may fence-propose `exec` (ApprovalSink still asks).
 
-### Web search + Playwright / Chromium
+### Web search + Oasis
 
-Unit + fixture Chromium tests (V-OUT-7):
+Unit + fixture tests (V-OUT-7):
 
 ```bash
 pnpm test:web-search-browser
-# Real Bing via Chromium (flaky / CAPTCHA-tolerant):
+# Real Bing via Oasis (flaky / CAPTCHA-tolerant):
 ENVOYHOME_LIVE_BROWSER_SERP=1 pnpm test:web-search-browser
 # Install browsers once on the daemon host:
-npx playwright install chromium
 ```
 
-Catalogue cases under `web-search-browser-fallback.json` cover empty primary → browser fallback (HTML fixture), unattended skip, and optional real-Chromium fixture (`useChromium: true`, skipped when Chromium missing). Attended browser SERP shares `web_search` attendedAllow (no second prompt).
+Catalogue cases under `web-search-browser-fallback.json` cover empty primary → browser fallback (HTML fixture), unattended skip, and live headless coverage. Attended browser SERP shares `web_search` attendedAllow (no second prompt).
 
 Smart-home prompt packs are out of scope here (see Design V-HA / V-UX-6–8).

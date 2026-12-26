@@ -1,0 +1,8 @@
+navigate {"id":1,"result":{"frameId":"429c38f9-e167-47ea-86a2-8d9d9c84a268","loaderId":"713ee7f9-d418-4620-8b1d-02f145653fec","url":"http://127.0.0.1:61822/"}}
+obs available true rev browser-navigation-1:s61:w1:g1:p1:v0:f
+select node @e3 { focusable: true, value: 'Red', options: [ 'Red', 'Green' ] }
+selectOption {"ok":true,"handle":"@e3","selectedIndex":1,"value":"g","label":"Green","navigated":false,"url":"http://127.0.0.1:61822/","revision":"browser-navigation-1:s61:w2:g2:p2:v0:fhtml:select:12"}
+after select value Green
+box @e4 { x: 28, y: 120.88, w: 51.98, h: 16 } zone @e5 { x: 10, y: 222.88, w: 63.53, h: 16 } out @e6
+drag result {"ok":true,"from":{"x":53.99,"y":128.88},"to":{"x":41.77,"y":230.88},"waypoints":1,"steps":8,"button":0,"navigated":false,"url":"http://127.0.0.1:61822/","revision":"browser-navigation-1:s67:w5:g5:p3:v0:f"}
+after drag out:   TEXT @e6 [1,41 4x2] "dropped"

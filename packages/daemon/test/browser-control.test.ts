@@ -288,11 +288,11 @@ test("V-OUT-8: concurrency busy while gate held", async () => {
   void busy;
 });
 
-test("V-OUT-8: enable + chromium ready marks catalogue available when runtime ready", async () => {
+test("V-OUT-8: enable + Oasis ready marks catalogue available when runtime ready", async () => {
   const { svc, stateDir } = await fresh();
   await svc.setConfig({ enabled: true });
   const pub = await svc.getPublicConfig();
-  // Without Chromium, ready stays false even when enabled.
+  // Without Oasis, ready stays false even when enabled.
   if (pub.browserRuntime === "missing") {
     assert.equal(pub.ready, false);
   }

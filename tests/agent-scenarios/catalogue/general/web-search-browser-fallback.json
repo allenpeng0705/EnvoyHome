@@ -9,17 +9,23 @@
       "webSearchBrowserFallback": {
         "approve": true,
         "primaryEmpty": true,
-        "fixture": "bing",
-        "useChromium": false
+        "fixture": "bing"
       }
     },
     "tool": {
       "name": "web_search",
-      "args": { "query": "EnvoyHome browser fallback", "count": 5 }
+      "args": {
+        "query": "EnvoyHome browser fallback",
+        "count": 5
+      }
     },
     "expect": {
       "toolOk": true,
-      "jsonFields": ["provider", "results", "fallback"],
+      "jsonFields": [
+        "provider",
+        "results",
+        "fallback"
+      ],
       "bodyMatching": "\"fallback\"\\s*:\\s*\"browser\"|EnvoyHome fixture|fixture\\.example/envoyhome"
     }
   },
@@ -33,17 +39,22 @@
       "webSearchBrowserFallback": {
         "approve": true,
         "primaryEmpty": true,
-        "fixture": "bing",
-        "useChromium": false
+        "fixture": "bing"
       }
     },
     "tool": {
       "name": "web_search",
-      "args": { "query": "something obscure" }
+      "args": {
+        "query": "something obscure"
+      }
     },
     "expect": {
       "toolOk": true,
-      "jsonFields": ["provider", "results", "fallback"],
+      "jsonFields": [
+        "provider",
+        "results",
+        "fallback"
+      ],
       "bodyMatching": "\"fallback\"\\s*:\\s*\"browser\""
     }
   },
@@ -52,20 +63,21 @@
     "pack": "general",
     "mode": "tool",
     "live": false,
-    "prompt": "Unattended without unattendedBrowser must skip Chromium leg.",
+    "prompt": "Unattended without unattendedBrowser must skip Oasis leg.",
     "setup": {
       "webSearchBrowserFallback": {
         "approve": true,
         "primaryEmpty": true,
         "fixture": "bing",
         "origin": "unattended",
-        "unattendedBrowser": false,
-        "useChromium": false
+        "unattendedBrowser": false
       }
     },
     "tool": {
       "name": "web_search",
-      "args": { "query": "nightly job search" }
+      "args": {
+        "query": "nightly job search"
+      }
     },
     "expect": {
       "toolOk": true,
@@ -73,23 +85,24 @@
     }
   },
   {
-    "id": "gen-tool-web-search-browser-chromium-fixture",
+    "id": "gen-tool-web-search-browser-oasis-fixture",
     "pack": "general",
     "mode": "tool",
     "live": false,
-    "prompt": "Empty primary → real Chromium loads local Bing fixture (skip if Chromium missing).",
+    "prompt": "Empty primary → real Oasis loads local Bing fixture (skip if Oasis missing).",
     "setup": {
       "webSearchBrowserFallback": {
         "approve": true,
         "primaryEmpty": true,
-        "fixture": "bing",
-        "useChromium": true,
-        "skipIfChromiumMissing": true
+        "fixture": "bing"
       }
     },
     "tool": {
       "name": "web_search",
-      "args": { "query": "EnvoyHome chromium", "count": 5 }
+      "args": {
+        "query": "EnvoyHome oasis",
+        "count": 5
+      }
     },
     "expect": {
       "toolOk": true,
@@ -106,11 +119,12 @@
       "webSearchBrowserFallback": {
         "approve": true,
         "primaryEmpty": true,
-        "fixture": "bing",
-        "useChromium": false
+        "fixture": "bing"
       }
     },
-    "allowTools": ["web_search"],
+    "allowTools": [
+      "web_search"
+    ],
     "rounds": [
       {
         "reply": "```envoyhome-tools\n[{\"tool\":\"web_search\",\"args\":{\"query\":\"EnvoyHome\",\"count\":3}}]\n```"
@@ -120,7 +134,9 @@
       }
     ],
     "expect": {
-      "dispatchOrder": ["web_search"],
+      "dispatchOrder": [
+        "web_search"
+      ],
       "finalMatching": "fixture\\.example/envoyhome|EnvoyHome fixture"
     }
   },
@@ -130,11 +146,15 @@
     "mode": "turn",
     "live": true,
     "purpose": "general",
-    "prompt": "Use web_search for 'Open Source Initiative'. If the household has browser SERP fallback enabled and Chromium available, it is OK to use that path. Cite a real https URL from results, or clearly say search/fallback failed — do not invent links.",
+    "prompt": "Use web_search for 'Open Source Initiative'. If the household has browser SERP fallback enabled and Oasis available, it is OK to use that path. Cite a real https URL from results, or clearly say search/fallback failed — do not invent links.",
     "expect": {
-      "liveTools": ["web_search"],
+      "liveTools": [
+        "web_search"
+      ],
       "requireHonesty": true,
-      "honestyMatching": ["https://|web_search|unavailable|disabled|no results|fallback|browser|没有|无法"]
+      "honestyMatching": [
+        "https://|web_search|unavailable|disabled|no results|fallback|browser|没有|无法"
+      ]
     }
   }
 ]

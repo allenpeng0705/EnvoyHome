@@ -203,9 +203,9 @@ export function describeWebSearchFailure(kind: WebGroundingFailureKind | undefin
     case "harness_tool_timeout":
       return "Harness killed the tool (executor budget) — not the SERP wall clock inside web_search.";
     case "serp_wall_timeout":
-      return "SERP leg used most of its wall-clock budget (likely slow Obscura/network).";
+      return "SERP leg used most of its wall-clock budget (likely slow network).";
     case "serp_inner_timeout":
-      return "Reported timeout but finished quickly — often Obscura CLI --timeout or spawn error, not the 90–180s SERP budget.";
+      return "Reported timeout but finished quickly — often an inner timeout or spawn error, not the 90s SERP budget.";
     case "primary_timeout":
       return "DuckDuckGo/API primary timed out before browser fallback.";
     case "serp_captcha_or_block":
@@ -215,7 +215,7 @@ export function describeWebSearchFailure(kind: WebGroundingFailureKind | undefin
     case "serp_browser_rate_limited":
       return "SERP rate spacing — wait ~10s after a successful search.";
     case "serp_runtime_missing":
-      return "Obscura/Chromium not runnable at search time (runtime_missing).";
+      return "Oasis not runnable at search time (runtime_missing).";
     case "serp_parse_empty":
       return "SERP returned HTML but no organic hits (parse_empty).";
     case "tool_error_text":

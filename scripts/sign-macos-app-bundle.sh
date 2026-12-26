@@ -46,7 +46,7 @@ NODE_ENTITLEMENTS="${SCRIPT_DIR}/macos-node.entitlements"
 candidate_paths() {
   find "$APP" -depth -type f \( \
     -name '*.node' -o -name '*.dylib' -o -name 'spawn-helper' \
-    -o -name 'node' -o -name 'obscura' -o -name 'obscura-worker' \
+    -o -name 'node' -o -name 'oasis-*' \
     -o -name 'envoyhome' \
     -o -path '*/MacOS/*' -o -path '*/Helpers/*' -o -path '*/Frameworks/*' \
     -o -path '*/bin/fd' -o -path '*/bin/rg' \

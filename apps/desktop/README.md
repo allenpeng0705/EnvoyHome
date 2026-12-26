@@ -4,12 +4,17 @@ Thin Settings shell for EnvoyHome (B12 / Design §10). Loopback WebSocket to the
 
 **Focus now:** desktop Settings depth + mobile thin client. Demo IM parked. Sidebar: **Chat**, **LLM** (Model Provider / Local Model / Routing / Memory), **Connections** (Pair devices / Home Assistant / MQTT / Channels), **Schedules** (hub: Chat / Jobs / Scenes / Household rules / Heartbeat / Histories), **Skills** (skill packs only), **Workflows**, **System**. Profile + Language in the top bar. Approvals Allow/Deny inline in Chat; grants under System → This machine. **LLM → Model Provider** (default) is cloud providers — preferred for agent; Add provider uses Mesh-style presets (MiniMax, Anthropic, OpenAI, DeepSeek, GLM, Qwen, Moonshot, xAI, OpenRouter, plus custom OpenAI-/Anthropic-compatible). **Local Model** guides **llama.cpp** first (built-in default, `:18792` + GGUF setup steps). **Ollama** is optional/collapsed (BYO `:11434`) — Connect is manual; after Connect, boot restores that choice. Never auto-enabled from install alone. Only one engine can be on at a time. **Routing** chooses the pool (Cloud / Local only / Smart Routing). Runtime is **envoy-harness** for every profile (Harness Settings UI hidden for now).
 
+## Managed browser (Oasis)
+
+The builtin `browser` tool uses **Oasis** (`@oasiswww/browser`) as the only managed browser engine — no Chromium, Obscura or Playwright. Oasis supports **macOS arm64** and **Windows x64** only and needs Node's `--experimental-vm-modules`; the Tauri launcher already passes that flag when spawning the daemon.
+
+Enable it under **Connections → Browser** (Owner), keeping the managed engine on Auto/Oasis. The managed profile and its downloads live under the daemon state directory. Desktop builds stage and verify `@oasiswww/browser` plus the platform native package; macOS signing covers the `oasis-*` helpers. Full reference: [`docs/oasis-browser.md`](../../docs/oasis-browser.md).
+
 ## Scripts
 
 ```bash
 pnpm --filter @envoyhome/desktop build          # tsc + frontend bundle (esbuild + qrcode)
-pnpm --filter @envoyhome/desktop test           # unit + Playwright V-UX smoke
-pnpm exec playwright install chromium           # once, for V-UX tests
+pnpm --filter @envoyhome/desktop test           # unit tests
 pnpm --filter @envoyhome/desktop social:dev     # Vite browser UI → http://127.0.0.1:6174
 pnpm --filter @envoyhome/desktop tauri:dev
 pnpm --filter @envoyhome/desktop tauri:build    # macOS .app / .dmg (dev; no staged daemon)

@@ -1,0 +1,7 @@
+(node:35652) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+input @e2 value before 
+typeIntoHandle {"ok":true,"handle":"@e2","kind":"INPUT","name":"Name","navigated":false,"url":"http://127.0.0.1:63299/1021878f-460c-44b0-a181-d5e1640e818a.html","revision":"browser-navigation-1:s26:w3:g3:p2:v0:fhtml:input:8"}
+value after abc
+innerText via evaluate: "Hello world"
+body innerText: "Name \n\nHello world"

@@ -1,5 +1,7 @@
 # Analysis: model scheduling / cron peers
 
+> Historical research snapshot. Engine names retired by the 2026-12-23 Oasis migration may appear; current behavior is defined by the Design and `docs/oasis-browser.md`.
+
 **Status:** 2026-10-19 — refreshed after Scope B (`agentTurn` + authoring accuracy) + peer re-read.  
 **Peers:** OpenClaw (`../openclaw`), HomeClaw (`../HomeClaw`), OpenHuman (`../openhuman`), Hermes-agent (`../hermes-agent`; **`../hermes` is empty** — use hermes-agent).
 

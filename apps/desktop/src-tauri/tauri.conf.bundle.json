@@ -4,8 +4,7 @@
       "resources/daemon/main.mjs",
       "resources/daemon/**/*",
       "resources/node-runtime/**/*",
-      "resources/push/**/*",
-      "resources/obscura/**/*"
+      "resources/push/**/*"
     ]
   }
 }

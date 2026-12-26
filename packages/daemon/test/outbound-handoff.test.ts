@@ -136,7 +136,7 @@ test("V-OUT-23: handoff openUrl https-only + SSRF refuse; choice parks", async (
   );
 });
 
-test("V-OUT-23: propose_handoff tool validates openUrl without Playwright", async () => {
+test("V-OUT-23: propose_handoff tool validates openUrl without a browser engine", async () => {
   const root = await mkdtemp(join(tmpdir(), "eh-handoff-svc-"));
   dirs.push(root);
   const paths = homePaths(root);

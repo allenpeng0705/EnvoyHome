@@ -1,5 +1,7 @@
 # Deep dive: TokenJuice + fleets
 
+> Historical research snapshot. Engine names retired by the 2026-12-23 Oasis migration may appear; current behavior is defined by the Design and `docs/oasis-browser.md`.
+
 **Status:** Non-normative research. Decisions locked in [`../EnvoyHome-Design.md`](../EnvoyHome-Design.md) §19.7 (P2-Q7, P2-Q8).  
 **Peers:** OpenClaw `@openclaw/tokenjuice`; HomeClaw multi-instance / `peer_call`; EnvoyMesh bonds / capability nodes. OpenHuman’s “TokenJuice-class” compression is a related *idea*, not the OpenClaw package.
 

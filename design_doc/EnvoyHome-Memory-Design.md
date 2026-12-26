@@ -19,7 +19,7 @@
 
 | Date | Change |
 |------|--------|
-| 2026-11-27 | **Normative keepers for KnowYou Adapt:** Hybrid simplify of L4′ (Knowledge-RAG §4.7) MUST NOT remove (1) human-editable Markdown/JSON standing, (2) scarce L1/L2 bootstrap, (3) multi-account / LearnQueue seat scope, (4) skill/profile PendingLearn gate, (5) HA/presence taint. **Reject** flat JSONL as sole memory. §2.2 / §2.3 / fitness. |
+| 2026-11-27 | **Normative keepers for KnowYou Adapt:** Hybrid simplify of L4′ (Knowledge-RAG §4.7) MUST NOT remove (1) human-editable Markdown/JSON standing, (2) scarce L1/L2 bootstrap, (3) multi-account / LearnQueue seat scope, (4) skill/profile PendingLearn gate, (5) HA/presence taint. **Reject** flat JSONL as sole memory. Memory Design §2.2 / §2.3 / fitness. |
 | 2026-10-25 | **Knowledge + KnowYou pointer:** Doc KB (L6), KnowYou episodic (L4′), local SQLite hybrid RAG, and Home embed sidecar (`:18793`) are Normative in [`EnvoyHome-Knowledge-RAG-Design.md`](EnvoyHome-Knowledge-RAG-Design.md). §2.2: “eager every-turn deep recall” still rejects unbounded L5 Tree; **bounded** L4′/L6 auto-inject is allowed under that sibling. §4.5 “Not in v1” hybrid/auto-inject superseded for L6/L4′ by Knowledge-RAG phased delivery. §4.1 authority extended: L1>L2>L3>L4′>L6. §15/§16/§18 cross-links + V-KB/V-KY/V-EMB live in the sibling. |
 | 2026-10-18w | **§13 trust:** Member paired turns are `untrusted` (Design §4.1.1 R5 resolved). `owner` = loopback or exclusive-Owner device acting as `ownerAccountId`. `trustedChannel` IM remains `agent`. |
 | 2026-10-18v | **§13 trust derivation:** superseded by `2026-10-18w` for member paired trust. |
@@ -79,7 +79,7 @@ Full matrix: [analysis/peer-memory-systems.md](analysis/peer-memory-systems.md).
 |----------------|-----|
 | Full Memory Tree in core | P2-Q5; ops cost + multi-source scope + inspectability — **not** a claim that OpenHuman dropped theirs |
 | Eager every-turn **unbounded L5 Tree / deep** recall | Latency; escalate later only |
-| **Unbounded** auto-inject of full corpora | Use **budgeted** L4′/L6 blocks only — [`EnvoyHome-Knowledge-RAG-Design.md`](EnvoyHome-Knowledge-RAG-Design.md) §3.6 / §4.5 |
+| **Unbounded** auto-inject of full corpora | Use **budgeted** L4′/L6 blocks only — [`EnvoyHome-Knowledge-RAG-Design.md`](EnvoyHome-Knowledge-RAG-Design.md) Knowledge-RAG §3.6 / §4.5 |
 | Silent auto-fetch into standing | Privacy; Channel/DAG jobs later |
 | TokenJuice as memory | Harness tool_result middleware |
 | Required Cognee/heavy graph / mem0 core | Optional MemoryBackend later; Home owns light SQLite+embed |

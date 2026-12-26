@@ -167,8 +167,16 @@ export function isBlockedHostname(hostname: string): boolean {
     return isBlockedIpv4(...ipv4);
   }
   if (h.includes(":")) {
-    if (h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80")) {
+    if (h === "::" || h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80")) {
       return true;
+    }
+    // IPv4-mapped IPv6 (URL hostnames are canonicalized, e.g. ::ffff:7f00:1)
+    // and IPv4-compatible IPv6 can otherwise hide loopback/LAN/metadata.
+    const mapped = /^(?:::ffff:|::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(h);
+    if (mapped) {
+      const high = parseInt(mapped[1]!, 16);
+      const low = parseInt(mapped[2]!, 16);
+      return isBlockedIpv4((high >>> 8) & 255, high & 255, (low >>> 8) & 255, low & 255);
     }
   }
   return false;

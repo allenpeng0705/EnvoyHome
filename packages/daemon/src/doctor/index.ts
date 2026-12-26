@@ -36,9 +36,9 @@ export async function collectDoctorIssues(
     accounts: AccountStore;
     bindings: BindingStore;
     channels: ChannelService;
-    /** Design §9.5f.1 — warn when browser fallback on but Chromium missing. */
+    /** Design §9.5f.1 — warn when browser fallback on but Oasis missing. */
     webSearch?: WebSearchService | null;
-    /** Design §9.5g — warn when browser control on but Chromium missing. */
+    /** Design §9.5g — warn when browser control on but Oasis missing. */
     browserControl?: BrowserControlService | null;
     /** Design §7.4 accuracy — late-fire + TZ signals. */
     schedules?: {
@@ -213,23 +213,10 @@ export async function collectDoctorIssues(
     const ws = await deps.webSearch.getPublicConfig();
     const needsBrowserSerp = ws.fallback === "browser" || ws.provider === "browser";
     if (needsBrowserSerp) {
-      // Stage E: auto is fine with Obscura OR Chromium; forced engine needs that one.
-      const choice = ws.serpBrowserEngine ?? "auto";
-      const obscuraOk = ws.obscuraRuntime === "ready";
-      const chromeOk = ws.browserRuntime === "ready";
-      const serpOk =
-        choice === "auto"
-          ? obscuraOk || chromeOk
-          : choice === "obscura"
-            ? obscuraOk
-            : chromeOk;
+      // Oasis is the only SERP engine.
+      const serpOk = ws.effectiveSerpBrowserEngine === "oasis";
       if (!serpOk) {
-        const hint =
-          choice === "obscura"
-            ? ws.obscuraInstallHint
-            : choice === "chromium"
-              ? ws.browserInstallHint
-              : `Obscura: ${ws.obscuraInstallHint}; Chromium: ${ws.browserInstallHint}`;
+        const hint = ws.unavailableReason || "Oasis runtime is unavailable";
         issues.push({
           id: "websearch.browser_runtime_missing",
           severity: "warn",
@@ -251,26 +238,13 @@ export async function collectDoctorIssues(
       (bc.defaultProfile === "managed" ||
         (!bc.personalReady && !bc.remoteReady));
     if (needsManaged) {
-      const choice = bc.managedEngine ?? "auto";
-      const obscuraOk = bc.obscuraRuntime === "ready";
-      const chromeOk = bc.browserRuntime === "ready";
-      const managedOk =
-        choice === "auto"
-          ? obscuraOk || chromeOk
-          : choice === "obscura"
-            ? obscuraOk
-            : chromeOk;
+      const managedOk = bc.oasisRuntime === "ready";
       if (!managedOk) {
-        const hint =
-          choice === "obscura"
-            ? bc.obscuraInstallHint
-            : choice === "chromium"
-              ? bc.browserInstallHint
-              : `Obscura: ${bc.obscuraInstallHint}; Chromium: ${bc.browserInstallHint}`;
+        const hint = bc.oasisInstallHint || "Oasis runtime is unavailable";
         issues.push({
           id: "browser.runtime_missing",
           severity: "warn",
-          message: `browser control needs a managed headless engine on the daemon host — ${hint}`,
+          message: `browser control needs Oasis on the daemon host — ${hint}`,
           fixable: false,
         });
       }

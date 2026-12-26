@@ -1,0 +1,3 @@
+title Example Domain
+route hits 2 [ 'https://example.com/', 'https://example.com/s.js' ]
+text This domain is for use in documentation examples without needing permission. Thi

@@ -40,6 +40,20 @@ test("every built-in and smart-home tool has an input and output contract", () =
   assert.ok(homeToolContract("mcp__demo__echo"));
 });
 
+test("browser contract accepts every daemon browser action except apply_form", () => {
+  const actions = [
+    "navigate", "open", "back", "forward", "reload", "snapshot", "find", "diff", "resolve",
+    "scroll", "act", "fill", "wait", "press", "screenshot", "screenshot_diff", "eval", "html",
+    "print", "downloads", "text", "stroke",
+    "stroke_batch", "tabs", "focus", "close", "start", "stop", "doctor", "status",
+    "propose_form", "propose_handoff",
+  ] as const;
+  for (const action of actions) {
+    assert.equal(checkHomeToolArgs("browser", { action }).ok, true, action);
+  }
+  assert.equal(checkHomeToolArgs("browser", { action: "apply_form" }).ok, false);
+});
+
 test("invalid tool args are refused before the tool runs", () => {
   const missing = checkHomeToolArgs("write_file", {});
   assert.equal(missing.ok, false);

@@ -33,7 +33,7 @@ async function boot(): Promise<RunningDaemon> {
 }
 
 test("home:turn-finished and getTranscript carry webGrounding after web_search", async () => {
-  __setEngineReadinessForTests({ obscuraReady: true, chromiumReady: false });
+  __setEngineReadinessForTests({});
   const daemon = await boot();
   const stateDir = daemon.config.stateDir;
 

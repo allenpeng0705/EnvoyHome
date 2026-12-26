@@ -1,0 +1,6 @@
+contexts 1 pages 0
+goto err Error: page.goto: Protocol error (Page.navigate): Network error: Request blocked: Access to private/internal IP address 127.0.0.1 is not allowed
+Call log:
+[2m  - navigating to "http://127.0.0.1:50511
+route hits 1 SSRF URL NOT SEEN
+hits: [ 'http://127.0.0.1:50511/' ]

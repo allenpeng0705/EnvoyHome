@@ -1,5 +1,7 @@
 # Peer harness systems — comparative analysis
 
+> Historical research snapshot. Engine names retired by the 2026-12-23 Oasis migration may appear; current behavior is defined by the Design and `docs/oasis-browser.md`.
+
 **Status:** Research (non-normative). Feeds [`../EnvoyHome-Design.md`](../EnvoyHome-Design.md) §6 and [`../agreed/channels-and-harness.md`](../agreed/channels-and-harness.md).  
 **Peers:** OpenClaw, Hermes Agent, OpenHuman (+ default sibling `../envoy-harness`).  
 **Method:** Extract → fitness for EnvoyHome → adopt / adapt / invent / reject.  

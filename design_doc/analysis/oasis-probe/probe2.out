@@ -1,0 +1,60 @@
+initial rev browser-navigation-1:s73:w1:g1:p1:v0:f bytes 619
+--- SUBTREE from fresh obs ---
+mode subtree root @e3 nodes 5
+SCENE 100x100 mode=subtree root=@e3 url="http://127.0.0.1:58030/774503bd-8de4-4d21-985f-ab85fca7d62b.html" title="Oasis SDL probe 2" rev=browser-navigation-1:s73:w1:g1:p1:v0:f viewport=1000x700 scroll=0,0 doc=1000x1293
+rect=[x,y wxh] 0..100 visual units; @eN=handle; muted/color/bg/bold=visual cues; z:front/z:top-layer=overlay
+FORM @e3 [0,0 100x100]
+  INPUT @e4 [5,2 15x47] "Name" placeholder="Your name"
+  BUTTON @e5 [20,2 6x47] bg:#efefef "Submit"
+  BUTTON @e6 [27,2 6x47] bg:#efefef disabled "Delete"
+  TEXT @e7 [0,58 3x36] "idle"
+
+--- DOCUMENT --- 619 bytes, nodes 7
+SCENE 100x100 mode=document url="http://127.0.0.1:58030/774503bd-8de4-4d21-985f-ab85fca7d62b.html" title="Oasis SDL probe 2" rev=browser-navigation-1:s73:w1:g1:p1:v0:f viewport=1000x700 scroll=0,0 doc=1000x1293
+rect=[x,y wxh] 0..100 visual units; @eN=handle; muted/color/bg/bold=visual cues; z:front/z:top-layer=overlay
+PAGE @e1 [2,2 95x96] clipped "Oasis SDL probe 2"
+  MAIN @e2 [2,2 95x96] clipped
+    FORM @e3 [2,2 95x3]
+      INPUT @e4 [7,2 14x2] "Name" placeholder="Your name"
+      BUTTON @e5 [22,2 6x2] bg:#efefef "Submit"
+      BUTTON @e6 [28,2 5x2] bg:#efefef disabled "Delete"
+      TEXT @e7 [2,4 2x1] "idle"
+
+--- TINY maxBytes 200 ---
+SCENE 100x100 mode=viewport url="http://127.0.0.1:58030/774503bd-8de4-4d21-985f-ab85fca7d62b.html" title="Oasis SDL probe 2" rev=browser-navigation-1:s73:w1:g1:p1:v0:f viewport=1000x700 scroll=0,0 doc=1000x1293
+rect=[x,y wxh] 0..100 visual units; @eN=handle; muted/color/bg/bold=visual cues; z:front/z:top-layer=overlay
+PAGE @e1 [2,3 95x97] clipped "Oasis SDL probe 2"
+  MAIN @e2 [2,3 95x97] clipped
+    FORM @e3 [2,3 95x6]
+      INPUT @e4 [7,4 14x3] "Name" placeholder="Your name"
+      BUTTON @e5 [22,4 6x3] bg:#efefef "Submit"
+      BUTTON @e6 [28,4 5x3] bg:#efefef disabled "Delete"
+      TEXT @e7 [2,7 2x2] "idle"
+
+truncatedNodeCount 0 nodes 7
+button handle @e5 rev browser-navigation-1:s73:w1:g1:p1:v0:f
+--- stale after move --- {"ok":false,"reason":"stale-revision","currentRevisionToken":"browser-navigation-1:s74:w2:g2:p2:v0:f","message":"Target \"@e5\" moved or resized since revision \"browser-navigation-1:s73:w1:g1:p1:v0:f\"; re-observe the scene."}
+--- stale after DOM replacement --- {"ok":false,"reason":"stale-revision","currentRevisionToken":"browser-navigation-1:s78:w3:g3:p3:v0:f","message":"Target \"@e5\" is no longer rendered at revision \"browser-navigation-1:s78:w3:g3:p3:v0:f\"."}
+--- after mutation sketch ---
+SCENE 100x100 mode=viewport url="http://127.0.0.1:58030/774503bd-8de4-4d21-985f-ab85fca7d62b.html" title="Oasis SDL probe 2" rev=browser-navigation-1:s78:w3:g3:p3:v0:f viewport=1000x700 scroll=0,0 doc=1000x1293
+rect=[x,y wxh] 0..100 visual units; @eN=handle; muted/color/bg/bold=visual cues; z:front/z:top-layer=overlay
+PAGE @e1 [2,3 95x97] clipped "Oasis SDL probe 2"
+  MAIN @e2 [2,3 95x97] clipped
+    FORM @e3 [2,3 95x6]
+      INPUT @e4 [7,4 14x3] "Name" placeholder="Your name"
+      BUTTON @e5 [22,4 70x3] bg:#efefef z:front "Submit"
+        overlaps: @e6
+      BUTTON @e6 [60,4 5x3] bg:#efefef z:front disabled occluded "Delete"
+        overlaps: @e5
+      TEXT @e7 [2,7 2x2] "idle"
+
+doc sk: true
+--- diff available --- true false
+--- after navigation ---
+SCENE 100x100 mode=viewport url="http://127.0.0.1:58030/68654d2d-2779-4160-b0a1-f27ae3aab972.html" rev=browser-navigation-2:s20:w1:g1:p1:v0:f viewport=1000x700 scroll=0,0 doc=1000x700
+rect=[x,y wxh] 0..100 visual units; @eN=handle; muted/color/bg/bold=visual cues; z:front/z:top-layer=overlay
+PAGE @e1 [1,3 98x11] "PAGE"
+  HEADING @e2 [1,3 98x5] h1 "Second page"
+  BUTTON @e3 [1,11 3x3] bg:#efefef "Go"
+
+old handle on new page: {"ok":false,"reason":"stale-revision","currentRevisionToken":"browser-navigation-2:s20:w1:g1:p1:v0:f","message":"Scene handle \"@e5\" belongs to a different page generation (\"browser-navigation-1:s74:w2:g2:p2:v0:f\"); current revision is \"browser-navigation-2:s20:w1:g1:p1:v0:f\"."}

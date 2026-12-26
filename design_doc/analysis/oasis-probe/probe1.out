@@ -1,0 +1,58 @@
+AVAILABLE true REV browser-navigation-1:s181:w1:g1:p1:v0:f
+--- SKETCH ---
+SCENE 100x100 mode=viewport url="http://127.0.0.1:57967/4d0f0228-d952-499e-8ced-ae50409ec1f3.html" title="Oasis SDL probe" rev=browser-navigation-1:s181:w1:g1:p1:v0:f viewport=1000x700 scroll=0,0 doc=1000x1328
+rect=[x,y wxh] 0..100 visual units; @eN=handle; muted/color/bg/bold=visual cues; z:front/z:top-layer=overlay
+PAGE @e1 [2,3 72x97] clipped "Oasis SDL probe"
+  HEADER @e2 [2,3 72x13] "Oasis SDL probe"
+    HEADING @e3 [2,3 72x6] h1 size:32px "Oasis SDL probe"
+    NAV @e4 [2,13 72x3]
+      LINK @e5 [2,13 4x3] color:#0000ee "Docs" href="/docs"
+      LINK @e6 [6,13 5x3] color:#0000ee "Pricing" href="/pricing"
+  MAIN @e7 [2,16 72x84] clipped "Alpha"
+    FORM @e8 [2,16 72x9]
+      INPUT @e9 [7,19 14x3] "Name" val="Ada"
+      SELECT @e10 [25,19 5x3] "Plan Free Pro Team" val="Free" options=["Free","Pro","Team"]
+      CHECKBOX @e11 [31,19 1x2] checked "I agree"
+      TEXTAREA @e12 [43,16 17x5] "Notes"
+      BUTTON @e13 [60,19 6x3] bg:#efefef "Submit"
+      BUTTON @e14 [67,19 5x3] bg:#efefef disabled "Delete"
+      TEXT @e15 [2,23 2x2] "idle"
+    SECTION @e16 [2,25 72x19] "Order test"
+      GROUP @e17 [53,25 22x19] "Alpha"
+        HEADING @e18 [54,29 20x5] h2 size:24px "Alpha"
+        TEXT @e19 [54,37 20x3] "first visual"
+      GROUP @e20 [28,25 22x19] "Beta"
+        HEADING @e21 [29,29 20x5] h2 size:24px "Beta"
+        TEXT @e22 [29,37 20x3] "second visual"
+  TEXT @e23 [3,93 17x2] "Cookie banner covering"
+OFFSCREEN below: HEADING "Far below heading"
+
+--- SNAPSHOT STATS ---
+nodes 23 truncatedNodeCount 0
+orderDivergence null
+offscreenSummary {"above":[],"below":["HEADING \"Far below heading\""],"left":[],"right":[]}
+{"handle":"@e5","kind":"LINK","name":"Docs","rect":{"x":2,"y":13,"w":4,"h":3},"cssRect":{"x":24,"y":92.24,"w":36.45,"h":18},"visibility":"visible","state":{"focusable":true,"href":"/docs"},"child":[],"overlaps":[]}
+{"handle":"@e6","kind":"LINK","name":"Pricing","rect":{"x":6,"y":13,"w":5,"h":3},"cssRect":{"x":64.9,"y":92.24,"w":48.91,"h":18},"visibility":"visible","state":{"focusable":true,"href":"/pricing"},"child":[],"overlaps":[]}
+{"handle":"@e9","kind":"INPUT","name":"Name","rect":{"x":7,"y":19,"w":14,"h":3},"cssRect":{"x":71.13,"y":133.63,"w":140.6,"h":21},"visibility":"visible","state":{"focusable":true,"inputType":"text","value":"Ada","placeholder":"Your name"},"child":[],"overlaps":[]}
+{"handle":"@e10","kind":"SELECT","name":"Plan Free Pro Team","rect":{"x":25,"y":19,"w":5,"h":3},"cssRect":{"x":252.64,"y":134.63,"w":51,"h":19},"visibility":"visible","state":{"focusable":true,"value":"Free","options":["Free","Pro","Team"]},"child":[],"overlaps":[]}
+{"handle":"@e11","kind":"CHECKBOX","name":"I agree","rect":{"x":31,"y":19,"w":1,"h":2},"cssRect":{"x":312.09,"y":135.63,"w":13,"h":13},"visibility":"visible","state":{"focusable":true,"checked":true},"child":[],"overlaps":[]}
+{"handle":"@e12","kind":"TEXTAREA","name":"Notes","rect":{"x":43,"y":16,"w":17,"h":5},"cssRect":{"x":433.03,"y":112.63,"w":166.03,"h":36},"visibility":"visible","state":{"focusable":true,"inputType":"textarea","placeholder":"Notes"},"child":[],"overlaps":[]}
+{"handle":"@e13","kind":"BUTTON","name":"Submit","rect":{"x":60,"y":19,"w":6,"h":3},"cssRect":{"x":603.5,"y":133.63,"w":57.5,"h":21},"visibility":"visible","state":{"focusable":true},"child":[],"overlaps":[]}
+{"handle":"@e14","kind":"BUTTON","name":"Delete","rect":{"x":67,"y":19,"w":5,"h":3},"cssRect":{"x":665.44,"y":133.63,"w":54.54,"h":21},"visibility":"visible","state":{"disabled":true},"child":[],"overlaps":[]}
+--- FIND ---
+{"available":true,"revision":"browser-navigation-1:s181:w1:g1:p1:v0:f","url":"http://127.0.0.1:57967/4d0f0228-d952-499e-8ced-ae50409ec1f3.html","totalMatches":1,"matches":[{"handle":"@e13","kind":"BUTTON","name":"Submit","text":"Submit","visual":{"bg":"#efefef"},"cssRect":{"x":603.5,"y":133.63,"w":57.5,"h":21},"visibleInViewport":true,"scrollTargetY":0}]}
+--- RESOLVE ---
+{"ok":true,"handle":"@e13","sourceId":"html:button:47","kind":"BUTTON","name":"Submit","cssRect":{"x":603.5,"y":133.63,"w":57.5,"h":21},"clippedCssRect":{"x":603.5,"y":133.63,"w":57.5,"h":21},"documentPoint":{"x":632.25,"y":144.13},"viewportPoint":{"x":632.25,"y":144.13},"visible":true,"occluded":false,"provenance":{"pageGeneration":"browser-navigation-1","acceptedSourceRevision":181,"actorWorldRevision":1,"sceneRevision":1,"presentationRevision":1,"revisionToken":"browser-navigation-1:s181:w1:g1:p1:v0:f"}}
+--- CLICK ---
+{"ok":true,"handle":"@e13","kind":"BUTTON","name":"Submit","button":0,"clickCount":1,"clickedPoint":{"x":632.25,"y":144.13},"navigated":false,"url":"http://127.0.0.1:57967/4d0f0228-d952-499e-8ced-ae50409ec1f3.html","revision":"browser-navigation-1:s184:w2:g2:p2:v0:fhtml:button:47"}
+--- DIFF after click ---
+available true baselineMissing false
+DIFF rev=browser-navigation-1:s181:w1:g1:p1:v0:f->browser-navigation-1:s184:w2:g2:p2:v0:fhtml:button:47 url="http://127.0.0.1:57967/4d0f0228-d952-499e-8ced-ae50409ec1f3.html"
+FOCUS none -> @e13
++ TEXT @e15 [2,23 19x2] "submitted undefined / free"
+~ BUTTON @e13 "Submit" focused
+- TEXT "idle"
+
+--- STALE CLICK ---
+{"ok":true,"handle":"@e13","kind":"BUTTON","name":"Submit","button":0,"clickCount":1,"clickedPoint":{"x":632.25,"y":144.13},"navigated":false,"url":"http://127.0.0.1:57967/4d0f0228-d952-499e-8ced-ae50409ec1f3.html","revision":"browser-navigation-1:s187:w3:g3:p3:v0:fhtml:button:47"}
+--- SUBTREE ---

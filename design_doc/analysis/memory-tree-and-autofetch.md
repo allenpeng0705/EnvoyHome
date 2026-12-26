@@ -1,5 +1,7 @@
 # Deep dive: Memory Tree + auto-fetch
 
+> Historical research snapshot. Engine names retired by the 2026-12-23 Oasis migration may appear; current behavior is defined by the Design and `docs/oasis-browser.md`.
+
 **Status:** Non-normative research. Decisions locked in [`../EnvoyHome-Design.md`](../EnvoyHome-Design.md) §19.7 (P2-Q5, P2-Q6).  
 **Peers:** OpenHuman Memory Tree / integration sync; OpenClaw active-memory (pre-turn recall cousin).
 

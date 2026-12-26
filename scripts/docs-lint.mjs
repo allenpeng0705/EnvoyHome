@@ -68,13 +68,23 @@ const docs = Object.fromEntries(
     return [k, { path: p, text, secs: sections(text) }];
   }),
 );
+// Knowledge-RAG is a separate design volume: referenced from the three main docs
+// but not part of the ID/count parity checks below.
+const knowledgePath = "design_doc/EnvoyHome-Knowledge-RAG-Design.md";
+const refDocs = {
+  ...docs,
+  "Knowledge-RAG": (() => {
+    const text = readFileSync(join(ROOT, knowledgePath), "utf8");
+    return { path: knowledgePath, text, secs: sections(text) };
+  })(),
+};
 
 /* ---------------------------------------------------------------- 1 & 2: refs */
 // A reference may name its document (`Design §4.3`) or inherit one mentioned
 // earlier on the same line (`Design §8.3, §19.4`) — the docs use both. A bare
 // `§N` with nothing to inherit resolves inside the file it appears in.
 // `GuideBook §36` and other externals are not ours to resolve.
-const refRe = /(GuideBook|guidebook|Design|Memory Design|Plan)?\s*§\s*(\d+(?:\.\d+)*|[ABC](?:\.\d+)?)/g;
+const refRe = /(GuideBook|guidebook|Knowledge-RAG|Design|Memory Design|Plan)?\s*§\s*(\d+(?:\.\d+)*|[ABC](?:\.\d+)?)(?![A-Za-z0-9_])/g;
 const appendixRe = /(Design|Memory Design|Plan)\s+Appendix\s+([ABC])(?:\.(\d+))?/g;
 
 for (const [name, d] of Object.entries(docs)) {
@@ -92,9 +102,9 @@ for (const [name, d] of Object.entries(docs)) {
       // Appendices are document-local: `Design Appendix A.9` is written with
       // the word "Appendix", so a bare `§C.1` always means this file.
       const isAppendix = /^[ABC](\.\d+)?$/.test(m[2]);
-      const target = DOCS[m[1]] ? m[1] : isAppendix ? name : continuesList ? lastDoc : name;
-      if (DOCS[m[1]]) lastDoc = m[1];
-      if (!docs[target].secs.has(m[2])) {
+      const target = refDocs[m[1]] ? m[1] : isAppendix ? name : continuesList ? lastDoc : name;
+      if (refDocs[m[1]]) lastDoc = m[1];
+      if (!refDocs[target].secs.has(m[2])) {
         fail("ref", `${at}: "${m[0].trim()}" → ${target} has no section ${m[2]}`);
       }
       prevEnd = m.index + m[0].length;
@@ -209,12 +219,12 @@ for (let n = 1; n <= rules; n++) {
 
 // Section 10.1 screens and 10.2 flows, and the prose that counts them.
 const sec101 = docs.Design.text.split(/^### 10\.1/m)[1]?.split(/^### /m)[0] ?? "";
-const screens = countOf(sec101, /^\|\s*`[a-z][a-z.-]*`\s*\|/gm);
-if (screens !== 15) fail("count", `Design §10.1: ${screens} screen rows, expected 15`);
+const screens = countOf(sec101, /^\|\s*`[a-zA-Z][a-zA-Z.-]*`\s*\|/gm);
+if (screens !== 10) fail("count", `Design §10.1: ${screens} screen rows, expected 10`);
 
 const sec102 = docs.Design.text.split(/^### 10\.2/m)[1]?.split(/^### /m)[0] ?? "";
 const flows = countOf(sec102, /^\d+\.\s+\*\*/gm);
-if (flows !== 8) fail("count", `Design §10.2: ${flows} flows, expected 8`);
+if (flows !== 10) fail("count", `Design §10.2: ${flows} flows, expected 10`);
 
 // Stated counts must match. These three drifted apart twice.
 if (/\bseven\b[^.]{0,40}critical flows/i.test(docs.Design.text)) {

@@ -48,6 +48,7 @@ EnvoyHome 是 [EnvoyMesh](https://github.com/allenpeng0705/EnvoyMesh) 应用族�
 ## 目录
 
 - [能做什么？](#能做什么)
+- [托管浏览器引擎：Oasis](#托管浏览器引擎oasis)
 - [工作原理](#工作原理)
 - [在 Envoy 应用族中的位置](#在-envoy-应用族中的位置)
 - [快速开始](#快速开始)
@@ -82,6 +83,22 @@ EnvoyHome 是 [EnvoyMesh](https://github.com/allenpeng0705/EnvoyMesh) 应用族�
 - **会话与助手** — `message` / 会话工具 / `task` / `spawn_helper`
 - **Owner MCP** — 测试成功且启用的服务器以 `mcp__…` 进入目录
 - **智能家居（可选）** — 频道就绪时的 `ha_*` / `mqtt_*`
+
+### 托管浏览器引擎：Oasis
+
+内置 `browser` 工具现在通过 **Oasis** 的 Node SDK 运行——托管的 Chromium、Obscura 与 Playwright 已不再使用。`@oasiswww/browser` 是 `packages/daemon` 的精确版本依赖，pnpm 会安装对应平台的 native 可选包。
+
+- **平台：** 仅支持 macOS Apple Silicon（arm64）与 Windows x64。
+- **Node：** 需 ≥ 22 且带 `--experimental-vm-modules`。`pnpm run node:dev` 与 Tauri 启动器已自动传入；若直接启动编译后的 daemon，需自行加上该参数。
+- **启用：** 设置 → **连接 → 浏览器** → 启用浏览器控制；托管引擎选 `Auto` 或 `Oasis`。托管档案隔离存储在 daemon 状态目录。
+- **动作：** `navigate`、`open`、`snapshot`、`find`、`scroll`、`act`（`click` / `type` / `select` / `drag` / `hover`）、`text`、`wait`、`press`、`screenshot`、`print`、`downloads`、`stroke`、`stroke_batch`、`tabs`、`focus`、`close`、`propose_form`、`apply_form`、`propose_handoff`、`start`、`stop`、`status`、`doctor`。快照包含 Oasis SDL（`sketch`）与语义场景元数据；`find` 搜索场景；`screenshot {ref}` 按 handle 精准裁剪；`act` 返回场景 diff。
+- **表单与文件：** 动态表单卡片支持 text / select / checkbox / file 字段；`downloads` 可列出已完成下载，并按 id 读取截断后的文本。
+- **已知临时缺口：** 逐请求 SSRF 拦截尚待 Oasis 厂商支持；目前仅保留初始 URL 与最终 URL 检查。
+- **不属于 Oasis：** `personal` / `remote` 提升档案连接真实 Chrome CDP 端点，不走 Oasis。
+
+完整设置、动作说明、限制、打包与升级步骤见 [`docs/oasis-browser.md`](docs/oasis-browser.md)。
+
+更新已固定的 Oasis SDK：`pnpm oasis:update <version>`（或 `pnpm oasis:update --latest`）。
 
 ### 产品面
 
@@ -269,6 +286,7 @@ EnvoyHome/
 ## 更多阅读
 
 - **从这里开始：** [`QuickStart.md`](QuickStart.md)
+- **浏览器引擎：** [`docs/oasis-browser.md`](docs/oasis-browser.md)
 - **图示：** [`docs/screens/`](docs/screens/)（标识 · 架构 · 应用族）
 - **Harness：** [envoy-harness](https://github.com/allenpeng0705/envoy-harness)
 - **智能家居（可选）：** [`docs/smart-home.md`](docs/smart-home.md) · HA · MQTT · [实地清单](docs/smart-home-live-checklist.md)

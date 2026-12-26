@@ -1,5 +1,7 @@
 # Cross-agent synthesis
 
+> Historical research snapshot. Engine names retired by the 2026-12-23 Oasis migration may appear; current behavior is defined by the Design and `docs/oasis-browser.md`.
+
 **Status:** Working draft — canonical fitness table lives in [`../EnvoyHome-Design.md`](../EnvoyHome-Design.md) §13. Update that file first.
 
 ## Method

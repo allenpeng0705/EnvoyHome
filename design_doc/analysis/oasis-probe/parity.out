@@ -1,0 +1,74 @@
+== methods ==
+proto methods: browser,page,url,title,revision,open,loadHtml,html,evaluate,wait,waitForSelector,waitForScript,resolveSceneHandle,back,forward,reload,observeSpatialScene,diffSpatialScene,findInScene,clickHandle,typeIntoHandle,fillForm,pressKey,scroll,setInputFiles,listDownloads,renderPdf,writeViewportPdf,renderPdfTimeline,writePdfTimeline,renderPng,writeViewportPng,show,hide,close
+own keys: close
+typeof route/evaluate/goto/waitForLoadState: undefined function undefined undefined
+
+== basics ==
+url http://127.0.0.1:61475/ | title Parity Page
+UA EnvoyProbe/1.0
+viewport 1000x700 colorScheme true
+
+== evaluate ==
+eval 1+1 -> 2
+eval async -> 7
+eval typeof document -> object
+html() includes form: true
+
+== waitForSelector (late button at 900ms) ==
+waitForSelector ok in ms 892
+late text Late
+waitForScript ok
+waitForLoadState type undefined waitForNavigation type undefined
+
+== observe / find ==
+sketch bytes 877 nodes 12
+find Late matches 1 @e10
+file input node { h: '@e7', type: 'file', name: 'Upload' }
+
+== setInputFiles ==
+setInputFiles result {"ok":true,"handle":"@e7","kind":"INPUT","name":"Upload","count":1,"files":["upload.txt"],"url":"http://127.0.0.1:61475/","revision":"browser-navigation-1:s114:w2:g2:p1:v0:f"}
+file name in DOM upload.txt
+
+== fillForm (name + notes) ==
+nodes: INPUT:@e4:Name | SELECT:@e5:Color Red Green | INPUT:@e7:Upload | TEXTAREA:@e8:notes | BUTTON:@e9:Go | BUTTON:@e10:Late
+handles @e4 @e8
+fillForm result {"ok":true,"filledCount":2,"fields":[{"handle":"@e4","kind":"INPUT","name":"Name"},{"handle":"@e8","kind":"TEXTAREA","name":"notes"}],"navigated":false,"url":"http://127.0.0.1:61475/","revision":"browser-navigation-1:s114:w6:g6:p2:v0:fhtml:textarea:33"}
+values Ada|hello
+
+== clickHandle ==
+click result {"ok":true,"handle":"@e9","kind":"BUTTON","name":"Go","button":0,"clickCount":1,"clickedPoint":{"x":604.36,"y":111.38},"navigated":false,"url":"http://127.0.0.1:61475/","revision":"browser-navigation-1:s117:w7:g7:p3:v0:fhtml:button:35"}
+title after Clicked!
+
+== scroll ==
+scroll result {"scroll":{"x":0,"y":600},"documentExtent":{"width":1000,"height":2235},"viewport":{"width":1000,"height":700},"revision":"browser-navigation-1:s117:w8:g8:p4:v1:fhtml:button:35"}
+
+== pressKey ==
+pressKey result {"ok":true,"key":"Tab","code":"Tab","repeat":1,"navigated":false,"url":"http://127.0.0.1:61475/","revision":"browser-navigation-1:s117:w10:g10:p6:v2:fhtml:runtime:0:button"}
+
+== screenshot ==
+png bytes 22532
+crop bytes 1055 handle @e2
+fullDocument png bytes 54258
+
+== navigation link -> next -> back ==
+click next {"ok":true,"handle":"@e12","kind":"LINK","name":"next page","button":0,"clickCount":1,"clickedPoint":{"x":38.88,"y":201.88},"navigated":true,"url":"http://127.0.0.1:61475/next","revision":"browser-navigation-2:s22:w1:g1:p1:v0:f"}
+url now http://127.0.0.1:61475/next title Next page
+back -> http://127.0.0.1:61475/ Clicked!
+
+== download ==
+dl handle @e11
+click dl {"ok":true,"handle":"@e11","kind":"LINK","name":"download file","button":0,"clickCount":1,"clickedPoint":{"x":51.78,"y":167.88},"navigated":false,"url":"http://127.0.0.1:61475/","revision":"browser-navigation-1:s117:w11:g11:p7:v2:fhtml:a:42","downloads":[{"id":"download-1","url":"http://127.0.0.1:61
+downloads [
+  {
+    name: 'sample.txt',
+    state: 'completed',
+    bytes: 13,
+    saved: '/tmp/oasis-deep/sdk-parity/downloads/sample.txt'
+  }
+]
+download content: download body
+
+== persistence ==
+set localStorage/cookie
+reopen localStorage: kept
+reopen cookie: 

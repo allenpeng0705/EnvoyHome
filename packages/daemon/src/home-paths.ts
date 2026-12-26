@@ -49,11 +49,6 @@ export interface HomePaths {
   readonly libreOfficeRuntimeDir: string;
   readonly libreOfficeDownloadsDir: string;
   readonly libreOfficeInstallJson: string;
-  /** Managed Obscura runtime (Design §9.5f Stage D). */
-  readonly obscuraDir: string;
-  readonly obscuraRuntimeDir: string;
-  readonly obscuraDownloadsDir: string;
-  readonly obscuraInstallJson: string;
   /** Managed DuckDB / local SQL runtime (Design §9.5k / P2-S). */
   readonly localSqlDir: string;
   readonly localSqlRuntimeDir: string;
@@ -115,10 +110,6 @@ export function homePaths(stateDir: string): HomePaths {
     libreOfficeRuntimeDir: join(stateDir, "libreoffice", "runtime"),
     libreOfficeDownloadsDir: join(stateDir, "libreoffice", "downloads"),
     libreOfficeInstallJson: join(stateDir, "libreoffice", "install.json"),
-    obscuraDir: join(stateDir, "obscura"),
-    obscuraRuntimeDir: join(stateDir, "obscura", "runtime"),
-    obscuraDownloadsDir: join(stateDir, "obscura", "downloads"),
-    obscuraInstallJson: join(stateDir, "obscura", "install.json"),
     localSqlDir: join(stateDir, "localsql"),
     localSqlRuntimeDir: join(stateDir, "localsql", "runtime"),
     localSqlDownloadsDir: join(stateDir, "localsql", "downloads"),

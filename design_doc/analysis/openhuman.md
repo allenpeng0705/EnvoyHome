@@ -1,5 +1,7 @@
 # Analysis: OpenHuman (TinyHumans)
 
+> Historical research snapshot. Engine names retired by the 2026-12-23 Oasis migration may appear; current behavior is defined by the Design and `docs/oasis-browser.md`.
+
 **Status:** Re-verified against the local checkout on 2026-10-08 — this supersedes the earlier
 doc-scraped version, which described a "v2 CortexDB" migration that is **not present in
 `../openhuman` v0.57.52**.  

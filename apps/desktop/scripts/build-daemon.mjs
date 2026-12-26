@@ -310,9 +310,6 @@ function walkDeps(pkg, dest, seen, missing, prefer, parentDir) {
 
 function materializeNodeModules(metafile, out) {
   const names = new Set(externalPackages(metafile));
-  // Dynamic `import("playwright")` must always ship beside the packaged daemon
-  // (Chromium browsers stay Owner opt-in; the npm driver is required).
-  names.add("playwright");
   const dest = join(out, "node_modules");
   mkdirSync(dest, { recursive: true });
   const seen = new Set();
@@ -337,4 +334,17 @@ function materializeNodeModules(metafile, out) {
   console.log(`daemon node_modules: ${seen.size} packages beside the bundle`);
 }
 
-if (packaged) materializeNodeModules(result.metafile, outDir);
+if (packaged) {
+  materializeNodeModules(result.metafile, outDir);
+
+  // Packaged installs have no repository checkout, so ship the sample skills
+  // (including the Oasis-adapted browser skills) beside the daemon bundle.
+  const skillsSrc = join(repoRoot, "packages", "daemon", "skills-samples");
+  const skillsOut = join(outDir, "skills-samples");
+  if (!existsSync(join(skillsSrc, "browser-automation", "SKILL.md"))) {
+    console.error("daemon package: browser-automation skill sample is missing from the checkout.");
+    process.exit(1);
+  }
+  cpSync(skillsSrc, skillsOut, { recursive: true });
+  console.log("daemon skills-samples: bundled with the daemon");
+}
