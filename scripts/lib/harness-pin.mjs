@@ -38,10 +38,16 @@ function firstLine(text) {
   );
 }
 
+const GIT_PIPE = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true };
+
 function git(dest, args) {
   const result = spawnSync("git", ["-C", dest, ...args], { encoding: "utf8" });
   if (result.error) throw new Error(`git ${args.join(" ")} failed to start: ${result.error.message}`);
   return result;
+}
+
+function gitPipe(dest, args) {
+  return spawnSync("git", ["-C", dest, ...args], GIT_PIPE);
 }
 
 function must(dest, args) {
@@ -116,17 +122,91 @@ export function readHarnessHead(dest) {
   return undefined;
 }
 
+function harnessMonorepoMarker(dest) {
+  return path.join(dest, "packages", "envoy-harness", "package.json");
+}
+
+function commitPresentLocally(dest, commit) {
+  return gitPipe(dest, ["cat-file", "-e", `${commit}^{commit}`]).status === 0;
+}
+
+function ensureOriginRemote(dest, url) {
+  const remotes = (gitPipe(dest, ["remote"]).stdout ?? "").trim().split(/\s+/).filter(Boolean);
+  if (!remotes.includes("origin")) {
+    must(dest, ["remote", "add", "origin", url]);
+    return;
+  }
+  const current = (gitPipe(dest, ["remote", "get-url", "origin"]).stdout ?? "").trim();
+  if (current !== url) {
+    must(dest, ["remote", "set-url", "origin", url]);
+  }
+}
+
+/** Restore upstream so VS Code / GitHub Desktop do not show "Publish branch" after packaging. */
+function trySetUpstreamBranch(dest, branch) {
+  const remoteRef = `refs/remotes/origin/${branch}`;
+  if (gitPipe(dest, ["rev-parse", "--verify", remoteRef]).status !== 0) {
+    git(dest, [
+      "fetch",
+      "origin",
+      `refs/heads/${branch}:refs/remotes/origin/${branch}`,
+      "--depth",
+      "1",
+    ]);
+  }
+  if (gitPipe(dest, ["rev-parse", "--verify", remoteRef]).status === 0) {
+    git(dest, ["branch", "--set-upstream-to", `origin/${branch}`, branch]);
+  }
+}
+
+/**
+ * Move an existing clone to `commit` without `rmSync` + `git init` (preserves a normal sibling).
+ *
+ * @returns {{ commit: string; branch: string } | null} null → caller may destroy-recreate
+ */
+export function trySyncHarnessInPlace(dest, url, commit, branch) {
+  if (!existsSync(path.join(dest, ".git"))) return null;
+  if (!existsSync(harnessMonorepoMarker(dest))) return null;
+  if (!readHarnessHead(dest)) return null;
+
+  ensureOriginRemote(dest, url);
+
+  if (!commitPresentLocally(dest, commit)) {
+    const shallow = git(dest, ["fetch", "--depth", "1", "origin", commit]);
+    if (shallow.status !== 0) {
+      const full = git(dest, ["fetch", "origin"]);
+      if (full.status !== 0) return null;
+    }
+    if (!commitPresentLocally(dest, commit)) return null;
+  }
+
+  must(dest, ["checkout", "-B", branch, "--force", commit]);
+  trySetUpstreamBranch(dest, branch);
+
+  const head = readHarnessHead(dest);
+  if (head !== commit) return null;
+  const onBranch = (gitPipe(dest, ["rev-parse", "--abbrev-ref", "HEAD"]).stdout ?? "").trim();
+  if (onBranch !== branch) return null;
+  return { commit: head, branch };
+}
+
 /**
  * Use local ../envoy-harness when it is already at `commit` (no network).
- * Otherwise fall back to {@link checkoutHarnessCommit}.
+ * Prefer {@link trySyncHarnessInPlace} before {@link checkoutHarnessCommit} (destructive).
  */
 export function ensureHarnessAtCommit({ dest, url, commit, branch }) {
-  const pkgMarker = path.join(dest, "packages", "envoy-harness", "package.json");
+  const br = (branch ?? (process.env.ENVOYHOME_PEER_BRANCH ?? "main").trim()) || "main";
+  const pkgMarker = harnessMonorepoMarker(dest);
   const head = readHarnessHead(dest);
   if (head === commit && existsSync(pkgMarker)) {
-    return { commit: head, branch: branch ?? "main", skipped: true };
+    return { commit: head, branch: br, skipped: true };
   }
-  return { ...checkoutHarnessCommit({ dest, url, commit, branch }), skipped: false };
+  const forceDestroy = process.env.ENVOYHOME_HARNESS_DESTROY_SIBLING === "1";
+  if (!forceDestroy) {
+    const synced = trySyncHarnessInPlace(dest, url, commit, br);
+    if (synced) return { ...synced, skipped: false, inPlace: true };
+  }
+  return { ...checkoutHarnessCommit({ dest, url, commit, branch: br }), skipped: false, inPlace: false };
 }
 
 /**
@@ -183,5 +263,6 @@ export function checkoutHarnessCommit({
       `Envoy Harness checkout is on '${onBranch || "(detached)"}', expected branch '${branch}' for peers:check.`,
     );
   }
+  trySetUpstreamBranch(dest, branch);
   return { commit: head, branch };
 }

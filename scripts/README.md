@@ -67,7 +67,13 @@ Manual peers (optional): `pnpm peers:fetch` / `pnpm peers:check`.
 
 Edit `scripts/envoy-harness.pin` (full 40-char sha) to bump the harness shipped
 inside the daemon. Overrides: `ENVOY_HARNESS_DIR`, `ENVOY_HARNESS_COMMIT`,
-`ENVOYHOME_HARNESS_FORCE_PIN=1` (destructive replace of `../envoy-harness`).
+`ENVOYHOME_HARNESS_FORCE_PIN=1` (re-sync `../envoy-harness` to the pin even when HEAD matches).
+
+Packaging **updates `../envoy-harness` in place** (`git fetch` + `checkout -B main`) when
+possible so your normal clone keeps `origin/main` tracking. The old **delete + `git init`**
+path runs only when in-place sync fails, or when `ENVOYHOME_HARNESS_DESTROY_SIBLING=1`.
+For day-to-day harness development beside EnvoyHome, use a separate tree via
+`ENVOY_HARNESS_DIR` so desktop builds never touch your working branch.
 
 Bump checklist (the pin is the *only* ship handle — `@envoymesh/envoy-harness`
 is not on npm; package `version` is informational only):
