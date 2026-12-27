@@ -68,7 +68,8 @@ export function resolveLatestHarnessCommitForPack(env = process.env, spawn = spa
       return {
         commit: sibling,
         from: `../envoy-harness @ ${sibling.slice(0, 12)}… (offline; ls-remote failed)`,
-        source: "latest",
+        /** Not a remote "latest" — do not force re-fetch in stage-desktop-bundle. */
+        source: "sibling",
       };
     }
     const pin = readHarnessCommit(env);

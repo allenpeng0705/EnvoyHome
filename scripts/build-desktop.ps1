@@ -136,6 +136,11 @@ if ($harnessUpdate -ne "0") {
   if ($harnessUpdate -eq "latest" -or $harnessUpdate -eq "1") { $harnessArgs += "--latest" } else { $harnessArgs += $harnessUpdate }
   node (Join-Path $Root "scripts\update-harness-pin.mjs") @harnessArgs
   if ($LASTEXITCODE -ne 0) {
+    Write-Host ""
+    Write-Host "GitHub unreachable? Offline build:" -ForegroundColor Yellow
+    Write-Host '  $env:ENVOYHOME_HARNESS_UPDATE = "0"'
+    Write-Host "  Ensure ..\envoy-harness matches scripts\envoy-harness.pin (git rev-parse HEAD)."
+    Write-Host "  Then re-run .\scripts\build-desktop.ps1"
     Write-Error "harness pin update failed (see messages above)."
     exit $LASTEXITCODE
   }

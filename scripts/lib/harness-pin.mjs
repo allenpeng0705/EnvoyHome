@@ -13,6 +13,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -97,6 +98,35 @@ export function resolveHarnessTreeCommit(harnessRoot, env = process.env) {
     // not a git checkout — use pin env
   }
   return readHarnessCommit(env).commit;
+}
+
+/** @returns {string | undefined} full SHA at HEAD when `dest` is a git checkout */
+export function readHarnessHead(dest) {
+  try {
+    const result = spawnSync("git", ["-C", dest, "rev-parse", "HEAD"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    const head = (result.stdout ?? "").trim();
+    if (result.status === 0 && FULL_COMMIT.test(head)) return head;
+  } catch {
+    /* ignore */
+  }
+  return undefined;
+}
+
+/**
+ * Use local ../envoy-harness when it is already at `commit` (no network).
+ * Otherwise fall back to {@link checkoutHarnessCommit}.
+ */
+export function ensureHarnessAtCommit({ dest, url, commit, branch }) {
+  const pkgMarker = path.join(dest, "packages", "envoy-harness", "package.json");
+  const head = readHarnessHead(dest);
+  if (head === commit && existsSync(pkgMarker)) {
+    return { commit: head, branch: branch ?? "main", skipped: true };
+  }
+  return { ...checkoutHarnessCommit({ dest, url, commit, branch }), skipped: false };
 }
 
 /**

@@ -43,7 +43,7 @@ import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 
 import {
-  checkoutHarnessCommit,
+  ensureHarnessAtCommit,
   DEFAULT_HARNESS_REPO_URL,
   HARNESS_PIN_FILE,
   readHarnessCommit,
@@ -260,7 +260,8 @@ function ensureHarnessCheckout() {
   const pin = applyPackHarnessPin();
 
   const forcePin =
-    process.env.ENVOYHOME_HARNESS_FORCE_PIN === "1" || pin.source === "latest";
+    process.env.ENVOYHOME_HARNESS_FORCE_PIN === "1" ||
+    (pin.source === "latest" && !pin.from.includes("offline"));
   const siblingOk = existsSync(path.join(sibling, pkgRel));
   let head = "";
   if (siblingOk) {
@@ -288,7 +289,15 @@ function ensureHarnessCheckout() {
     );
   }
   try {
-    checkoutHarnessCommit({ dest: sibling, url: harnessUrl, commit: pin.commit });
+    const checked = ensureHarnessAtCommit({
+      dest: sibling,
+      url: harnessUrl,
+      commit: pin.commit,
+    });
+    if (checked.skipped) {
+      say(`  ✓ envoy-harness @ ${pin.commit.slice(0, 12)}… (local checkout; no fetch)`);
+      return sibling;
+    }
   } catch (error) {
     fail(error instanceof Error ? error.message : String(error));
   }

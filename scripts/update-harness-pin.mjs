@@ -16,7 +16,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { checkoutHarnessCommit, DEFAULT_HARNESS_REPO_URL, HARNESS_PIN_FILE, repoRoot } from "./lib/harness-pin.mjs";
+import {
+  ensureHarnessAtCommit,
+  DEFAULT_HARNESS_REPO_URL,
+  HARNESS_PIN_FILE,
+  readHarnessHead,
+  repoRoot,
+} from "./lib/harness-pin.mjs";
 import {
   latestHarnessCommit,
   resolveLatestHarnessCommitForPack,
@@ -108,14 +114,24 @@ console.log("  Oasis @oasiswww/* versions are defined in that harness commit —
 
 if (!dryRun) {
   writeFileSync(HARNESS_PIN_FILE, `${commit}\n`, "utf8");
+  const already = readHarnessHead(siblingHarness) === commit;
   try {
-    checkoutHarnessCommit({ dest: siblingHarness, url: harnessUrl, commit });
-    console.log(`harness:update: checked out ../envoy-harness @ ${commit.slice(0, 12)}…`);
+    const result = ensureHarnessAtCommit({ dest: siblingHarness, url: harnessUrl, commit });
+    if (result.skipped || already) {
+      console.log(
+        `harness:update: ../envoy-harness already @ ${commit.slice(0, 12)}… (skipping network checkout)`,
+      );
+    } else {
+      console.log(`harness:update: checked out ../envoy-harness @ ${commit.slice(0, 12)}…`);
+    }
   } catch (err) {
     console.error(
       `harness:update: could not check out ../envoy-harness at ${commit.slice(0, 12)}…`,
     );
     console.error(err instanceof Error ? err.message : String(err));
+    console.error(
+      "  Offline? Set ENVOYHOME_HARNESS_UPDATE=0 and ensure ../envoy-harness matches scripts/envoy-harness.pin.",
+    );
     process.exit(1);
   }
 }
