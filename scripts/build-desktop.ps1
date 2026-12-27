@@ -91,6 +91,8 @@ if ($FetchPeersExit -ne 0) {
   $ErrorActionPreference = "Continue"
   & node (Join-Path $Root "scripts\diagnose-peers.mjs") 2>&1 | ForEach-Object { Write-Host $_ }
   $ErrorActionPreference = $PrevEap
+  Write-Host ""
+  Write-Host "If only envoy-harness is broken, run:  .\scripts\repair-harness-sibling.ps1" -ForegroundColor Yellow
   Write-Error "fetch-peers failed. See paths above; fix siblings or run: node .\scripts\diagnose-peers.mjs"
   exit $FetchPeersExit
 }

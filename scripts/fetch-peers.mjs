@@ -17,7 +17,8 @@
  *   ENVOYHOME_PEERS_DEPTH     clone depth (default: 1)
  *   ENVOYHOME_PEERS_NO_GIT=1  never clone — local-only (fail if a required peer is missing)
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import {
   REPO_ROOT,
@@ -25,6 +26,7 @@ import {
   REQUIRED_PEERS,
   OPTIONAL_PEERS,
   localPeerReady,
+  peerLayoutReady,
   peerBranch,
   peersGitBase,
   peersCloneDepth,
@@ -104,8 +106,35 @@ function failLayout(peer, expectedRoot) {
     `    git clone --branch ${branch} --depth 1 ${base}/${peer.name}.git`,
   );
   console.log(`    Test-Path ".\\${peer.name}\\${peer.markers[0] ?? "packages"}"`);
+  console.log("  Or run: .\\scripts\\repair-harness-sibling.ps1");
   console.log("  Or: node .\\scripts\\diagnose-peers.mjs");
   console.log("");
+}
+
+/** Windows: ENVOY_HARNESS_DIR points at a good monorepo; replace broken ../envoy-harness with a junction. */
+function tryHarnessJunction(peer) {
+  if (peer.name !== "envoy-harness" || process.platform !== "win32") return false;
+  if (process.env.ENVOYHOME_HARNESS_JUNCTION === "0") return false;
+  const override = (process.env.ENVOY_HARNESS_DIR ?? "").trim();
+  if (!override) return false;
+  const target = path.resolve(override);
+  if (!peerLayoutReady(target, peer)) return false;
+  const link = siblingPath(peer.name);
+  try {
+    if (existsSync(link)) {
+      rmSync(link, { recursive: true, force: true });
+    }
+    console.log(`fetch-peers: junction ../envoy-harness -> ${target}`);
+    execFileSync("cmd", ["/c", "mklink", "/J", link, target], {
+      stdio: ["ignore", "inherit", "inherit"],
+    });
+    return localPeerReady(peer);
+  } catch (error) {
+    console.log(
+      `fetch-peers: could not create harness junction (${error instanceof Error ? error.message : error})`,
+    );
+    return false;
+  }
 }
 
 function ensurePeer(peer, { required }) {
@@ -116,6 +145,10 @@ function ensurePeer(peer, { required }) {
 
   const expectedRoot = siblingPath(peer.name);
   if (existsSync(expectedRoot)) {
+    if (tryHarnessJunction(peer)) {
+      console.log(`fetch-peers: using local ../${peer.name} (via ENVOY_HARNESS_DIR junction)`);
+      return { name: peer.name, status: "local" };
+    }
     failLayout(peer, expectedRoot);
     if (required) process.exit(1);
     return { name: peer.name, status: "skipped" };

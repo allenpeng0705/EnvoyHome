@@ -56,14 +56,18 @@ export function siblingPath(name) {
   return path.join(PARENT_DIR, name);
 }
 
-/** True when the sibling directory exists and required package folders are present. */
-export function localPeerReady(peer) {
-  const root = siblingPath(peer.name);
+/** True when `root` exists and required package folders are present. */
+export function peerLayoutReady(root, peer) {
   if (!existsSync(root)) return false;
   for (const marker of peer.markers) {
     if (!existsSync(path.join(root, marker))) return false;
   }
   return true;
+}
+
+/** True when the sibling directory exists and required package folders are present. */
+export function localPeerReady(peer) {
+  return peerLayoutReady(siblingPath(peer.name), peer);
 }
 
 export function isGitCheckout(dir) {
