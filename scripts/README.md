@@ -79,9 +79,9 @@ Bump checklist (the pin is the *only* ship handle — `@envoymesh/envoy-harness`
 is not on npm; package `version` is informational only):
 
 1. Build the target commit from a clean checkout: `pnpm install` then
-   `pnpm run build` at the harness root (its `scripts/build-workspace.mjs` graph —
-   `pnpm -r build` mis-orders `envoy-harness-tui` vs `envoy-harness-client`). That
-   is what a desktop bundle embeds.
+   `node scripts/build-workspace.mjs --until @envoymesh/envoy-harness` at the harness
+   root (full `pnpm run build` is for harness releases; desktop embed only needs the
+   core package graph). `pnpm -r build` mis-orders packages on a clean checkout.
    Use a **plain** `pnpm install`, never `--frozen-lockfile`: pnpm 10 records the
    three `@envoymesh/*` sibling overrides in the harness lockfile as absolute
    `file:/…` paths, so frozen mode only passes on the machine that generated that

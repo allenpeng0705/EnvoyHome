@@ -348,10 +348,11 @@ function ensureHarnessBuilt() {
   // frozen mode only passes on the machine that generated it. Re-resolving those
   // few specifiers is what makes a clean checkout work anywhere.
   run("pnpm", ["install"], { cwd: harnessRoot });
-  // Use the harness's own build graph (`scripts/build-workspace.mjs`), not
-  // `pnpm -r build`: `file:` workspace deps are not ordering edges, so `-r`
-  // builds envoy-harness-tui before envoy-harness-client on a clean checkout.
-  run("pnpm", ["run", "build"], { cwd: harnessRoot });
+  // Embed scope only — adapter/tui/web are not bundled into the daemon.
+  const embedBuild = path.join(harnessRoot, "scripts", "build-workspace.mjs");
+  run(process.execPath, [embedBuild, "--until", "@envoymesh/envoy-harness"], {
+    cwd: harnessRoot,
+  });
   if (!existsSync(harnessDist)) {
     fail(`envoy-harness build did not produce ${harnessDist}.`);
   }

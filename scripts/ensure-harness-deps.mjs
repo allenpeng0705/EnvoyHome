@@ -9,6 +9,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import {
+  harnessWorkspaceInstallReady,
+  runHarnessEmbedBuild,
+} from "./lib/build-harness-embed.mjs";
 import { repoRoot } from "./lib/harness-pin.mjs";
 
 function harnessRoot() {
@@ -16,7 +20,7 @@ function harnessRoot() {
   return override ? override : join(repoRoot, "..", "envoy-harness");
 }
 
-function run(cwd, args) {
+function runPnpm(cwd, args) {
   const env = { ...process.env };
   delete env.CI;
   const result = spawnSync("pnpm", args, {
@@ -43,9 +47,9 @@ if (!existsSync(join(harnessPkg, "package.json"))) {
   process.exit(1);
 }
 
-if (!existsSync(oasisPkg)) {
-  console.log("ensure-harness-deps: installing envoy-harness workspace (Oasis SDK transitive)…");
-  run(root, ["install"]);
+if (!harnessWorkspaceInstallReady(root)) {
+  console.log("ensure-harness-deps: installing envoy-harness workspace (pnpm links)…");
+  runPnpm(root, ["install"]);
 }
 
 if (!existsSync(oasisPkg)) {
@@ -58,15 +62,17 @@ if (!existsSync(oasisPkg)) {
 }
 
 if (!existsSync(harnessTypes)) {
-  console.log("ensure-harness-deps: building envoy-harness (daemon imports dist types)…");
-  run(root, ["run", "build"]);
+  console.log(
+    "ensure-harness-deps: building @envoymesh/envoy-harness for embed (not full monorepo)…",
+  );
+  runHarnessEmbedBuild(root);
 }
 
 if (!existsSync(harnessTypes)) {
   console.error(
     "ensure-harness-deps: envoy-harness dist/ is missing — daemon cannot typecheck.\n" +
       `  Expected: ${harnessTypes}\n` +
-      "  From ../envoy-harness run: pnpm install && pnpm run build",
+      "  From ../envoy-harness run: pnpm install && node scripts/build-workspace.mjs --until @envoymesh/envoy-harness",
   );
   process.exit(1);
 }
