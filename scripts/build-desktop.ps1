@@ -80,9 +80,12 @@ Write-Host "============================================"
 Write-Host ""
 
 Write-Host "[1/4] Peers (local siblings first, then git)..."
-node (Join-Path $Root "scripts\fetch-peers.mjs")
+& node (Join-Path $Root "scripts\fetch-peers.mjs") 2>&1 | ForEach-Object { Write-Host $_ }
 if ($LASTEXITCODE -ne 0) {
-  Write-Error "fetch-peers failed. Put EnvoyMesh (+ envoy-harness) beside EnvoyHome, or set ENVOYHOME_PEERS_GIT_BASE."
+  Write-Host ""
+  Write-Host "Peer diagnostic (paths this build expects):" -ForegroundColor Yellow
+  & node (Join-Path $Root "scripts\diagnose-peers.mjs") 2>&1 | ForEach-Object { Write-Host $_ }
+  Write-Error "fetch-peers failed. See paths above; fix siblings or run: node .\scripts\diagnose-peers.mjs"
   exit $LASTEXITCODE
 }
 node (Join-Path $Root "scripts\peers-check.mjs")

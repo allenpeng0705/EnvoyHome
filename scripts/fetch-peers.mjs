@@ -20,6 +20,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import {
+  REPO_ROOT,
   PARENT_DIR,
   REQUIRED_PEERS,
   OPTIONAL_PEERS,
@@ -36,6 +37,10 @@ const depth = peersCloneDepth();
 const base = peersGitBase();
 const noGit = process.env.ENVOYHOME_PEERS_NO_GIT === "1";
 const configuredBase = (process.env.ENVOYHOME_PEERS_GIT_BASE ?? "").trim();
+
+console.log(`fetch-peers: EnvoyHome root ${REPO_ROOT}`);
+console.log(`fetch-peers: sibling parent ${PARENT_DIR}`);
+if (noGit) console.log("fetch-peers: ENVOYHOME_PEERS_NO_GIT=1 (will not clone)");
 
 function ensurePeer(peer, { required }) {
   if (localPeerReady(peer)) {
@@ -61,7 +66,10 @@ function ensurePeer(peer, { required }) {
     console.error(
       `Folder must sit next to this repo: ${PARENT_DIR}  (see line above: siblings under …).`,
     );
-    if (required) process.exit(1);
+    if (required) {
+      console.error("  Run: node ./scripts/diagnose-peers.mjs");
+      process.exit(1);
+    }
     return { name: peer.name, status: "skipped" };
   }
   if (noGit) {
@@ -91,6 +99,7 @@ function ensurePeer(peer, { required }) {
       console.error('  $env:ENVOYHOME_PEERS_GIT_BASE = "git@github.com:YOUR_ORG"   # PowerShell');
       console.error("  export ENVOYHOME_PEERS_GIT_BASE='git@github.com:YOUR_ORG'  # bash");
       console.error(`  then: node ./scripts/fetch-peers.mjs`);
+      console.error("  Or run: node ./scripts/diagnose-peers.mjs");
       process.exit(1);
     }
     console.log(

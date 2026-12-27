@@ -11,6 +11,7 @@
   },
   "scripts": {
     "peers:check": "node ./scripts/peers-check.mjs",
+    "peers:diagnose": "node ./scripts/diagnose-peers.mjs",
     "peers:fetch": "node ./scripts/fetch-peers.mjs",
     "docs:lint": "node scripts/docs-lint.mjs",
     "build": "pnpm -r build",
