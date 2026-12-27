@@ -17,6 +17,8 @@
  *   ENVOYHOME_PEERS_DEPTH     clone depth (default: 1)
  *   ENVOYHOME_PEERS_NO_GIT=1  never clone — local-only (fail if a required peer is missing)
  */
+import { existsSync } from "node:fs";
+import path from "node:path";
 import {
   PARENT_DIR,
   REQUIRED_PEERS,
@@ -26,6 +28,7 @@ import {
   peersGitBase,
   peersCloneDepth,
   clonePeer,
+  siblingPath,
 } from "./lib/peers.mjs";
 
 const branch = peerBranch();
@@ -40,9 +43,31 @@ function ensurePeer(peer, { required }) {
     return { name: peer.name, status: "local" };
   }
 
+  const expectedRoot = siblingPath(peer.name);
+  if (existsSync(expectedRoot)) {
+    console.error(
+      `fetch-peers FAIL — ../${peer.name} exists but does not match the expected monorepo layout.`,
+    );
+    console.error(`  Root: ${expectedRoot}`);
+    for (const marker of peer.markers) {
+      const pkg = path.join(expectedRoot, marker);
+      const ok = existsSync(pkg);
+      console.error(`  ${ok ? "OK" : "MISSING"}: ${marker}`);
+    }
+    console.error("");
+    console.error(
+      "Use a full git checkout (not a zip of one package). Names must be exactly EnvoyMesh and envoy-harness.",
+    );
+    console.error(
+      `Folder must sit next to this repo: ${PARENT_DIR}  (see line above: siblings under …).`,
+    );
+    if (required) process.exit(1);
+    return { name: peer.name, status: "skipped" };
+  }
   if (noGit) {
     if (required) {
       console.error(`fetch-peers FAIL — missing required sibling ../${peer.name}`);
+      console.error(`  Expected folder: ${expectedRoot}`);
       console.error("  ENVOYHOME_PEERS_NO_GIT=1 — place a checkout beside EnvoyHome, then re-run.");
       process.exit(1);
     }
@@ -60,6 +85,7 @@ function ensurePeer(peer, { required }) {
     if (required) {
       console.error(`fetch-peers FAIL — could not clone ${peer.name}:`);
       console.error(error instanceof Error ? error.message : String(error));
+      console.error(`  Would clone into: ${expectedRoot}`);
       console.error("");
       console.error("Place a local checkout beside EnvoyHome, or set ENVOYHOME_PEERS_GIT_BASE, e.g.");
       console.error('  $env:ENVOYHOME_PEERS_GIT_BASE = "git@github.com:YOUR_ORG"   # PowerShell');
@@ -75,8 +101,12 @@ function ensurePeer(peer, { required }) {
 
   if (!localPeerReady(peer) && required) {
     console.error(
-      `fetch-peers FAIL — cloned ../${peer.name} but expected packages are missing.`,
+      `fetch-peers FAIL — ../${peer.name} exists but required packages are missing.`,
     );
+    console.error(`  Root: ${expectedRoot}`);
+    for (const marker of peer.markers) {
+      console.error(`  Need: ${path.join(expectedRoot, marker)}`);
+    }
     process.exit(1);
   }
   return { name: peer.name, status: "cloned" };
