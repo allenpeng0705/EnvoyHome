@@ -157,6 +157,32 @@ Tag `v1.0.0` when (1)–(8) are honestly `[x]` including bar 1’s e2e bar you c
 | Memory Tree / fleets / TokenJuice | `[>]` | Design §19.7 — not core |
 | **Knowledge + RAG / KnowYou (KB-P1…P5)** | `[x]` | Knowledge-RAG Design — see board below |
 | **KB-P6 KnowYou multi-arm Adapt** | `[x]` | Knowledge-RAG §4.7 — hybrid; keepers; reject flat-JSONL-sole |
+| **OTA-H Browser runtime OTA** | `[~]` | [`agreed/Browser-Runtime-OTA.md`](agreed/Browser-Runtime-OTA.md) — harness release packs; Coder + Home RPC/UI landed; verify on first GitHub Release |
+
+## Browser runtime OTA (OTA-H)
+
+Ground truth: [`design_doc/agreed/Browser-Runtime-OTA.md`](agreed/Browser-Runtime-OTA.md). **Ship order:** harness release pipeline → **EnvoyCoder** apply/UI → **EnvoyHome** external runtime + RPCs + UI → EnvoyMesh channel (defer).
+
+| Phase | Status | Deliverable | Verify |
+|-------|--------|-------------|--------|
+| **OTA-H0** | `[~]` | `envoy-harness`: `scripts/build-runtime-pack.mjs` + `.github/workflows/runtime-release.yml` (align pack with Coder `packHarnessForInstaller` before first release) | V-OASIS-OTA-1 |
+| **OTA-H1** | `[~]` | Shared `scripts/lib/browser-runtime-ota.mjs`; **EnvoyCoder** `coder.*BrowserRuntime*` + launch OTA path + daemon boot | V-OASIS-OTA-2…4 |
+| **OTA-H2** | `[x]` | **EnvoyHome:** external `@envoymesh/envoy-harness` + Oasis/skills overlay (`harness-runtime-overlay.ts`); packaged daemon loads harness from `node_modules` | V-OASIS-OTA-5…7 |
+| **OTA-H3** | `[~]` | `home.*BrowserRuntime*` RPCs; desktop Connections → Browser runtime card | V-OASIS-OTA-5…7, V-OASIS-OTA-9 |
+| **OTA-H4** | `[>]` | Interim Oasis-only delta OTA when `main.mjs` harness embed unchanged | optional |
+| **OTA-M1** | `[>]` | EnvoyMesh `mesh.update.*` same manifest | defer |
+
+| ID | Gate | Status |
+|----|------|--------|
+| V-OASIS-OTA-1 | Harness CI/release artifact + sha256 + smoke | `[~]` |
+| V-OASIS-OTA-2 | Coder apply + restart uses active runtime | `[ ]` |
+| V-OASIS-OTA-3 | Coder verify fail → no activate | `[ ]` |
+| V-OASIS-OTA-4 | Coder manual check = background check | `[ ]` |
+| V-OASIS-OTA-5 | Home status bundled vs active | `[x]` |
+| V-OASIS-OTA-6 | Home apply + Oasis ready | `[x]` |
+| V-OASIS-OTA-7 | Home revert + Doctor commit | `[x]` |
+| V-OASIS-OTA-8 | Offline / OTA=0 does not break browser | `[x]` |
+| V-OASIS-OTA-9 | Agent cannot apply; Owner only | `[x]` |
 
 ## Knowledge + RAG / KnowYou (KB-P1…P5 + P6)
 
@@ -676,6 +702,15 @@ Every verification ID from Design §3.6, Design §3.7, Design §4.5, Design §5.
 | V-OASIS-H-4 | **B11** | Parent catalog includes harness `oasis_native` / `browser_*` when browser+Oasis ready; `runHarnessBrowserTool` after ApprovalSink |
 | V-OASIS-H-5 | **B11** | Harness browser pack widens task child allow-list (read-only oasis/browser_*); child oasis_native observe-only; `ENVOYHOME_CHILD_OASIS_RESEARCH` rollback |
 | V-OASIS-H-6 | **B12** | Packaged daemon ships `skills-harness/` from harness pin; `home.listBundledSkills` + `installSkill` `bundled` (V-SKILL-1 verify unchanged) |
+| V-OASIS-OTA-1 | **OTA-H0** | Harness `build-runtime-pack` + Release manifest; sha256; Oasis probe |
+| V-OASIS-OTA-2 | **OTA-H1** | EnvoyCoder download/apply/restart active runtime |
+| V-OASIS-OTA-3 | **OTA-H1** | Verify failure leaves bundled runtime |
+| V-OASIS-OTA-4 | **OTA-H1** | Manual check parity |
+| V-OASIS-OTA-5 | **OTA-H2** | `home.getBrowserRuntimeStatus` bundled vs active |
+| V-OASIS-OTA-6 | **OTA-H2** | Home apply + daemon restart + Oasis smoke |
+| V-OASIS-OTA-7 | **OTA-H2** | Revert + Doctor shows commit |
+| V-OASIS-OTA-8 | **OTA-H3** | OTA disabled/offline safe |
+| V-OASIS-OTA-9 | **OTA-H3** | Owner-scope apply only |
 | V-OUT-8 | **B11** | browser control tool: Owner opt-in; Playwright managed session; SSRF; snapshot/act; attended ask; restricted/unattended gates |
 | V-OUT-9 | **B11** | browser personal profile: Owner-only; ack; loopback CDP; never unattended; summary tag |
 | V-OUT-10 | **B11** | browser remote profile: Owner-only; ack; cdpUrl+secret; never unattended; summary tag |
@@ -1029,6 +1064,7 @@ If you need to change the answer to "in what order we build," edit this doc and 
 
 | Date | Change |
 |------|--------|
+| 2026-12-27f | **Browser runtime OTA:** accepted `design_doc/agreed/Browser-Runtime-OTA.md` + manifest schema; epic OTA-H0…H3 + V-OASIS-OTA-1…9; `scripts/lib/browser-runtime-ota.mjs`; harness `build-runtime-pack.mjs` skeleton. |
 | 2026-12-27 | **Oasis via harness (Phase A):** V-OASIS-H-1…3; agreed `design_doc/agreed/Oasis-via-Envoy-Harness.md`; `harness-oasis-bridge`, daemon init, packaging copies Oasis from harness; `harness:update` replaces per-repo Oasis pin. |
 | 2026-12-27c | **Oasis via harness (Phase C):** V-OASIS-H-5; `browser-home-surface`, child readonly harness web, task default allow when pack on, catalogue blurbs; Home `browser` retained for forms/§9.5g. |
 | 2026-12-27d | **Oasis via harness (Phase D):** V-OASIS-H-6; pack-time `skills-harness/` sync + `home.listBundledSkills` / `installSkill` `bundled`. |

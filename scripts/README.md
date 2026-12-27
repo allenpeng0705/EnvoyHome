@@ -124,6 +124,12 @@ is removed — use `ENVOYHOME_HARNESS_UPDATE` instead.
 
 See `design_doc/agreed/Oasis-via-Envoy-Harness.md` and `docs/oasis-browser.md`.
 
+### Browser runtime OTA (planned — epic OTA-H)
+
+Owner-driven overlay updates from **GitHub Releases** of prebuilt harness + Oasis packs (no `git clone` on the Owner machine). Spec: `design_doc/agreed/Browser-Runtime-OTA.md`. Shared fetch/compare: `scripts/lib/browser-runtime-ota.mjs` (`node --test scripts/test/browser-runtime-ota.test.mjs`). Harness builds packs: `../envoy-harness/scripts/build-runtime-pack.mjs`. **Ship order:** harness CI → EnvoyCoder apply → EnvoyHome external runtime + `home.*` RPCs.
+
+Smoke (optional network): `node scripts/smoke-browser-runtime-github.mjs` (exits 0 when no GitHub release yet).
+
 ### Push credentials (optional for packaging)
 
 Put `push-config.json`, `AuthKey_*.p8`, and `serviceAccountKey.json` at the

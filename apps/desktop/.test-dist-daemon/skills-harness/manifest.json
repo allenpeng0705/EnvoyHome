@@ -1,0 +1,60 @@
+{
+  "harnessCommit": "7ce1e27ac6279e0aae2ffe587eb82e066760ef5f",
+  "syncedAt": "2026-12-27T07:54:22.674Z",
+  "skills": [
+    {
+      "id": "flutter-mobile"
+    },
+    {
+      "id": "frontend-debug"
+    },
+    {
+      "id": "native-mobile"
+    },
+    {
+      "id": "nextjs"
+    },
+    {
+      "id": "oasis-browser"
+    },
+    {
+      "id": "oasis-native"
+    },
+    {
+      "id": "oasis-photopea"
+    },
+    {
+      "id": "oasis-playwright-testing"
+    },
+    {
+      "id": "oasis-print-publishing"
+    },
+    {
+      "id": "oasis-profile-sessions"
+    },
+    {
+      "id": "oasis-report-builder"
+    },
+    {
+      "id": "oasis-spatial-apps"
+    },
+    {
+      "id": "oasis-structured-data"
+    },
+    {
+      "id": "oasis-visual-qa"
+    },
+    {
+      "id": "oasis-web-debug"
+    },
+    {
+      "id": "oasis-web-research"
+    },
+    {
+      "id": "react-native-mobile"
+    },
+    {
+      "id": "vite-react"
+    }
+  ]
+}

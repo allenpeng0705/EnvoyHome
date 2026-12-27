@@ -57,6 +57,32 @@ export interface MethodSpec {
 
 const emptyParams = obj({});
 
+const browserRuntimeActiveRecord = obj(
+  {
+    harnessCommit: str(),
+    harnessVersion: str(),
+    runtimeApiVersion: int({ minimum: 1 }),
+    appliedAt: str(),
+    packRoot: str(),
+    previousCommit: str(),
+  },
+  ["harnessCommit", "runtimeApiVersion", "appliedAt", "packRoot"],
+);
+
+const browserRuntimeStatusResult = obj(
+  {
+    bundledCommit: nullable(str()),
+    active: nullable(browserRuntimeActiveRecord),
+    updateAvailable: bool(),
+    latestCommit: nullable(str()),
+    latestHarnessVersion: nullable(str()),
+    checkError: nullable(str()),
+    minEnvoyHomeOk: bool(),
+    appVersion: str(),
+  },
+  ["updateAvailable", "minEnvoyHomeOk", "appVersion"],
+);
+
 const pendingScheduleConfirm = obj(
   {
     proposalId: str({ minLength: 1 }),
@@ -1924,6 +1950,52 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
         "remoteReady",
         "elevatedAcknowledged",
       ],
+    ),
+  },
+  "home.getBrowserRuntimeStatus": {
+    group: "doctor",
+    scope: "owner-scope",
+    paramsOptional: true,
+    summary: "Bundled vs active browser runtime + update check — Browser-Runtime-OTA.md",
+    params: emptyParams,
+    result: browserRuntimeStatusResult,
+  },
+  "home.checkBrowserRuntimeUpdate": {
+    group: "doctor",
+    scope: "owner-scope",
+    paramsOptional: true,
+    summary: "Refresh GitHub release manifest for browser runtime OTA",
+    params: emptyParams,
+    result: browserRuntimeStatusResult,
+  },
+  "home.applyBrowserRuntimeUpdate": {
+    group: "doctor",
+    scope: "owner-scope",
+    paramsOptional: true,
+    summary: "Download + verify + apply harness+Oasis runtime pack; restart daemon",
+    params: obj({ commit: str() }),
+    result: obj(
+      {
+        ok: bool(),
+        harnessCommit: str(),
+        restartRequired: bool(),
+      },
+      ["ok", "harnessCommit", "restartRequired"],
+    ),
+  },
+  "home.revertBrowserRuntime": {
+    group: "doctor",
+    scope: "owner-scope",
+    paramsOptional: true,
+    summary: "Clear OTA overlay; use bundled runtime only",
+    params: emptyParams,
+    result: obj(
+      {
+        ok: bool(),
+        harnessCommit: nullable(str()),
+        restartRequired: bool(),
+      },
+      ["ok", "restartRequired"],
     ),
   },
   "home.listMcpServers": {

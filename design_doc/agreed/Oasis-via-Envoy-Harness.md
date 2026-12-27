@@ -81,6 +81,10 @@ EnvoyCoder launches **envoy-harness over ACP** — Oasis tools/skills live in th
 | V-OASIS-H-6 | Packaged daemon ships `skills-harness/` synced from pinned harness; `home.listBundledSkills` + `installSkill` `bundled` (verify gate unchanged) |
 | V-OUT-11…27 | Unchanged — Home-owned `browser` + form cards |
 
+### Phase E — Browser runtime OTA (shipped — verify on first `runtime-v*` tag)
+
+Optional **Owner-driven** overlay: GitHub Release packs (harness + Oasis) discovered and applied without full app reinstall when compatible. **OTA-H2** external harness load + Home/EnvoyDev RPC/UI; see [`Browser-Runtime-OTA.md`](Browser-Runtime-OTA.md) and **V-OASIS-OTA-1…9** (Home integration tests green; GitHub E2E after first release).
+
 ## References
 
 - EnvoyCoder: `docs/upgrading.md`, `apps/desktop/src/daemon/launch.ts`, `scripts/lib/harness-pin.mjs`

@@ -32,6 +32,11 @@ let sdkImportHref: string | undefined;
 /** Candidate harness package roots (pnpm link, sibling checkout, packaged tree). */
 function harnessPackageRoots(): string[] {
   const roots: string[] = [];
+  const runtimeDir = (process.env.ENVOYHOME_BROWSER_RUNTIME_DIR ?? "").trim();
+  if (runtimeDir) {
+    roots.push(runtimeDir);
+    roots.push(join(runtimeDir, "node_modules"));
+  }
   const here = dirname(fileURLToPath(import.meta.url));
   // Packaged desktop copies @oasiswww/* beside the daemon bundle (V-OASIS-H-2).
   roots.push(join(here, ".."));

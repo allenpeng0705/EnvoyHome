@@ -11178,7 +11178,11 @@ async function showView(id) {
 
       if (connectionsTab === "browser") {
         const cookieAccount = accountId();
-        const ans = await rpc("home.getBrowserControlConfig", cookieAccount ? { accountId: cookieAccount } : {});
+        const [ans, rtAns] = await Promise.all([
+          rpc("home.getBrowserControlConfig", cookieAccount ? { accountId: cookieAccount } : {}),
+          rpc("home.getBrowserRuntimeStatus", {}).catch(() => null),
+        ]);
+        const rt = rtAns && !rtAns.error ? rtAns.result || {} : null;
         if (ans.error) {
           el.innerHTML = shell(`
             <p class="lede">${escapeHtml(t("browserControl.lede"))}</p>
@@ -11247,6 +11251,32 @@ async function showView(id) {
               ? ` — ${escapeHtml(t("browserControl.effectiveManaged"))}: ${escapeHtml(effectiveManaged)}`
               : ""
           }</p>
+          ${
+            rt
+              ? `<div class="card" style="margin:0.75rem 0">
+            <p><strong>${escapeHtml(t("browserRuntime.title"))}</strong></p>
+            <p class="muted">${escapeHtml(t("browserRuntime.bundled"))}: ${escapeHtml((rt.bundledCommit || "—").slice(0, 7))}
+              · ${escapeHtml(t("browserRuntime.active"))}: ${escapeHtml(
+                  rt.active?.harnessCommit ? rt.active.harnessCommit.slice(0, 7) : t("browserRuntime.bundledOnly"),
+                )}</p>
+            ${
+              rt.updateAvailable
+                ? `<p class="muted">${escapeHtml(t("browserRuntime.updateAvailable"))} ${escapeHtml(
+                    (rt.latestCommit || "").slice(0, 7),
+                  )}${rt.latestHarnessVersion ? ` (${escapeHtml(rt.latestHarnessVersion)})` : ""}</p>`
+                : rt.checkError
+                  ? `<p class="muted">${escapeHtml(rt.checkError)}</p>`
+                  : ""
+            }
+            <div class="row-actions">
+              <button type="button" id="browser-runtime-check">${escapeHtml(t("browserRuntime.check"))}</button>
+              <button type="button" class="primary" id="browser-runtime-apply" ${rt.updateAvailable ? "" : "disabled"}>${escapeHtml(t("browserRuntime.apply"))}</button>
+              <button type="button" id="browser-runtime-revert" ${rt.active ? "" : "disabled"}>${escapeHtml(t("browserRuntime.revert"))}</button>
+            </div>
+            <p class="muted">${escapeHtml(t("browserRuntime.restartHint"))}</p>
+          </div>`
+              : ""
+          }
           <div class="card" style="margin:0.75rem 0">
             <p class="muted" style="margin:0 0 0.5rem">${escapeHtml(t("browserControl.elevatedWarn"))}</p>
             ${
@@ -11400,6 +11430,34 @@ async function showView(id) {
             .replace("{imported}", String(imp.imported ?? 0))
             .replace("{total}", String(imp.total ?? result.managedCookieCount ?? 0));
           showToast(msg, "ok");
+          await showView("connections");
+        });
+        document.getElementById("browser-runtime-check")?.addEventListener("click", async () => {
+          const checked = await rpc("home.checkBrowserRuntimeUpdate", {});
+          if (checked.error) {
+            showToast(errMsg(checked) || t("browserRuntime.checkFailed"), "err");
+            return;
+          }
+          await showView("connections");
+        });
+        document.getElementById("browser-runtime-apply")?.addEventListener("click", async () => {
+          if (!window.confirm(t("browserRuntime.applyConfirm"))) return;
+          const applied = await rpc("home.applyBrowserRuntimeUpdate", {});
+          if (applied.error) {
+            showToast(errMsg(applied) || t("browserRuntime.applyFailed"), "err");
+            return;
+          }
+          showToast(t("browserRuntime.restartHint"), "ok");
+          await showView("connections");
+        });
+        document.getElementById("browser-runtime-revert")?.addEventListener("click", async () => {
+          if (!window.confirm(t("browserRuntime.revertConfirm"))) return;
+          const reverted = await rpc("home.revertBrowserRuntime", {});
+          if (reverted.error) {
+            showToast(errMsg(reverted) || t("browserRuntime.revertFailed"), "err");
+            return;
+          }
+          showToast(t("browserRuntime.restartHint"), "ok");
           await showView("connections");
         });
         document.getElementById("browserctl-save")?.addEventListener("click", async () => {

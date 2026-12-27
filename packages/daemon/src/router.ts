@@ -143,6 +143,8 @@ export interface RouterDeps {
   webSearch: import("./web-search.js").WebSearchService;
   /** Design §9.5g browser control. */
   browserControl: import("./browser-control.js").BrowserControlService;
+  /** Browser runtime OTA (agreed/Browser-Runtime-OTA.md). */
+  browserRuntimeOta: import("./browser-runtime-ota.js").BrowserRuntimeOtaService;
   /** Design §9.5h MCP servers. */
   mcpHub?: import("./mcp-hub.js").McpHub;
   /** B14 actuation journal (owner-scope reads). */
@@ -1420,6 +1422,22 @@ export function createDispatcher(deps: RouterDeps) {
         return await deps.browserControl.getPublicConfig(
           typeof params.accountId === "string" ? params.accountId : undefined,
         );
+      }
+      case "home.getBrowserRuntimeStatus": {
+        return await deps.browserRuntimeOta.getStatus();
+      }
+      case "home.checkBrowserRuntimeUpdate": {
+        return await deps.browserRuntimeOta.checkUpdate();
+      }
+      case "home.applyBrowserRuntimeUpdate": {
+        return await deps.browserRuntimeOta.applyUpdate(
+          typeof params.commit === "string" && params.commit.length > 0
+            ? { commit: params.commit }
+            : undefined,
+        );
+      }
+      case "home.revertBrowserRuntime": {
+        return await deps.browserRuntimeOta.revert();
       }
       case "home.getDocumentExportStatus": {
         const { getDocumentExportStatus } = await import("./document-export-lo.js");

@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { safeJoin } from "./fs-jail.js";
+import { resolveHarnessSkillsDir } from "./harness-runtime-overlay.js";
 
 export type BundledSkillBundle = "sample" | "harness";
 
@@ -107,7 +108,10 @@ export async function listBundledSkillCatalog(): Promise<BundledSkillCatalogRow[
 
   const out: BundledSkillCatalogRow[] = [];
   for (const bundle of ["sample", "harness"] as const) {
-    const dir = join(root, BUNDLE_SUBDIR[bundle]);
+    const dir =
+      bundle === "harness"
+        ? (resolveHarnessSkillsDir(root) ?? join(root, BUNDLE_SUBDIR.harness))
+        : join(root, BUNDLE_SUBDIR[bundle]);
     let entries: string[] = [];
     try {
       const st = await stat(dir);

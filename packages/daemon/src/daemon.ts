@@ -145,6 +145,9 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   });
   await channels.loadPersisted();
   const paths = homePaths(config.stateDir);
+  const bundleDirEarly = process.env.ENVOYHOME_DAEMON_BUNDLE_DIR?.trim() || undefined;
+  const { applyActiveRuntimeEnv } = await import("./browser-runtime-ota.js");
+  applyActiveRuntimeEnv(config.stateDir, bundleDirEarly);
   const { initHarnessOasisEnv } = await import("./harness-oasis-bridge.js");
   initHarnessOasisEnv({ stateDir: config.stateDir });
   const sessions = new SessionStore(paths);
@@ -196,6 +199,10 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   await webSearch.load();
   const browserControl = new BrowserControlService(paths);
   await browserControl.load();
+  const { BrowserRuntimeOtaService } = await import("./browser-runtime-ota.js");
+  const { PRODUCT_VERSION } = await import("./product-version.js");
+  const bundleDir = process.env.ENVOYHOME_DAEMON_BUNDLE_DIR?.trim() || undefined;
+  const browserRuntimeOta = new BrowserRuntimeOtaService(paths, PRODUCT_VERSION, bundleDir);
   // §9.5g.3 / P2-J — form file apply may resolve workspace/… under R3 mounts.
   browserControl.workspaceMountsFor = async (accountId) =>
     accounts.getWorkspaceMountRefs(accountId, household.getOwnerAccountId());
@@ -568,6 +575,7 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
       artifacts,
       webSearch,
       browserControl,
+      browserRuntimeOta,
       mcpHub,
       actuations,
       pushTokens,

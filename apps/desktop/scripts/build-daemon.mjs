@@ -9,7 +9,7 @@
  *   pnpm --filter @envoyhome/desktop run daemon:package
  */
 
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, rm, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -20,7 +20,9 @@ import { build } from "esbuild";
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(here, "..");
 const repoRoot = resolve(appDir, "../..");
-const outDir = join(appDir, "dist-daemon");
+const outDir = process.env.ENVOYHOME_DAEMON_OUT?.trim()
+  ? resolve(process.env.ENVOYHOME_DAEMON_OUT.trim())
+  : join(appDir, "dist-daemon");
 const entry = join(repoRoot, "packages", "daemon", "dist", "bin", "envoyhome-daemon.js");
 
 function listWorkspacePackageDirs() {
@@ -69,6 +71,9 @@ if (result.warnings.length > 0) {
   for (const warning of result.warnings) console.warn("daemon bundle:", warning.text);
 }
 
+if (packaged && result.metafile) {
+  writeFileSync(join(outDir, "esbuild-meta.json"), JSON.stringify(result.metafile, null, 2));
+}
 const written = await stat(join(outDir, "main.mjs"));
 console.log(
   `daemon bundle: dist-daemon/main.mjs (${(written.size / 1024).toFixed(1)} kB)`,
