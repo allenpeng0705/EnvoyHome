@@ -294,8 +294,9 @@ function ensureHarnessCheckout() {
       url: harnessUrl,
       commit: pin.commit,
     });
-    if (checked.skipped) {
-      say(`  ✓ envoy-harness @ ${pin.commit.slice(0, 12)}… (local checkout; no fetch)`);
+    if (checked.skipped || checked.inPlace) {
+      const how = checked.skipped ? "already at pin" : "updated in place";
+      say(`  ✓ envoy-harness @ ${pin.commit.slice(0, 12)}… (${how})`);
       return sibling;
     }
   } catch (error) {

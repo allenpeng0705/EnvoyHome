@@ -50,6 +50,7 @@ test("resolveLatestHarnessCommitForPack falls back to sibling HEAD when ls-remot
     );
     assert.equal(resolved.commit, sibling);
     assert.match(resolved.from, /offline/);
+    assert.equal(resolved.source, "sibling");
   } finally {
     rmSync(harnessDir, { recursive: true, force: true });
   }

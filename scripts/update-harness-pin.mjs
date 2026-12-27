@@ -52,10 +52,11 @@ for (let i = 0; i < args.length; i += 1) {
 }
 
 function run(cmd, cmdArgs, opts = {}) {
+  const cwd = opts.cwd ?? root;
   console.log(`$ ${cmd} ${cmdArgs.join(" ")}`);
   if (dryRun) return "";
   const res = spawnSync(cmd, cmdArgs, {
-    cwd: root,
+    cwd,
     stdio: opts.capture ? ["ignore", "pipe", "inherit"] : "inherit",
     encoding: "utf8",
     shell: process.platform === "win32",

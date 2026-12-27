@@ -78,7 +78,7 @@ function failLayout(peer, expectedRoot) {
           "  Hint: monorepo package.json found but packages/envoy-harness/ is missing — run:",
         );
         console.log(`    git -C "${expectedRoot}" pull`);
-        console.log(`    git -C "${expectedRoot}" submodule update --init --recursive`);
+        console.log("    Or: .\\scripts\\repair-harness-sibling.ps1");
       }
     } catch {
       /* ignore */

@@ -146,7 +146,7 @@ function ensureOriginRemote(dest, url) {
 function trySetUpstreamBranch(dest, branch) {
   const remoteRef = `refs/remotes/origin/${branch}`;
   if (gitPipe(dest, ["rev-parse", "--verify", remoteRef]).status !== 0) {
-    git(dest, [
+    gitPipe(dest, [
       "fetch",
       "origin",
       `refs/heads/${branch}:refs/remotes/origin/${branch}`,
@@ -155,7 +155,7 @@ function trySetUpstreamBranch(dest, branch) {
     ]);
   }
   if (gitPipe(dest, ["rev-parse", "--verify", remoteRef]).status === 0) {
-    git(dest, ["branch", "--set-upstream-to", `origin/${branch}`, branch]);
+    gitPipe(dest, ["branch", "--set-upstream-to", `origin/${branch}`, branch]);
   }
 }
 
