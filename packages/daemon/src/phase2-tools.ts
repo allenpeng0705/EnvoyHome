@@ -28,6 +28,7 @@ export {
   runSpawnHelperTool,
   parseTaskChildren,
   filterChildAllowTools,
+  defaultChildAllowForParent,
   __resetHarnessSubagentsForTests,
 } from "./harness-subagents.js";
 

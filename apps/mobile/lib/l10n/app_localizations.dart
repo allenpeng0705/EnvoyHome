@@ -2367,6 +2367,48 @@ abstract class AppLocalizations {
   /// **'Enable Privacy Mode (LLM → Routing) before presence scenes.'**
   String get scenesPrivacyRequired;
 
+  /// No description provided for @skillsBundledTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Shipped with your home'**
+  String get skillsBundledTitle;
+
+  /// No description provided for @skillsBundledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only packs on the home daemon. Install then Verify before enable.'**
+  String get skillsBundledHint;
+
+  /// No description provided for @skillsBundledSample.
+  ///
+  /// In en, this message translates to:
+  /// **'Household sample'**
+  String get skillsBundledSample;
+
+  /// No description provided for @skillsBundledHarness.
+  ///
+  /// In en, this message translates to:
+  /// **'Harness pack'**
+  String get skillsBundledHarness;
+
+  /// No description provided for @skillsBundledEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No bundled packs on this home (update the desktop app or daemon).'**
+  String get skillsBundledEmpty;
+
+  /// No description provided for @skillsBundledUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load bundled packs (owner access required, or update the home daemon). URL and ClawHub below still work.'**
+  String get skillsBundledUnavailable;
+
+  /// No description provided for @skillsInstallNeedsVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Skill installed — tap Verify in the list below before it can run.'**
+  String get skillsInstallNeedsVerify;
+
   /// No description provided for @skillsInstallUrl.
   ///
   /// In en, this message translates to:

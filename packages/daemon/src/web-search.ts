@@ -136,7 +136,7 @@ export function webSearchEmptyHint(code?: string, error?: string): string | unde
     return "SERP blocked or CAPTCHA — try a shorter query, retry once later, or suggest the user open 豆瓣/猫眼 directly.";
   }
   if (c === "runtime_missing" || /runtime_missing|Oasis/i.test(err)) {
-    return "Quality web search needs Oasis on the daemon host — install @oasiswww/browser and start the daemon with --experimental-vm-modules, then retry web_search — plain HTTP SERP was not used.";
+    return "Quality web search needs Oasis on the daemon host — update envoy-harness (pnpm harness:update), install deps, and start the daemon with --experimental-vm-modules, then retry web_search — plain HTTP SERP was not used.";
   }
   if (c === "timeout" || /timeout|aborted/i.test(err)) {
     return "SERP leg hit its wall clock — retry web_search once. If the assistant replied 工具超时 in under ~30s, check grounding for runtime_missing / captcha / browser_busy instead.";
@@ -487,7 +487,7 @@ export class WebSearchService {
   private serpUnavailableReason(
     _choice: SerpBrowserEngineChoice,
   ): string {
-    return "Browser SERP needs Oasis on the daemon host — start the daemon with --experimental-vm-modules and install @oasiswww/browser";
+    return "Browser SERP needs Oasis on the daemon host — update envoy-harness (pnpm harness:update) and start the daemon with --experimental-vm-modules";
   }
 
   /** Catalogue gate for web_research — Design §9.5f.3. */

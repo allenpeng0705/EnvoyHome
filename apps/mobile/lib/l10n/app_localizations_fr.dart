@@ -1297,6 +1297,31 @@ class AppLocalizationsFr extends AppLocalizations {
       'Activez le mode confidentialité (LLM → Routage) avant les scènes de présence.';
 
   @override
+  String get skillsBundledTitle => 'Fourni avec votre foyer';
+
+  @override
+  String get skillsBundledHint =>
+      'Packs en lecture seule sur le daemon du foyer. Installez puis vérifiez.';
+
+  @override
+  String get skillsBundledSample => 'Échantillon foyer';
+
+  @override
+  String get skillsBundledHarness => 'Pack harness';
+
+  @override
+  String get skillsBundledEmpty =>
+      'Aucun pack sur ce foyer (mettez à jour l’app bureau ou le daemon).';
+
+  @override
+  String get skillsBundledUnavailable =>
+      'Impossible de charger les packs fournis (Owner ou mise à jour du daemon). URL/ClawHub ci-dessous restent disponibles.';
+
+  @override
+  String get skillsInstallNeedsVerify =>
+      'Compétence installée — touchez Vérifier dans la liste avant exécution.';
+
+  @override
   String get skillsInstallUrl => 'Installer depuis une URL';
 
   @override

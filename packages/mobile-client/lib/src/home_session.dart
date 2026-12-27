@@ -973,6 +973,9 @@ class EnvoyHomeSession {
 
   Future<Map<String, dynamic>> listSkills() => _call('home.listSkills', {});
 
+  Future<Map<String, dynamic>> listBundledSkills() =>
+      _call('home.listBundledSkills', {});
+
   Future<Map<String, dynamic>> installSkill({
     required String source,
     required String ref,

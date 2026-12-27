@@ -308,13 +308,41 @@ function walkDeps(pkg, dest, seen, missing, prefer, parentDir) {
   }
 }
 
-function materializeNodeModules(metafile, out) {
+/** Oasis SDK is pinned on envoy-harness only (V-OASIS-H-2). */
+async function materializeHarnessOasisPackages(dest, seen, missing) {
+  const harness = locatePackage("@envoymesh/envoy-harness", null);
+  if (!harness) {
+    missing.push("@envoymesh/envoy-harness (for Oasis copy)");
+    return;
+  }
+  const prefer = createRequire(join(harness.dir, "package.json"));
+  const { oasisNativePackageName } = await import(
+    join(repoRoot, "scripts", "lib", "oasis-runtime.mjs")
+  );
+  const oasisNames = ["@oasiswww/browser", "@oasiswww/playwright"];
+  const native = oasisNativePackageName();
+  if (native) oasisNames.push(native);
+  for (const name of oasisNames) {
+    copyPackage(name, dest, seen, missing, true, prefer, null);
+  }
+}
+
+async function materializeNodeModules(metafile, out) {
   const names = new Set(externalPackages(metafile));
   const dest = join(out, "node_modules");
   mkdirSync(dest, { recursive: true });
   const seen = new Set();
   const missing = [];
   for (const name of names) copyPackage(name, dest, seen, missing, true, null);
+  await materializeHarnessOasisPackages(dest, seen, missing);
+  const { oasisRuntimeProblemInDaemonBundle } = await import(
+    join(repoRoot, "scripts", "lib", "oasis-runtime.mjs")
+  );
+  const oasisProblem = oasisRuntimeProblemInDaemonBundle(out);
+  if (oasisProblem) {
+    console.error(`Packaged daemon Oasis check failed: ${oasisProblem}`);
+    process.exit(1);
+  }
   if (missing.length > 0) {
     const unique = [...new Set(missing)];
     // Optional / rarely-installed sidecars — daemon already degrades without them.
@@ -335,7 +363,7 @@ function materializeNodeModules(metafile, out) {
 }
 
 if (packaged) {
-  materializeNodeModules(result.metafile, outDir);
+  await materializeNodeModules(result.metafile, outDir);
 
   // Packaged installs have no repository checkout, so ship the sample skills
   // (including the Oasis-adapted browser skills) beside the daemon bundle.
@@ -347,4 +375,35 @@ if (packaged) {
   }
   cpSync(skillsSrc, skillsOut, { recursive: true });
   console.log("daemon skills-samples: bundled with the daemon");
+
+  const { readHarnessCommit, resolveHarnessTreeCommit } = await import(
+    "../../../scripts/lib/harness-pin.mjs"
+  );
+  const { syncHarnessSkillsToDest } = await import("../../../scripts/lib/sync-harness-skills.mjs");
+  const harnessRoot =
+    process.env.ENVOY_HARNESS_DIR?.trim() || join(repoRoot, "..", "envoy-harness");
+  const pin = readHarnessCommit(process.env);
+  const treeCommit = resolveHarnessTreeCommit(harnessRoot, process.env);
+  if (treeCommit !== pin.commit) {
+    console.error(
+      `daemon package: ../envoy-harness @ ${treeCommit.slice(0, 7)} ≠ packaging pin ${pin.commit.slice(0, 7)} (${pin.from}).\n` +
+        "  Run scripts/stage-desktop-bundle.mjs (checks out the pin) or align ENVOY_HARNESS_COMMIT / scripts/envoy-harness.pin.",
+    );
+    process.exit(1);
+  }
+  const harnessOut = join(outDir, "skills-harness");
+  const synced = syncHarnessSkillsToDest({ harnessRoot, destDir: harnessOut, commit: treeCommit });
+  if (!synced.ok) {
+    console.error(
+      "daemon package: envoy-harness skills tree is missing — checkout ../envoy-harness or set ENVOY_HARNESS_DIR.",
+    );
+    process.exit(1);
+  }
+  if (synced.copied === 0) {
+    console.error("daemon package: no harness skills with SKILL.md were copied.");
+    process.exit(1);
+  }
+  console.log(
+    `daemon skills-harness: ${synced.copied} read-only packs from harness @ ${treeCommit.slice(0, 7)}`,
+  );
 }

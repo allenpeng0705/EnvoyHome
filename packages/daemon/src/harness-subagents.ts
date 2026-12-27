@@ -9,6 +9,11 @@ import {
   homeSubagentInput,
   textFromSubagentResult,
 } from "./home-harness-bridge.js";
+import {
+  CHILD_HARNESS_BROWSER_READONLY,
+  childOasisResearchEnabled,
+  isChildHarnessBrowserReadonlyTool,
+} from "./browser-home-surface.js";
 
 /** Per `task` call — refuse-all when exceeded (harness F10.2 pattern). */
 export const TASK_MAX_SUBAGENTS = 8;
@@ -44,16 +49,30 @@ export function filterChildAllowTools(raw: unknown): string[] {
     : [...TASK_DEFAULT_ALLOW];
   return list
     .map((t) => t.trim())
-    .filter(
-      (t) =>
-        t &&
-        !DENY_CHILD_TOOLS.has(t) &&
-        !t.startsWith("ha_") &&
-        !t.startsWith("mqtt_") &&
-        // Design §9.5h — MCP parent-attended catalogue only in v1.
-        !t.startsWith("mcp__"),
-    )
+    .filter((t) => {
+      if (!t) return false;
+      if (DENY_CHILD_TOOLS.has(t)) return false;
+      if (t.startsWith("ha_") || t.startsWith("mqtt_")) return false;
+      if (t.startsWith("mcp__")) return false;
+      // Phase C — explicit read-only harness browser tools only (never Home `browser`).
+      if (isChildHarnessBrowserReadonlyTool(t)) return true;
+      if (t.startsWith("oasis_") || t.startsWith("browser_")) return false;
+      return true;
+    })
     .slice(0, 12);
+}
+
+/** Task children when parent turn exposes harness browser pack (V-OASIS-H-5). */
+export function defaultChildAllowForParent(opts: {
+  harnessBrowserPack?: boolean;
+}): string[] {
+  if (opts.harnessBrowserPack === true && childOasisResearchEnabled()) {
+    return filterChildAllowTools([
+      ...TASK_DEFAULT_ALLOW,
+      ...CHILD_HARNESS_BROWSER_READONLY,
+    ]);
+  }
+  return filterChildAllowTools(undefined);
 }
 
 export interface TaskChildSpec {
@@ -62,8 +81,13 @@ export interface TaskChildSpec {
 }
 
 /** Parse harness-aligned `task` / legacy `spawn_helper` args into child specs. */
-export function parseTaskChildren(args: Record<string, unknown>): TaskChildSpec[] {
-  const defaultAllow = filterChildAllowTools(args.allowTools);
+export function parseTaskChildren(
+  args: Record<string, unknown>,
+  opts?: { defaultAllow?: string[] },
+): TaskChildSpec[] {
+  const defaultAllow = filterChildAllowTools(
+    args.allowTools !== undefined ? args.allowTools : opts?.defaultAllow,
+  );
 
   if (Array.isArray(args.tasks) && args.tasks.length > 0) {
     const out: TaskChildSpec[] = [];
@@ -115,12 +139,18 @@ export async function runTaskTool(input: {
   signal?: AbortSignal;
   maxSubagents?: number;
   maxParallel?: number;
+  /** Parent turn had harness browser pack — widens default child allow-list (V-OASIS-H-5). */
+  harnessBrowserPack?: boolean;
 }): Promise<string> {
   if (input.helperDepth >= 1) {
     throw new Error("envoyhome.bad_params: task depth limit (no nested task/spawn_helper)");
   }
 
-  const children = parseTaskChildren(input.args);
+  const children = parseTaskChildren(input.args, {
+    defaultAllow: defaultChildAllowForParent({
+      harnessBrowserPack: input.harnessBrowserPack === true,
+    }),
+  });
   if (children.length === 0) {
     throw new Error(
       "envoyhome.bad_params: task requires objective|prompt or non-empty tasks[]",
@@ -230,6 +260,7 @@ export async function runSpawnHelperTool(input: {
   runMeshChild?: HomeMeshChildRunner;
   complete?: (prompt: string, allowTools: string[]) => Promise<string>;
   signal?: AbortSignal;
+  harnessBrowserPack?: boolean;
 }): Promise<string> {
   const prompt =
     (typeof input.args.prompt === "string" && input.args.prompt.trim()) ||

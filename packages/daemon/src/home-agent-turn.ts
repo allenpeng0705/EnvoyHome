@@ -51,10 +51,9 @@ import {
   isHarnessAgentSystemPromptLeak,
 } from "./home-agent-session.js";
 import {
-  TASK_DEFAULT_ALLOW,
   TASK_MAX_PARALLEL,
   TASK_MAX_SUBAGENTS,
-  filterChildAllowTools,
+  defaultChildAllowForParent,
 } from "./harness-subagents.js";
 
 /** Stable incomplete footer when Agent hits maxIterations (attended continue UX). */
@@ -357,6 +356,8 @@ export interface RunAgentTurnInput {
   registryToolNames?: string[];
   /** Enriched native descriptions (V-P2-AGENT-10). */
   toolCatalogDefs?: CompletionToolDef[];
+  /** Phase C — widen child read-only web when harness browser pack is on the parent. */
+  harnessBrowserPack?: boolean;
 }
 
 /**
@@ -511,7 +512,9 @@ export async function* runAgentTurn(
       })),
   });
 
-  const childAllow = filterChildAllowTools([...TASK_DEFAULT_ALLOW]);
+  const childAllow = defaultChildAllowForParent({
+    harnessBrowserPack: input.harnessBrowserPack === true,
+  });
   const childCatalogDefs =
     catalogDefs !== undefined ? filterCatalogDefs({ registryNames: toolNames, defs: catalogDefs }, childAllow) : undefined;
   const mesh =
@@ -542,7 +545,7 @@ export async function* runAgentTurn(
       : `Available tools: ${toolNames.join(", ")}, and task (harness sub-agents).`,
     "When you need a tool, call it via the model's native tool API (`tools` / `tool_calls` or Anthropic `tool_use`). Use a ```envoyhome-tools fence only when native tools are unavailable.",
     "For file, web, schedule, smart-home, or memory tasks you MUST call the matching tool — do not only describe what you would do.",
-    "For time-sensitive web facts (news, rankings, prices, showtimes): call web_search or web_research first — never exec, http_fetch, or shell curls as a substitute. For a specific site after search, use web_extract or browser. Do not invent fetch dates or claim a site (e.g. 豆瓣) without tool URLs. If you answer without a successful web tool in this turn, label time-sensitive claims as model knowledge (未检索 / not from live search) and cite at least two https URLs from the tool JSON after a successful search.",
+    "For time-sensitive web facts (news, rankings, prices, showtimes): call web_search or web_research first — never exec, http_fetch, or shell curls as a substitute. For a specific site after search, use web_extract, oasis_native, or browser. Prefer oasis_native / oasis_* / browser_* (envoy-harness) for managed Oasis when listed; use Home `browser` for dynamic form cards (propose_form / apply_form) and household SSRF policy. Do not invent fetch dates or claim a site (e.g. 豆瓣) without tool URLs. If you answer without a successful web tool in this turn, label time-sensitive claims as model knowledge (未检索 / not from live search) and cite at least two https URLs from the tool JSON after a successful search.",
     "After web_search, read timingSummary and elapsedMs for how long the tool ran. Never tell the user you waited for budgetMs or any limit field — those are caps, not elapsed time. If timingSummary says failed after ~8s, do not claim 120s.",
     ...(input.resumePreamble?.trim() ? [input.resumePreamble.trim()] : []),
   ].join("\n");

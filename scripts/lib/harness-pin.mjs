@@ -83,6 +83,22 @@ export function readHarnessCommit(env = process.env) {
   return { commit: pinned, from: path.relative(repoRoot, HARNESS_PIN_FILE), source: "pin" };
 }
 
+/** Prefer the harness checkout HEAD (what was copied); fall back to pin / ENVOY_HARNESS_COMMIT. */
+export function resolveHarnessTreeCommit(harnessRoot, env = process.env) {
+  try {
+    const head = spawnSync("git", ["-C", harnessRoot, "rev-parse", "HEAD"], {
+      encoding: "utf8",
+      timeout: 15_000,
+      windowsHide: true,
+    });
+    const parsed = (head.stdout ?? "").trim();
+    if (head.status === 0 && FULL_COMMIT.test(parsed)) return parsed;
+  } catch {
+    // not a git checkout — use pin env
+  }
+  return readHarnessCommit(env).commit;
+}
+
 /**
  * Clone `url` at exactly `commit` into `dest` (wiped first). Never falls back to a branch tip.
  *

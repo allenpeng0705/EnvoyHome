@@ -202,6 +202,8 @@ function isAgentNetworkToolName(tool: string): boolean {
     tool === "web_extract" ||
     tool === "web_research" ||
     tool === "browser" ||
+    tool.startsWith("oasis_") ||
+    tool.startsWith("browser_") ||
     tool === "message"
   );
 }

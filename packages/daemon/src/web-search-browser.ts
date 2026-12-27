@@ -3,6 +3,8 @@
 
 import { assertPublicHttpsUrl } from "./skill-remote.js";
 import { createOasisRequestPolicy } from "./browser-request-policy.js";
+import type { OasisSession } from "@oasiswww/browser";
+import { loadOasisBrowserSdk } from "./harness-oasis-bridge.js";
 import type { WebSearchHit } from "./web-search.js";
 
 /** Fixed-template SERP hosts only (Design §9.5f.1) — including redirect hops. */
@@ -487,14 +489,14 @@ async function defaultOasisFetchHtml(
   url: string,
   timeoutMs: number,
 ): Promise<string> {
-  const mod = await import("@oasiswww/browser");
-  const session = await mod.launch({
+  const mod = await loadOasisBrowserSdk();
+  const session = (await mod.launch({
     headless: true,
     viewport: { width: 1280, height: 800 },
     userAgent:
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     requestPolicy: createOasisRequestPolicy(),
-  });
+  })) as OasisSession;
   try {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {

@@ -2,7 +2,9 @@
 
 import { assertPublicHttpsUrl } from "./skill-remote.js";
 import { createOasisRequestPolicy } from "./browser-request-policy.js";
+import type { OasisSession } from "@oasiswww/browser";
 import { probeOasisRuntime } from "./browser-oasis.js";
+import { loadOasisBrowserSdk } from "./harness-oasis-bridge.js";
 
 export const WEB_EXTRACT_DEFAULT_MAX_CHARS = 20_000;
 export const WEB_EXTRACT_MAX_CHARS = 40_000;
@@ -173,14 +175,14 @@ function isExtractBackend(v: unknown): v is WebExtractBackend {
 async function runOasisExtract(url: string, maxChars: number): Promise<WebExtractResult> {
   let html = "";
   try {
-    const mod = await import("@oasiswww/browser");
-    const session = await mod.launch({
+    const mod = await loadOasisBrowserSdk();
+    const session = (await mod.launch({
       headless: true,
       viewport: { width: 1280, height: 800 },
       userAgent:
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
       requestPolicy: createOasisRequestPolicy(),
-    });
+    })) as OasisSession;
     try {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timeout = new Promise<never>((_, reject) => {

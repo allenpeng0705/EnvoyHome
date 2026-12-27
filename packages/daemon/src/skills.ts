@@ -14,6 +14,12 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import {
+  listBundledSkillCatalog,
+  parseBundledInstallRef,
+  resolveBundledSkillDir,
+  type BundledSkillCatalogRow,
+} from "./bundled-skills.js";
 import { safeJoin } from "./fs-jail.js";
 import type { HomePaths } from "./home-paths.js";
 import {
@@ -268,6 +274,11 @@ export class SkillService {
    * Search ClawHub (public registry HTTP API). Peer: EnvoyMesh skill search.
    * Results still install via `installSkill({ source: "clawhub" })` + Verify.
    */
+  /** Read-only packs beside the daemon bundle (samples + harness sync at package time). */
+  async listBundledSkills(): Promise<BundledSkillCatalogRow[]> {
+    return listBundledSkillCatalog();
+  }
+
   async searchClawHub(query: string, limit?: number, fetchImpl?: typeof fetch): Promise<ClawHubSearchHit[]> {
     try {
       return await searchClawHubSkills(query, {
@@ -288,7 +299,7 @@ export class SkillService {
    * Never auto-enabled; operator must `verifySkill` (V-SKILL-1).
    */
   async installSkill(input: {
-    source: "path" | "clawhub" | "url";
+    source: "path" | "clawhub" | "url" | "bundled";
     ref: string;
     /** Injected for tests. */
     fetchImpl?: typeof fetch;
@@ -299,6 +310,33 @@ export class SkillService {
     const ref = input.ref.trim();
     if (!ref) throw new SkillsError("bad_params", "skill ref is required");
     await mkdir(this.paths.skillsDir, { recursive: true });
+
+    if (input.source === "bundled") {
+      let parsed;
+      try {
+        parsed = parseBundledInstallRef(ref);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "invalid bundled ref";
+        throw new SkillsError("bad_params", msg);
+      }
+      const srcDir = resolveBundledSkillDir(parsed.bundle, parsed.id);
+      if (!srcDir) {
+        throw new SkillsError(
+          "bad_params",
+          `bundled skill not found: ${parsed.bundle}:${parsed.id}`,
+        );
+      }
+      try {
+        const st = await stat(srcDir);
+        if (!st.isDirectory()) {
+          throw new SkillsError("bad_params", `bundled skill not found: ${ref}`);
+        }
+      } catch (err) {
+        if (err instanceof SkillsError) throw err;
+        throw new SkillsError("bad_params", `bundled skill not found: ${ref}`);
+      }
+      return this.registerFromDir(srcDir, parsed.id);
+    }
 
     if (input.source === "path") {
       let st;

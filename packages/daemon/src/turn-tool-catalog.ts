@@ -14,6 +14,7 @@ import {
   listWorkflowTools,
   type WorkflowToolInfo,
 } from "./workflow-tools.js";
+import type { RiskTier } from "@envoyhome/harness-host";
 import {
   computeHomeActuationNative,
   type SessionPurpose,
@@ -51,6 +52,8 @@ export type BuildTurnToolCatalogInput = {
   listWorkflowToolsInput: Parameters<typeof listWorkflowTools>[0];
   /** Ready MCP names this turn (catalogue already scoped when hub lists enabled only). */
   readyMcpNames?: ReadonlySet<string>;
+  /** Phase B — harness Oasis/Playwright pack (browser enabled + Oasis ready). */
+  harnessBrowserPack?: boolean;
 };
 
 export type TurnToolCatalog = {
@@ -142,8 +145,33 @@ export async function buildTurnToolCatalog(
       ? mcpTools.slice(0, TURN_CATALOG_MCP_WIRE_CAP)
       : mcpTools;
 
-  const ordered = [...agentCore, ...smartHome, ...mcpOnWire];
+  let harnessDefs: CompletionToolDef[] = [];
+  if (input.harnessBrowserPack === true && !input.schedulesSurface) {
+    const { harnessBrowserCatalogDefs, isHarnessBrowserPackEnabled } = await import(
+      "./home-harness-browser-tools.js"
+    );
+    if (isHarnessBrowserPackEnabled()) {
+      harnessDefs = harnessBrowserCatalogDefs();
+    }
+  }
+
+  const harnessRows: WorkflowToolInfo[] = harnessDefs.map((d) => ({
+    name: d.name,
+    risk: "network" as RiskTier,
+    source: "builtin",
+    summary: d.description ?? `EnvoyHome harness tool ${d.name}`,
+    available: true,
+    ...(d.parameters ? { parameters: d.parameters } : {}),
+  }));
+  const ordered = [...agentCore, ...harnessRows, ...smartHome, ...mcpOnWire];
   const defs = ordered.map(workflowInfoToDef);
+  if (input.harnessBrowserPack === true) {
+    const browserDef = defs.find((d) => d.name === "browser");
+    if (browserDef) {
+      browserDef.description =
+        "Household §9.5g browser on managed Oasis — form cards (propose_form/apply_form), handoff, snapshots/act/verify. Prefer oasis_native / browser_* harness tools for generic browsing when listed.";
+    }
+  }
   const registryNames = ordered
     .map((t) => t.name)
     .filter((n) => n !== "task");
@@ -168,6 +196,8 @@ export function fenceWouldAcceptTool(
     fenceOpts.allowSandbox === true ||
     toolName.startsWith("ha_") ||
     toolName.startsWith("mqtt_") ||
+    toolName.startsWith("oasis_") ||
+    toolName.startsWith("browser_") ||
     toolName === "schedule" ||
     toolName === "ask_user" ||
     toolName === "session_plan" ||

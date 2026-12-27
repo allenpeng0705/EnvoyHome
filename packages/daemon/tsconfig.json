@@ -2,7 +2,12 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "./src",
-    "outDir": "./dist"
+    "outDir": "./dist",
+    "paths": {
+      "@oasiswww/browser": [
+        "../../../envoy-harness/packages/envoy-harness/node_modules/@oasiswww/browser"
+      ]
+    }
   },
   "include": ["src/**/*.ts"]
 }

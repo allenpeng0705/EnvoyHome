@@ -1277,6 +1277,31 @@ class AppLocalizationsEn extends AppLocalizations {
       'Enable Privacy Mode (LLM → Routing) before presence scenes.';
 
   @override
+  String get skillsBundledTitle => 'Shipped with your home';
+
+  @override
+  String get skillsBundledHint =>
+      'Read-only packs on the home daemon. Install then Verify before enable.';
+
+  @override
+  String get skillsBundledSample => 'Household sample';
+
+  @override
+  String get skillsBundledHarness => 'Harness pack';
+
+  @override
+  String get skillsBundledEmpty =>
+      'No bundled packs on this home (update the desktop app or daemon).';
+
+  @override
+  String get skillsBundledUnavailable =>
+      'Could not load bundled packs (owner access required, or update the home daemon). URL and ClawHub below still work.';
+
+  @override
+  String get skillsInstallNeedsVerify =>
+      'Skill installed — tap Verify in the list below before it can run.';
+
+  @override
   String get skillsInstallUrl => 'Install from URL';
 
   @override

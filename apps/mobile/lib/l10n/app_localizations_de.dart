@@ -1290,6 +1290,31 @@ class AppLocalizationsDe extends AppLocalizations {
       'Datenschutzmodus aktivieren (LLM → Routing) vor Anwesenheitsszenen.';
 
   @override
+  String get skillsBundledTitle => 'Mit Ihrem Home mitgeliefert';
+
+  @override
+  String get skillsBundledHint =>
+      'Schreibgeschützte Pakete auf dem Home-Daemon. Installieren, dann Verify.';
+
+  @override
+  String get skillsBundledSample => 'Haushalts-Sample';
+
+  @override
+  String get skillsBundledHarness => 'Harness-Paket';
+
+  @override
+  String get skillsBundledEmpty =>
+      'Keine Bundles auf diesem Home (Desktop-App oder Daemon aktualisieren).';
+
+  @override
+  String get skillsBundledUnavailable =>
+      'Bundled-Packs konnten nicht geladen werden (Owner oder Daemon-Update). URL/ClawHub unten weiter möglich.';
+
+  @override
+  String get skillsInstallNeedsVerify =>
+      'Skill installiert — unten Verify tippen, bevor er läuft.';
+
+  @override
   String get skillsInstallUrl => 'Von URL installieren';
 
   @override

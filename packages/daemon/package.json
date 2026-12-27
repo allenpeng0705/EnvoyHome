@@ -55,7 +55,6 @@
     "@firecrawl/anydoc": "^0.1.9",
     "@libp2p/crypto": "5.1.18",
     "@libp2p/interface": "3.2.2",
-    "@oasiswww/browser": "0.1.0-prealpha.15",
     "@resvg/resvg-js": "^2.6.2",
     "@speajus/mermaid-to-svg": "^0.1.6",
     "docx": "^9.12.0",

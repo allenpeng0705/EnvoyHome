@@ -13,6 +13,11 @@ import {
   HomeModelAdapter,
   homeModelTextComplete,
 } from "../dist/index.js";
+import {
+  defaultChildAllowForParent,
+  filterChildAllowTools,
+  __resetHarnessSubagentsForTests,
+} from "../dist/harness-subagents.js";
 import type { Agent, ModelAdapter, ModelResponse } from "@envoymesh/envoy-harness";
 
 function scriptedModel(script: ModelResponse[]): ModelAdapter {
@@ -208,6 +213,63 @@ test("V-P2-AGENT-3: nested task refused; spawn_helper wraps mesh task", async ()
   assert.equal(single.engine, "local-mesh");
   assert.equal(single.origin, "unattended");
   assert.equal(single.reply, "ok-reply");
+});
+
+test("V-OASIS-H-5: filterChildAllowTools denies Home browser and stray browser_*", () => {
+  const prev = process.env.ENVOYHOME_CHILD_OASIS_RESEARCH;
+  process.env.ENVOYHOME_CHILD_OASIS_RESEARCH = "1";
+  __resetHarnessSubagentsForTests();
+  try {
+    const packed = defaultChildAllowForParent({ harnessBrowserPack: true });
+    assert.ok(packed.includes("oasis_native"));
+    assert.ok(packed.includes("browser_navigate"));
+    assert.ok(!packed.includes("browser"));
+    assert.ok(!packed.includes("browser_click"));
+    const narrow = defaultChildAllowForParent({ harnessBrowserPack: false });
+    assert.ok(!narrow.includes("oasis_native"));
+    const stripped = filterChildAllowTools([
+      "read_file",
+      "browser",
+      "mcp__x__y",
+      "browser_evaluate",
+      "oasis_native",
+    ]);
+    assert.deepEqual(stripped, ["read_file", "oasis_native"]);
+  } finally {
+    if (prev === undefined) delete process.env.ENVOYHOME_CHILD_OASIS_RESEARCH;
+    else process.env.ENVOYHOME_CHILD_OASIS_RESEARCH = prev;
+  }
+});
+
+test("V-OASIS-H-5: task default allow includes harness web when pack on", async () => {
+  __resetPhase2ToolsForTests();
+  const prev = process.env.ENVOYHOME_CHILD_OASIS_RESEARCH;
+  process.env.ENVOYHOME_CHILD_OASIS_RESEARCH = "1";
+  try {
+    await runTaskTool({
+      args: { objective: "research" },
+      accountId: "alice",
+      origin: "attended",
+      helperDepth: 0,
+      harnessBrowserPack: true,
+      runMeshChild: async ({ allowTools }) => {
+        assert.ok(allowTools.includes("oasis_native"));
+        const model = scriptedModel([
+          { content: [{ type: "text", text: "found" }], stopReason: "end_turn" },
+        ]);
+        const submitter = createHomeMeshSubmitter({
+          model,
+          allowTools,
+          cwd: "/tmp",
+          dispatch: async () => "",
+        });
+        return submitter.submit(homeSubagentInput("x"), AbortSignal.timeout(10_000));
+      },
+    });
+  } finally {
+    if (prev === undefined) delete process.env.ENVOYHOME_CHILD_OASIS_RESEARCH;
+    else process.env.ENVOYHOME_CHILD_OASIS_RESEARCH = prev;
+  }
 });
 
 test("V-MCP-1: spawn_helper / task strip mcp__* from child allowTools", async () => {

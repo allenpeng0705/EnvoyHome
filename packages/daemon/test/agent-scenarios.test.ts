@@ -446,6 +446,15 @@ async function applyBrowserSetup(
     await bc.setConfig({ enabled: false });
     return {};
   }
+  if (setup.browserChromium === true) {
+    await bc.setConfig({ enabled: true, managedEngine: "auto" });
+    const { probeOasisRuntime } = await import("../dist/browser-oasis.js");
+    const probe = await probeOasisRuntime();
+    if (probe.status !== "ready") {
+      return { skipReason: probe.installHint || "Oasis runtime not ready (browserChromium)" };
+    }
+    return {};
+  }
   if (
     setup.browserMock ||
     setup.browserFormMock ||

@@ -14,9 +14,8 @@
 # Optional: ENVOYHOME_PEERS_GIT_BASE (else https://github.com/allenpeng0705).
 # macOS/Linux: ./scripts/build-desktop.sh
 #
-# Optional Oasis refresh at package time: $env:ENVOYHOME_OASIS_UPDATE="latest" (or an
-# exact version) runs scripts\update-oasis.mjs before staging — pins package.json +
-# pnpm-lock, builds and tests Oasis. Default: use the committed pin.
+# Default ENVOYHOME_HARNESS_UPDATE=latest refreshes envoy-harness main; Oasis versions
+# come from that harness commit. Set ENVOYHOME_HARNESS_UPDATE=0 for the committed pin only.
 # Push: stages push-config.json + AuthKey_*.p8 + serviceAccountKey.json into
 # resources\push\ (REQUIRE_PUSH_CREDENTIALS=1 by default). Set
 # $env:REQUIRE_PUSH_CREDENTIALS="0" to package without push.
@@ -115,17 +114,22 @@ try {
 } finally {
   Pop-Location
 }
-# Optional: pin the newest/requested Oasis in package.json + pnpm-lock before staging.
 if ($env:ENVOYHOME_OASIS_UPDATE -and $env:ENVOYHOME_OASIS_UPDATE.Trim().Length -gt 0) {
-  $oasisUpdate = $env:ENVOYHOME_OASIS_UPDATE.Trim()
-  Write-Host "  Updating pinned Oasis SDK ($oasisUpdate)..."
-  $oasisArgs = @()
-  if ($oasisUpdate -eq "latest" -or $oasisUpdate -eq "1") { $oasisArgs += "--latest" } else { $oasisArgs += $oasisUpdate }
-  node (Join-Path $Root "scripts\update-oasis.mjs") @oasisArgs
+  Write-Error "ENVOYHOME_OASIS_UPDATE is deprecated. Use ENVOYHOME_HARNESS_UPDATE=latest (Oasis comes from envoy-harness)."
+  exit 1
+}
+$harnessUpdate = if ($env:ENVOYHOME_HARNESS_UPDATE) { $env:ENVOYHOME_HARNESS_UPDATE.Trim() } else { "latest" }
+if ($harnessUpdate -ne "0") {
+  Write-Host "  Resolving envoy-harness for packaging ($harnessUpdate)..."
+  $harnessArgs = @("--no-test")
+  if ($harnessUpdate -eq "latest" -or $harnessUpdate -eq "1") { $harnessArgs += "--latest" } else { $harnessArgs += $harnessUpdate }
+  node (Join-Path $Root "scripts\update-harness-pin.mjs") @harnessArgs
   if ($LASTEXITCODE -ne 0) {
-    Write-Error "Oasis update failed (see messages above)."
+    Write-Error "harness pin update failed (see messages above)."
     exit $LASTEXITCODE
   }
+} else {
+  Write-Host "  ENVOYHOME_HARNESS_UPDATE=0 - using scripts/envoy-harness.pin as-is."
 }
 node (Join-Path $Root "scripts\stage-desktop-bundle.mjs")
 if ($LASTEXITCODE -ne 0) {

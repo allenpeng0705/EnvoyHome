@@ -1715,6 +1715,7 @@ export class TurnService {
     clientContext?: import("./client-context.js").ClientTurnContext;
     /** Design §9.2 / `2026-10-22b` — skill_propose PendingLearn trust. */
     memoryTrust?: "owner" | "agent" | "untrusted";
+    harnessBrowserPack?: boolean;
   }): Pick<
     TurnDeps,
     | "httpFetchImpl"
@@ -1780,13 +1781,35 @@ export class TurnService {
           }
           return this.mcpHub.callTool(tool, args);
         }
+        const { isHarnessBrowserToolName, runHarnessBrowserTool } = await import(
+          "./home-harness-browser-tools.js"
+        );
         if (
           tool === "web_search" ||
           tool === "web_extract" ||
           tool === "web_research" ||
-          tool === "browser"
+          tool === "browser" ||
+          isHarnessBrowserToolName(tool)
         ) {
           await assertPrivacyCloud(tool);
+        }
+        if (isHarnessBrowserToolName(tool)) {
+          const pol = await this.policy.get(input.accountId);
+          const helperDepth = input.ctx?.helper_depth ?? 0;
+          const { assertChildHarnessBrowserCall, toolPolicyForHelperDepth } = await import(
+            "./browser-home-surface.js"
+          );
+          assertChildHarnessBrowserCall({
+            tool,
+            args: (args ?? {}) as Record<string, unknown>,
+            helperDepth,
+          });
+          return runHarnessBrowserTool({
+            tool,
+            args: args ?? {},
+            cwd: this.paths.accountFiles(input.accountId),
+            toolPolicy: toolPolicyForHelperDepth(helperDepth, pol.toolPolicy),
+          });
         }
         // Design §9.5g.3 — park form card then apply on answer (one tool call).
         // apply_form is never agent-callable (secrets stay on home.answerChoice).
@@ -1889,6 +1912,9 @@ export class TurnService {
             : {}),
           toolPolicy: pol.toolPolicy,
           helperDepth: input.ctx?.helper_depth ?? 0,
+          ...(input.harnessBrowserPack === true
+            ? { harnessBrowserPack: true }
+            : {}),
           httpFetchImpl: workflowHttpFetch as typeof fetch,
           sessionsSendWake: async (opts) =>
             this.runSessionsSendWake({
@@ -3571,6 +3597,14 @@ ${lines.join("\n")}
     }
 
     const schedulesSurface = purposeNow === "schedules";
+    const browserPubForPack =
+      purposeNow !== "schedules" && this.browserControl
+        ? await this.browserControl.getPublicConfig(input.accountId)
+        : undefined;
+    const harnessBrowserPackEarly =
+      purposeNow !== "schedules" &&
+      browserPubForPack?.enabled === true &&
+      browserPubForPack.oasisRuntime === "ready";
     const homeActuationNative = computeHomeActuationNative({
       sessionPurpose: purposeNow,
       homeSurface: home.homeSurface,
@@ -3665,6 +3699,7 @@ ${lines.join("\n")}
           ...(input.memoryTrust !== undefined
             ? { memoryTrust: input.memoryTrust }
             : {}),
+          ...(harnessBrowserPackEarly ? { harnessBrowserPack: true } : {}),
         }),
         ...(completionText !== undefined ? { completionText } : {}),
         ...(toolLoop
@@ -3949,6 +3984,8 @@ ${lines.join("\n")}
       const localSqlReady =
         purposeNow !== "schedules" && isLocalSqlRuntimeReady();
 
+      const harnessBrowserPack = harnessBrowserPackEarly;
+
       const { buildTurnToolCatalog } = await import("./turn-tool-catalog.js");
       const turnCatalog = await buildTurnToolCatalog({
         sessionPurpose: purposeNow,
@@ -3957,6 +3994,7 @@ ${lines.join("\n")}
         homeActuationNative,
         localSqlReady,
         includeTaskForRunTurn: !useParentAgent,
+        harnessBrowserPack,
         listWorkflowToolsInput: {
           skills: this.skills,
           channels: this.channels,
@@ -3987,6 +4025,11 @@ ${lines.join("\n")}
             `Owner MCP tools (native catalog when supported; envoyhome-tools fence fallback; approvals apply): ${mcpTools.slice(0, 48).join(", ")}`,
           );
         }
+        if (harnessBrowserPack) {
+          tips.push(
+            "Managed Oasis: prefer oasis_native (and oasis_* / browser_* compat tools) from envoy-harness. Use Home `browser` for propose_form form cards and legacy household browser actions.",
+          );
+        }
         if (tips.length) {
           const tip = tips.join("\n\n");
           ctx.standing_inject = ctx.standing_inject
@@ -4015,6 +4058,7 @@ ${lines.join("\n")}
             ...(localSqlReady ? { localSqlReady: true } : {}),
             registryToolNames: turnCatalog.registryNames,
             toolCatalogDefs: turnCatalog.defs,
+            harnessBrowserPack,
             emitIncompleteCue: emitCueFirstHop,
             onIterationCap: () =>
               markIterationCap(
@@ -4080,6 +4124,7 @@ ${lines.join("\n")}
               ...(localSqlReady ? { localSqlReady: true } : {}),
               registryToolNames: turnCatalog.registryNames,
               toolCatalogDefs: turnCatalog.defs,
+              harnessBrowserPack,
               resumePreamble:
                 "Auto-continue after step limit. Finish the unfinished task from the transcript. This is the only automatic hop — prefer completing over starting new work.",
               emitIncompleteCue: true,
@@ -5443,7 +5488,13 @@ ${lines.join("\n")}
     const { createHomeMeshSubmitter, HomeModelAdapter, homeSubagentInput } =
       await import("./home-harness-bridge.js");
     const { filterChildAllowTools } = await import("./harness-subagents.js");
+    const { buildTurnToolCatalog, filterCatalogDefs } = await import(
+      "./turn-tool-catalog.js"
+    );
     const allow = filterChildAllowTools(input.allowTools);
+    const harnessBrowserPackForChild = allow.some(
+      (t) => t === "oasis_native" || t.startsWith("browser_"),
+    );
     const sessionId = input.parentCtx?.session_id ?? "helper";
     const turnId = newTurnId();
     const account = await this.accounts.get(input.accountId);
@@ -5503,18 +5554,59 @@ ${lines.join("\n")}
         },
         waitForAnswer: async () => "deny",
       });
+    const helperCatalog = await buildTurnToolCatalog({
+      sessionPurpose: "general",
+      homeSurface: false,
+      schedulesSurface: false,
+      homeActuationNative: false,
+      localSqlReady: false,
+      harnessBrowserPack: harnessBrowserPackForChild,
+      listWorkflowToolsInput: {
+        skills: this.skills,
+        channels: this.channels,
+        webSearch: this.webSearch,
+        browserControl: this.browserControl,
+        mcpHub: this.mcpHub,
+        forAccountId: input.accountId,
+        ownerAccountId: this.getOwnerAccountId(),
+      },
+    });
+    const toolCatalogDefs = filterCatalogDefs(helperCatalog, allow);
+    const allowSet = new Set(allow);
+
+    const baseExtras = this.workflowDispatchExtras({
+      accountId: input.accountId,
+      origin: input.origin,
+      approval,
+      ctx: childCtx,
+      ...(harnessBrowserPackForChild ? { harnessBrowserPack: true } : {}),
+    });
+    const parentExtra = baseExtras.extraToolImpl;
     const deps: TurnDeps = {
       ctx: childCtx,
       provider,
       approval,
       fs: this.sandboxFs(input.accountId),
+      ...baseExtras,
+      ...(parentExtra
+        ? {
+            extraToolImpl: async (tool: string, args: Record<string, unknown>) => {
+              if (!allowSet.has(tool)) {
+                throw new Error(
+                  `envoyhome.tool_unavailable: helper allow-list excludes ${tool}`,
+                );
+              }
+              return parentExtra(tool, args);
+            },
+          }
+        : {}),
     };
-    const allowSet = new Set(allow);
     const submitter = createHomeMeshSubmitter({
       model,
       allowTools: allow,
       cwd: this.paths.accountFiles(input.accountId),
       parentSessionId: sessionId,
+      ...(toolCatalogDefs.length ? { toolCatalogDefs } : {}),
       dispatch: async (tool, args) => {
         if (!allowSet.has(tool)) {
           throw new Error(`envoyhome.tool_unavailable: helper allow-list excludes ${tool}`);

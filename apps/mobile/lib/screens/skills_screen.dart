@@ -48,6 +48,8 @@ class _SkillsListTabState extends State<_SkillsListTab> {
   final _urlCtrl = TextEditingController();
   final _queryCtrl = TextEditingController();
   List<Map<String, dynamic>> _skills = [];
+  List<Map<String, dynamic>> _bundled = [];
+  bool _bundledCatalogUnavailable = false;
   List<Map<String, dynamic>> _search = [];
   String? _error;
   bool _busy = false;
@@ -70,17 +72,68 @@ class _SkillsListTabState extends State<_SkillsListTab> {
     if (home == null) return;
     try {
       final body = await home.listSkills();
-      final raw = body['skills'];
       final list = <Map<String, dynamic>>[];
+      final raw = body['skills'];
       if (raw is List) {
         for (final s in raw) {
           if (s is Map) list.add(Map<String, dynamic>.from(s));
         }
       }
-      if (mounted) setState(() => _skills = list);
+      final bundledList = <Map<String, dynamic>>[];
+      var bundledUnavailable = false;
+      try {
+        final bundledBody = await home.listBundledSkills();
+        final bundledRaw = bundledBody['skills'];
+        if (bundledRaw is List) {
+          for (final s in bundledRaw) {
+            if (s is Map) bundledList.add(Map<String, dynamic>.from(s));
+          }
+        }
+        bundledList.sort((a, b) {
+          final ba = a['bundle'] == 'harness' ? 1 : 0;
+          final bb = b['bundle'] == 'harness' ? 1 : 0;
+          if (ba != bb) return ba.compareTo(bb);
+          final na = a['name']?.toString() ?? a['id']?.toString() ?? '';
+          final nb = b['name']?.toString() ?? b['id']?.toString() ?? '';
+          return na.compareTo(nb);
+        });
+      } on Object {
+        bundledUnavailable = true;
+      }
+      if (mounted) {
+        setState(() {
+          _error = null;
+          _skills = list;
+          _bundled = bundledList;
+          _bundledCatalogUnavailable = bundledUnavailable;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     }
+  }
+
+  Future<void> _installBundled(String installRef, AppLocalizations l10n) async {
+    final home = widget.session.session;
+    if (home == null || installRef.isEmpty) return;
+    setState(() => _busy = true);
+    try {
+      await home.installSkill(source: 'bundled', ref: installRef);
+      await _reload();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.skillsInstallNeedsVerify)),
+      );
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _bundledBundleLabel(AppLocalizations l10n, String? bundle) {
+    if (bundle == 'harness') return l10n.skillsBundledHarness;
+    return l10n.skillsBundledSample;
   }
 
   Future<void> _installUrl() async {
@@ -129,6 +182,47 @@ class _SkillsListTabState extends State<_SkillsListTab> {
       children: [
         if (_error != null)
           Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        Text(l10n.skillsBundledTitle, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
+        Text(l10n.skillsBundledHint, style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 8),
+        if (_bundledCatalogUnavailable)
+          Text(
+            l10n.skillsBundledUnavailable,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                ),
+          )
+        else if (_bundled.isEmpty)
+          Text(l10n.skillsBundledEmpty, style: Theme.of(context).textTheme.bodySmall)
+        else
+          ..._bundled.map(
+            (s) {
+              final installRef = s['installRef']?.toString() ?? '';
+              final title = s['name']?.toString() ?? s['id']?.toString() ?? '?';
+              final bundle = s['bundle']?.toString();
+              final desc = s['description']?.toString() ?? '';
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(title),
+                subtitle: Text(
+                  desc.isEmpty
+                      ? _bundledBundleLabel(l10n, bundle)
+                      : '${_bundledBundleLabel(l10n, bundle)}\n$desc',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: IconButton(
+                  icon: const Icon(Icons.download),
+                  tooltip: l10n.skillsInstall,
+                  onPressed: _busy || installRef.isEmpty
+                      ? null
+                      : () => unawaited(_installBundled(installRef, l10n)),
+                ),
+              );
+            },
+          ),
+        const Divider(),
         TextField(
           controller: _urlCtrl,
           decoration: InputDecoration(labelText: l10n.skillsInstallUrl),

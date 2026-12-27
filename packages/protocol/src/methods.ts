@@ -3673,6 +3673,31 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
       ["skills"],
     ),
   },
+  "home.listBundledSkills": {
+    group: "skills",
+    scope: "owner-scope",
+    paramsOptional: true,
+    summary:
+      "List read-only skill packs shipped beside the daemon (household samples + harness sync); install with source bundled then Verify",
+    params: emptyParams,
+    result: obj(
+      {
+        skills: arr(
+          obj(
+            {
+              bundle: enumOf("sample", "harness"),
+              id: str(),
+              name: str(),
+              description: str(),
+              installRef: str(),
+            },
+            ["bundle", "id", "name", "installRef"],
+          ),
+        ),
+      },
+      ["skills"],
+    ),
+  },
   "home.searchClawHubSkills": {
     group: "skills",
     scope: "owner-scope",
@@ -3706,10 +3731,10 @@ export const METHODS: Readonly<Record<string, MethodSpec>> = {
     scope: "owner-scope",
     paramsOptional: false,
     summary: "Install a skill (never auto-trusted)",
-    params: obj({ source: enumOf("path", "clawhub", "url"), ref: str({ minLength: 1 }) }, [
-      "source",
-      "ref",
-    ]),
+    params: obj(
+      { source: enumOf("path", "clawhub", "url", "bundled"), ref: str({ minLength: 1 }) },
+      ["source", "ref"],
+    ),
     result: obj({ id: str(), needsReview: bool() }, ["id", "needsReview"]),
   },
   "home.verifySkill": {

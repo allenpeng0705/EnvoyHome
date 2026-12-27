@@ -463,13 +463,20 @@ fn spawn_daemon(app: &tauri::AppHandle) -> Result<(), String> {
     );
   }
 
+  let bundle_dir = script.parent().map(|p| p.to_path_buf());
+
   let mut cmd = Command::new(&node);
   cmd
     // Oasis SDK executes ES-module page graphs in Node vm realms.
     .arg("--experimental-vm-modules")
     .arg(&script)
     .env("ENVOYHOME_STATE_DIR", &state_dir)
-    .env("ENVOYHOME_MANAGED_BY", "app")
+    .env("ENVOYHOME_DAEMON_JS", &script)
+    .env("ENVOYHOME_MANAGED_BY", "app");
+  if let Some(dir) = bundle_dir.as_ref() {
+    cmd.env("ENVOYHOME_DAEMON_BUNDLE_DIR", dir);
+  }
+  cmd
     .stdin(Stdio::null())
     // Prefer file log (EnvoyDev pattern). Inherit only if the log file cannot open.
     .stdout(log.map(Stdio::from).unwrap_or_else(Stdio::null))

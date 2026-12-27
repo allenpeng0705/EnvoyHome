@@ -670,6 +670,12 @@ Every verification ID from Design §3.6, Design §3.7, Design §4.5, Design §5.
 | V-OUT-32 | **B11** | managedEngine chromium\|obscura (default chromium); personal/remote ignore; no stealth |
 | V-OUT-33 | **B11** | Stage D: bundle Obscura in desktop resources; managed auto-install; resolve env→bundle→managed→PATH |
 | V-OUT-34 | **B11** | Stage E: engine fields default auto; prefer Obscura then fetch/Chromium; effective* on getConfig |
+| V-OASIS-H-1 | **B11** | Oasis SDK resolves via linked `@envoymesh/envoy-harness` — no direct `@oasiswww/*` on `@envoyhome/daemon` |
+| V-OASIS-H-2 | **B12** | Packaged daemon `node_modules` includes `@oasiswww/browser` + platform native package materialized from harness deps |
+| V-OASIS-H-3 | **B11** | `pnpm harness:update` bumps `scripts/envoy-harness.pin` only (Oasis versions come from that harness commit) |
+| V-OASIS-H-4 | **B11** | Parent catalog includes harness `oasis_native` / `browser_*` when browser+Oasis ready; `runHarnessBrowserTool` after ApprovalSink |
+| V-OASIS-H-5 | **B11** | Harness browser pack widens task child allow-list (read-only oasis/browser_*); child oasis_native observe-only; `ENVOYHOME_CHILD_OASIS_RESEARCH` rollback |
+| V-OASIS-H-6 | **B12** | Packaged daemon ships `skills-harness/` from harness pin; `home.listBundledSkills` + `installSkill` `bundled` (V-SKILL-1 verify unchanged) |
 | V-OUT-8 | **B11** | browser control tool: Owner opt-in; Playwright managed session; SSRF; snapshot/act; attended ask; restricted/unattended gates |
 | V-OUT-9 | **B11** | browser personal profile: Owner-only; ack; loopback CDP; never unattended; summary tag |
 | V-OUT-10 | **B11** | browser remote profile: Owner-only; ack; cdpUrl+secret; never unattended; summary tag |
@@ -1023,6 +1029,10 @@ If you need to change the answer to "in what order we build," edit this doc and 
 
 | Date | Change |
 |------|--------|
+| 2026-12-27 | **Oasis via harness (Phase A):** V-OASIS-H-1…3; agreed `design_doc/agreed/Oasis-via-Envoy-Harness.md`; `harness-oasis-bridge`, daemon init, packaging copies Oasis from harness; `harness:update` replaces per-repo Oasis pin. |
+| 2026-12-27c | **Oasis via harness (Phase C):** V-OASIS-H-5; `browser-home-surface`, child readonly harness web, task default allow when pack on, catalogue blurbs; Home `browser` retained for forms/§9.5g. |
+| 2026-12-27d | **Oasis via harness (Phase D):** V-OASIS-H-6; pack-time `skills-harness/` sync + `home.listBundledSkills` / `installSkill` `bundled`. |
+| 2026-12-27e | **Bundled skill catalog UI:** desktop Settings → Skills + mobile Skills screen; Design `2026-12-27e`. |
 | 2026-12-25 | **Product 0.7.3:** Oasis managed browser release — compact SDL, geometry find, diff/resolve, history, fill, chords, screenshot geometry/diff, eval/html, SSRF policy, Oasis skills. Aligns Design `2026-12-25g`; desktop/product version 0.7.3; mobile stays 1.1.2+8 (thin client). |
 | 2026-12-14 | **Strata UX (V-LLM-13):** Start-only select-as-local UI; `stopStrata` deselects provider; Stop when running+selected. Aligns Design `2026-12-14`. |
 | 2026-12-13r | **Protocol catalogue hygiene:** `home:strata-progress` + Design §4.3.1 for `repairStrataAccess` / `putUnattendedGrants`. Aligns Design `2026-12-13r`. |

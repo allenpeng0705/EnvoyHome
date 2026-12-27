@@ -100,34 +100,29 @@ credential-deny / resume-permissions): daemon typecheck + `harness-contract` /
 packagers unchanged — `build-desktop.sh` / `build-desktop.ps1` still fetch-peers
 → peers-check → `stage-desktop-bundle.mjs` (which reads this pin).
 
-### Oasis browser runtime
+### Oasis browser runtime (via envoy-harness)
 
-The managed `browser` tool runs on **Oasis** (`@oasiswww/browser`, pinned exactly in
-`packages/daemon/package.json`) — Chromium, Obscura and Playwright are not part of
-the desktop package. Oasis supports **macOS arm64** and **Windows x64** only.
+The managed `browser` tool and harness `oasis_*` / `browser_*` tools run on **Oasis**
+(`@oasiswww/*` pins live in **`envoy-harness` only** — not in `@envoyhome/daemon`).
+Chromium, Obscura, and Playwright are not part of the desktop package. Oasis supports
+**macOS arm64** and **Windows x64 / arm64** (see `scripts/lib/oasis-runtime.mjs`).
 
-- `pnpm install` brings `@oasiswww/browser` plus the matching optional native
-  package (`browser-darwin-arm64` / `browser-win32-x64`) into the workspace.
-- `scripts/stage-desktop-bundle.mjs` verifies both are in the staged daemon
-  `node_modules` (`checkStagedOasis()`), and fails on unsupported
-  platform/arch. Both `build-desktop.sh` and `build-desktop.ps1` call staging.
-- The Tauri launcher passes `--experimental-vm-modules` to the daemon.
+- `pnpm install` links `@envoymesh/envoy-harness`; Oasis transitive deps resolve from that checkout.
+- `apps/desktop/scripts/build-daemon.mjs --package` materializes `@oasiswww/*` beside the staged daemon and copies **`skills-harness/`** from the pinned harness tree (household **`skills-samples/`** from EnvoyHome git).
+- `scripts/stage-desktop-bundle.mjs` checks out `scripts/envoy-harness.pin` (or `ENVOYHOME_HARNESS_UPDATE=latest`), runs `daemon:package`, then `checkStagedOasis()`, `checkStagedSkills()`, and `checkStagedHarnessSkills()` (manifest `harnessCommit` must match the packaging pin).
+- The Tauri launcher passes `--experimental-vm-modules` and sets `ENVOYHOME_DAEMON_BUNDLE_DIR` so bundled skills resolve beside `main.mjs`.
 - macOS signing scripts include `.node` and `oasis-*` native helpers.
-- Linux staging is not supported by the Oasis runtime (the build fails with the
-  unsupported-platform message).
+- Linux desktop staging is not supported by the Oasis native runtime.
 
-To bump Oasis, run **`pnpm oasis:update <version>`** from the repo root. It pins the exact
-version in `packages/daemon/package.json`, updates `pnpm-lock.yaml`, builds the daemon,
-runs the live Oasis suite, and optionally restages the desktop bundle (`--stage`).
-Use `--dry-run` to preview, `--latest` to read the registry version, `--no-test` to
-skip tests. Commit `packages/daemon/package.json` and `pnpm-lock.yaml`, then rebuild
-the desktop installer for the target host.
+To bump Oasis **and** harness browser tools, run **`pnpm harness:update`** (or
+`pnpm harness:update --latest` / a full SHA). Commit `scripts/envoy-harness.pin`, then rebuild
+the desktop installer. **`pnpm oasis:update`** is deprecated (exits with instructions).
 
-To pin the newest Oasis as part of the packaging run itself, set
-**`ENVOYHOME_OASIS_UPDATE=latest`** (or an exact version) for either
-`build-desktop.sh` or `build-desktop.ps1`. The build script then runs the same
-updater before staging (tests included) and builds the new pin; without the variable
-packaging uses the committed lockfile.
+Release packaging defaults: **`ENVOYHOME_HARNESS_UPDATE=latest`** in `build-desktop.sh` /
+`build-desktop.ps1` (use `=0` to ship the committed pin only). **`ENVOYHOME_OASIS_UPDATE`**
+is removed — use `ENVOYHOME_HARNESS_UPDATE` instead.
+
+See `design_doc/agreed/Oasis-via-Envoy-Harness.md` and `docs/oasis-browser.md`.
 
 ### Push credentials (optional for packaging)
 

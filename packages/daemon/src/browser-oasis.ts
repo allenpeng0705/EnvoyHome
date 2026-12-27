@@ -19,6 +19,12 @@ import type {
   SpatialSceneSnapshot,
   SpatialSceneNode,
 } from "@oasiswww/browser";
+import {
+  probeOasisRuntimeViaHarness,
+  type OasisRuntimeStatus,
+} from "./harness-oasis-bridge.js";
+
+export type { OasisRuntimeStatus };
 
 export type OasisPdfPreset = "report" | "app" | "scroll" | "deck";
 export const OASIS_PDF_DECK_DEFAULTS = { frames: 8, intervalMs: 100, startMs: 0 } as const;
@@ -41,11 +47,6 @@ export function isOasisPdfPreset(value: unknown): value is OasisPdfPreset {
   return value === "report" || value === "app" || value === "scroll" || value === "deck";
 }
 
-export type OasisRuntimeStatus = {
-  status: "ready" | "missing";
-  installHint: string;
-};
-
 export function oasisInstallHint(): string {
   const platformSupported =
     (process.platform === "darwin" && process.arch === "arm64") ||
@@ -53,42 +54,12 @@ export function oasisInstallHint(): string {
   if (!platformSupported) {
     return "Oasis pre-alpha supports macOS (Apple Silicon) and Windows (x64) only";
   }
-  return "Install @oasiswww/browser and start the daemon with Node --experimental-vm-modules";
+  return "Install Oasis via envoy-harness (pnpm harness:update) and start the daemon with Node --experimental-vm-modules";
 }
 
-/**
- * Probe the Oasis runtime. Cheap and non-spawning:
- *  - package importable (optional native dependency present),
- *  - supported platform,
- *  - Node can create SourceTextModule (flag is on).
- */
+/** Probe Oasis via linked envoy-harness (V-OASIS-H-1). */
 export async function probeOasisRuntime(): Promise<OasisRuntimeStatus> {
-  const platformSupported =
-    (process.platform === "darwin" && process.arch === "arm64") ||
-    (process.platform === "win32" && process.arch === "x64");
-  if (!platformSupported) {
-    return { status: "missing", installHint: oasisInstallHint() };
-  }
-  try {
-    const vm = await import("node:vm");
-    const sourceTextModule = (vm as unknown as { SourceTextModule?: unknown }).SourceTextModule;
-    if (typeof sourceTextModule !== "function") {
-      return {
-        status: "missing",
-        installHint:
-          "Oasis needs Node --experimental-vm-modules (start the daemon with that flag)",
-      };
-    }
-    await import("@oasiswww/browser");
-    return { status: "ready", installHint: "" };
-  } catch (err) {
-    return {
-      status: "missing",
-      installHint: `Oasis runtime unavailable: ${
-        err instanceof Error ? err.message : String(err)
-      }. ${oasisInstallHint()}`,
-    };
-  }
+  return probeOasisRuntimeViaHarness();
 }
 
 const INTERACTIVE_KINDS = new Set([

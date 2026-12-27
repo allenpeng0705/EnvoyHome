@@ -164,7 +164,8 @@ test(
   "Oasis SDK live: observe -> type -> select -> read back (requires vm modules)",
   { skip: !hasVmModules },
   async () => {
-    const mod = await import("@oasiswww/browser");
+    const { loadOasisBrowserSdk } = await import("../dist/harness-oasis-bridge.js");
+    const mod = await loadOasisBrowserSdk();
     const raw = await mod.launch({
       html:
         '<title>Oasis test</title><label>Name <input id="n"></label>' +
@@ -344,7 +345,8 @@ test(
   "Oasis SDK live: drag via SDK pointer dispatchers",
   { skip: !hasVmModules },
   async () => {
-    const mod = await import("@oasiswww/browser");
+    const { loadOasisBrowserSdk } = await import("../dist/harness-oasis-bridge.js");
+    const mod = await loadOasisBrowserSdk();
     const raw = await mod.launch({
       html:
         '<title>drag</title><div id="box" style="width:80px;height:80px;background:#c33">drag me</div>' +
@@ -905,7 +907,8 @@ test(
     const port = (server.address() as { port: number }).port;
     const profileDir = await mkdtemp(join(tmpdir(), "eh-oasis-dl-prof-"));
     const downloadsDir = await mkdtemp(join(tmpdir(), "eh-oasis-dl-"));
-    const mod = await import("@oasiswww/browser");
+    const { loadOasisBrowserSdk } = await import("../dist/harness-oasis-bridge.js");
+    const mod = await loadOasisBrowserSdk();
     const raw = await mod.launch({ profileDir, downloadsDir, headless: true, allowPrivateNetwork: true });
     const session = asOasisSession(raw);
     assert.ok(session);
@@ -1619,7 +1622,8 @@ test(
                 '<div class="c-container result" mu="https://second.example/page">' +
                 '<h3 class="t"><a href="https://www.baidu.com/link?url=def">Second result</a></h3>' +
                 '</div></body></html>';
-              const mod = await import("@oasiswww/browser");
+              const { loadOasisBrowserSdk } = await import("../dist/harness-oasis-bridge.js");
+    const mod = await loadOasisBrowserSdk();
               const session = await mod.launch({ headless: true, html });
               try {
                 return await session.html();

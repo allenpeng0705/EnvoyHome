@@ -1208,6 +1208,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get scenesPrivacyRequired => '请先启用隐私模式（LLM → 路由）再使用在场场景。';
 
   @override
+  String get skillsBundledTitle => '随家庭服务器附带';
+
+  @override
+  String get skillsBundledHint => '家庭守护进程上的只读技能包。安装后需校验才能启用。';
+
+  @override
+  String get skillsBundledSample => '家庭样本';
+
+  @override
+  String get skillsBundledHarness => 'Harness 包';
+
+  @override
+  String get skillsBundledEmpty => '此家庭暂无附带技能（请更新桌面应用或守护进程）。';
+
+  @override
+  String get skillsBundledUnavailable =>
+      '无法加载附带技能（需要户主权限或升级守护进程）。仍可使用下方 URL / ClawHub。';
+
+  @override
+  String get skillsInstallNeedsVerify => '技能已安装 — 请在下方列表中校验后才能运行。';
+
+  @override
   String get skillsInstallUrl => '从 URL 安装';
 
   @override

@@ -3761,6 +3761,10 @@ export function createDispatcher(deps: RouterDeps) {
           })),
         };
       }
+      case "home.listBundledSkills": {
+        const skills = await deps.skills.listBundledSkills();
+        return { skills };
+      }
       case "home.searchClawHubSkills": {
         try {
           const skills = await deps.skills.searchClawHub(
@@ -3778,7 +3782,7 @@ export function createDispatcher(deps: RouterDeps) {
       case "home.installSkill": {
         try {
           return await deps.skills.installSkill({
-            source: params.source as "path" | "clawhub" | "url",
+            source: params.source as "path" | "clawhub" | "url" | "bundled",
             ref: params.ref as string,
           });
         } catch (err) {

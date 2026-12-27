@@ -64,6 +64,7 @@ import {
 import { CHAT_MEDIA_MAX_BYTES } from "./chat-media.js";
 import { DOCUMENT_EXPORT_MAX_OUTPUT_BYTES } from "./document-export.js";
 import { comparePngFiles } from "./browser-visual-diff.js";
+import { applyHarnessOasisEnvForBrowserEnabled, loadOasisBrowserSdk } from "./harness-oasis-bridge.js";
 import {
   BROWSER_FORM_FILE_MAX_COUNT,
   deriveBrowserFormFields,
@@ -1138,6 +1139,9 @@ export class BrowserControlService {
     } catch {
       this.remoteToken = "";
     }
+    if (this.cfg.enabled) {
+      applyHarnessOasisEnvForBrowserEnabled();
+    }
   }
 
   readyInfo(): { ok: boolean; reason?: string } {
@@ -1473,6 +1477,9 @@ export class BrowserControlService {
       }
     }
     this.cfg.updatedAt = new Date().toISOString();
+    if (this.cfg.enabled) {
+      applyHarnessOasisEnvForBrowserEnabled();
+    }
     await this.persistConfig();
     const webSessionTest = input.webSessionTestId !== undefined
       ? await this.testWebSession(input.accountId ?? "", input.webSessionTestId)
@@ -5220,7 +5227,7 @@ export class BrowserControlService {
     accountId: string,
     key: string,
   ): Promise<BrowserSession> {
-    const mod = await import("@oasiswww/browser");
+    const mod = await loadOasisBrowserSdk();
     const profileDir = this.managedProfileDir(accountId);
     await mkdir(profileDir, { recursive: true });
     const downloadsDir = join(profileDir, "downloads");

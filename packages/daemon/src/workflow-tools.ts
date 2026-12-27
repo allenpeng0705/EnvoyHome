@@ -1192,6 +1192,8 @@ export async function runExtendedWorkflowTool(input: {
   toolPolicy?: "standard" | "restricted";
   /** Design §19.13 — current helper nesting depth. */
   helperDepth?: number;
+  /** Phase C — parent turn harness Oasis pack (task default allow-list). */
+  harnessBrowserPack?: boolean;
   /** Design §19.13 — legacy/test complete hook (text-only child). */
   spawnHelperComplete?: (prompt: string, allowTools: string[]) => Promise<string>;
   /** Design §19.13 P2-E2 — LocalMeshSubmitter child runner. */
@@ -2517,6 +2519,7 @@ async function runPhase2Tool(
       accountId: input.accountId,
       origin,
       helperDepth: input.helperDepth ?? 0,
+      ...(input.harnessBrowserPack === true ? { harnessBrowserPack: true } : {}),
       ...(input.runMeshChild ? { runMeshChild: input.runMeshChild } : {}),
       ...(input.spawnHelperComplete ? { complete: input.spawnHelperComplete } : {}),
       ...(input.abortSignal ? { signal: input.abortSignal } : {}),
@@ -2531,6 +2534,7 @@ async function runPhase2Tool(
       accountId: input.accountId,
       origin,
       helperDepth: input.helperDepth ?? 0,
+      ...(input.harnessBrowserPack === true ? { harnessBrowserPack: true } : {}),
       ...(input.runMeshChild ? { runMeshChild: input.runMeshChild } : {}),
       ...(input.spawnHelperComplete ? { complete: input.spawnHelperComplete } : {}),
       ...(input.abortSignal ? { signal: input.abortSignal } : {}),

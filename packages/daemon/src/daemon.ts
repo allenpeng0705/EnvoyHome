@@ -145,6 +145,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   });
   await channels.loadPersisted();
   const paths = homePaths(config.stateDir);
+  const { initHarnessOasisEnv } = await import("./harness-oasis-bridge.js");
+  initHarnessOasisEnv({ stateDir: config.stateDir });
   const sessions = new SessionStore(paths);
   const providers = new ProviderStore(paths);
   await providers.load();
@@ -201,6 +203,8 @@ export async function startDaemon(options: StartDaemonOptions = {}): Promise<Run
   await mcpHub.load();
   const pushTokens = new PushTokenStore(paths);
   ensureSmarthomeToolSpecsRegistered();
+  const { ensureHarnessBrowserToolSpecs } = await import("./home-harness-browser-tools.js");
+  ensureHarnessBrowserToolSpecs();
   const demoHa = new DemoHaService();
   const demoMqtt = new DemoMqttService();
   const turns = new TurnService(

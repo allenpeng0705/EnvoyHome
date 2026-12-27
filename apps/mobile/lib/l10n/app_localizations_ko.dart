@@ -1229,6 +1229,28 @@ class AppLocalizationsKo extends AppLocalizations {
   String get scenesPrivacyRequired => '재실 장면 전에 프라이버시 모드 사용(LLM → 라우팅).';
 
   @override
+  String get skillsBundledTitle => '홈에 동봉됨';
+
+  @override
+  String get skillsBundledHint => '홈 데몬의 읽기 전용 팩. 설치 후 검증이 필요합니다.';
+
+  @override
+  String get skillsBundledSample => '가정 샘플';
+
+  @override
+  String get skillsBundledHarness => 'Harness 팩';
+
+  @override
+  String get skillsBundledEmpty => '이 홈에 동봉 팩이 없습니다(데스크톱 또는 데몬을 업데이트하세요).';
+
+  @override
+  String get skillsBundledUnavailable =>
+      '동봉 팩을 불러오지 못했습니다(소유자 권한 또는 데몬 업데이트 필요). 아래 URL/ClawHub는 가능합니다.';
+
+  @override
+  String get skillsInstallNeedsVerify => '설치됨 — 실행 전 아래 목록에서 검증하세요.';
+
+  @override
   String get skillsInstallUrl => 'URL에서 설치';
 
   @override

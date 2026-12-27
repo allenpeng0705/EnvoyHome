@@ -41,6 +41,7 @@ import {
   harnessToolsToOpenAI,
   mergeAnthropicSystem,
 } from "./harness-openai-wire.js";
+import { harnessBrowserToolZod, isHarnessBrowserToolName } from "./home-harness-browser-tools.js";
 
 /**
  * Harness-registered tools Home deliberately keeps after `new Agent(...)`.
@@ -108,7 +109,13 @@ function homeToolTimeoutMs(toolName: string): number | undefined {
       return 300_000;
     case "web_extract":
       return 120_000;
+    case "oasis_native":
+    case "oasis_browser":
+      return 600_000;
     default:
+      if (toolName.startsWith("browser_") || toolName.startsWith("oasis_")) {
+        return 300_000;
+      }
       return undefined;
   }
 }
@@ -188,6 +195,12 @@ function registeredHomeTool(name: string): {
   parameters: z.ZodTypeAny;
   output: z.ZodTypeAny;
 } {
+  const harnessParams = isHarnessBrowserToolName(name)
+    ? harnessBrowserToolZod(name)
+    : undefined;
+  if (harnessParams) {
+    return { parameters: harnessParams, output: z.string() };
+  }
   return (
     homeToolContract(name) ?? {
       parameters: z.record(z.string(), z.unknown()),
@@ -607,7 +620,9 @@ export function createHomeMeshSubmitter(
         `Allowed tools only: ${allowTools.join(", ") || "(none — answer from the objective)"}.`,
         allowTools.some((t) => t.startsWith("mcp__"))
           ? "Never call task, spawn_helper, exec, ha_*, mqtt_*, or browser."
-          : "Never call task, spawn_helper, exec, ha_*, mqtt_*, mcp__*, or browser.",
+          : allowTools.some((t) => t === "oasis_native" || t.startsWith("browser_"))
+            ? "Never call task, spawn_helper, exec, ha_*, mqtt_*, mcp__*, or Home `browser`. Use read-only oasis_native / browser_* / web_search only."
+            : "Never call task, spawn_helper, exec, ha_*, mqtt_*, mcp__*, or browser.",
         "When you need a tool, prefer native tool calling (`tool_calls` / `tool_use`). Use a ```envoyhome-tools fence with JSON [{tool,args}] only when native tools are unavailable.",
         "You MUST call tools for real work — do not only describe actions.",
         "For live web facts use web_search/web_research; do not fake fetch dates. Without a successful web tool this turn, say answers are model knowledge (未检索); after search, cite URLs from the tool result.",

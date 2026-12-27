@@ -17,6 +17,10 @@
  *   ENVOY_HARNESS_COMMIT      full sha override of scripts/envoy-harness.pin
  *   ENVOY_HARNESS_REPO_URL    clone URL (default allenpeng0705/envoy-harness)
  *   ENVOYHOME_HARNESS_FORCE_PIN=1  re-checkout the pin even if ../envoy-harness exists
+ *   ENVOYHOME_HARNESS_UPDATE=latest|1  resolve envoy-harness main via git ls-remote before staging
+ *                                     (Oasis @oasiswww/* versions come from that harness commit)
+ *   ENVOYHOME_HARNESS_UPDATE=0         use scripts/envoy-harness.pin only (no latest fetch)
+ *   ENVOYHOME_OASIS_UPDATE            deprecated — use ENVOYHOME_HARNESS_UPDATE
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -41,14 +45,22 @@ import { fileURLToPath } from "node:url";
 import {
   checkoutHarnessCommit,
   DEFAULT_HARNESS_REPO_URL,
+  HARNESS_PIN_FILE,
   readHarnessCommit,
 } from "./lib/harness-pin.mjs";
+import { resolvePackHarnessCommit } from "./lib/packaging-harness.mjs";
+import {
+  oasisNativePackageName,
+  oasisRuntimeProblemInDaemonBundle,
+  readOasisVersionsFromHarness,
+} from "./lib/oasis-runtime.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const resources = path.join(root, "apps", "desktop", "src-tauri", "resources");
 const nodeVersion = process.env.ENVOYHOME_NODE_VERSION ?? "22.19.0";
 const requirePush = (process.env.REQUIRE_PUSH_CREDENTIALS ?? "1").trim() !== "0";
 const harnessUrl = process.env.ENVOY_HARNESS_REPO_URL?.trim() || DEFAULT_HARNESS_REPO_URL;
+const FULL_COMMIT = /^[0-9a-f]{40}$/;
 
 function say(line) {
   process.stdout.write(`${line}\n`);
@@ -209,6 +221,29 @@ function peersHint() {
  *
  * @returns {string} absolute path to the envoy-harness repo root
  */
+function applyPackHarnessPin() {
+  const oasisLegacy = (process.env.ENVOYHOME_OASIS_UPDATE ?? "").trim();
+  if (oasisLegacy) {
+    fail(
+      "ENVOYHOME_OASIS_UPDATE is deprecated. Oasis versions come from envoy-harness — use ENVOYHOME_HARNESS_UPDATE=latest instead.",
+    );
+  }
+  let selection;
+  try {
+    selection = resolvePackHarnessCommit();
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error));
+  }
+  if (selection.source === "latest" && process.env.ENVOYHOME_WRITE_HARNESS_PIN !== "0") {
+    writeFileSync(HARNESS_PIN_FILE, `${selection.commit}\n`, "utf8");
+    say(
+      `ENVOYHOME_HARNESS_UPDATE=latest → pin ${selection.commit.slice(0, 12)}… (set ENVOYHOME_WRITE_HARNESS_PIN=0 to skip writing the pin file)`,
+    );
+  }
+  process.env.ENVOY_HARNESS_COMMIT = selection.commit;
+  return selection;
+}
+
 function ensureHarnessCheckout() {
   const overrideDir = (process.env.ENVOY_HARNESS_DIR ?? "").trim();
   const sibling = path.join(root, "..", "envoy-harness");
@@ -222,18 +257,13 @@ function ensureHarnessCheckout() {
     return path.resolve(overrideDir);
   }
 
-  let pin;
-  try {
-    pin = readHarnessCommit();
-  } catch (error) {
-    fail(error instanceof Error ? error.message : String(error));
-  }
+  const pin = applyPackHarnessPin();
 
-  const forcePin = process.env.ENVOYHOME_HARNESS_FORCE_PIN === "1";
+  const forcePin =
+    process.env.ENVOYHOME_HARNESS_FORCE_PIN === "1" || pin.source === "latest";
   const siblingOk = existsSync(path.join(sibling, pkgRel));
-
-  if (siblingOk && !forcePin) {
-    let head = "";
+  let head = "";
+  if (siblingOk) {
     try {
       head = execFileSync("git", ["-C", sibling, "rev-parse", "HEAD"], {
         encoding: "utf8",
@@ -241,27 +271,20 @@ function ensureHarnessCheckout() {
     } catch {
       head = "";
     }
-    if (!head) {
-      say(`Using existing ../envoy-harness (could not read HEAD; pin is ${pin.commit.slice(0, 12)}…).`);
-    } else if (head !== pin.commit) {
-      say(
-        `⚠ ../envoy-harness is at ${head.slice(0, 12)}… but pin is ${pin.commit.slice(0, 12)}… (${pin.from}).`,
-      );
-      say("  Installer will embed the sibling tree. Set ENVOYHOME_HARNESS_FORCE_PIN=1 to replace it with the pin.");
-    } else {
-      say(`Using existing ../envoy-harness @ ${head.slice(0, 12)}… (matches ${pin.from}).`);
-    }
+  }
+
+  if (siblingOk && head === pin.commit && !forcePin) {
+    say(`Using ../envoy-harness @ ${head.slice(0, 12)}… (matches ${pin.from}).`);
     return sibling;
   }
 
-  if (siblingOk && forcePin) {
+  if (siblingOk && head && head !== pin.commit) {
     say(
-      `ENVOYHOME_HARNESS_FORCE_PIN=1 — replacing ../envoy-harness with pin ${pin.commit.slice(0, 12)}…`,
+      `../envoy-harness at ${head.slice(0, 12)}… ≠ selected ${pin.commit.slice(0, 12)}… (${pin.from}) — checking out selected commit.`,
     );
   } else {
     say(
-      `Checking out Envoy Harness ${pin.commit} (${pin.from}` +
-        `${pin.source === "override" ? " — override" : ""}) into ../envoy-harness…`,
+      `Checking out envoy-harness ${pin.commit.slice(0, 12)}… (${pin.from}) into ../envoy-harness…`,
     );
   }
   try {
@@ -381,6 +404,23 @@ function stageDaemon() {
   if (!existsSync(path.join(destDir, "node_modules"))) {
     fail("The packaged daemon has no node_modules beside it.");
   }
+  const harnessRoot = path.join(root, "..", "envoy-harness");
+  const harnessPkg = path.join(harnessRoot, "packages", "envoy-harness", "package.json");
+  const pin = readHarnessCommit();
+  const oasisVersions = readOasisVersionsFromHarness(harnessPkg);
+  writeFileSync(
+    path.join(destDir, "harness-oasis-build-info.json"),
+    `${JSON.stringify(
+      {
+        harness: { commit: pin.commit, from: pin.from, source: pin.source },
+        oasis: oasisVersions,
+        packagedAt: new Date().toISOString(),
+        platform: `${process.platform}-${process.arch}`,
+      },
+      null,
+      2,
+    )}\n`,
+  );
 }
 
 /**
@@ -501,19 +541,26 @@ ensurePeers();
 await stageNode();
 stageDaemon();
 function checkStagedOasis() {
-  const oasisDir = path.join(resources, "daemon", "node_modules", "@oasiswww", "browser");
-  if (!existsSync(oasisDir)) fail("Packaged daemon is missing @oasiswww/browser (Oasis dependency).");
-  const platName =
-    process.platform === "darwin" && process.arch === "arm64"
-      ? "browser-darwin-arm64"
-      : process.platform === "win32" && process.arch === "x64"
-        ? "browser-win32-x64"
-        : null;
-  if (!platName) {
-    fail(`Oasis browser runtime supports macOS arm64 and Windows x64 only (got ${process.platform}-${process.arch}).`);
+  const daemonDir = path.join(resources, "daemon");
+  const problem = oasisRuntimeProblemInDaemonBundle(daemonDir);
+  if (problem) {
+    fail(
+      `Staged daemon cannot load Oasis (managed browser would be missing in the installer). ${problem}`,
+    );
   }
-  const platDir = path.join(resources, "daemon", "node_modules", "@oasiswww", platName);
-  if (!existsSync(platDir)) fail(`Packaged daemon is missing @oasiswww/${platName} (Oasis native runtime).`);
+  const nativeName = oasisNativePackageName();
+  if (!nativeName) {
+    fail(
+      `Oasis packaging supports macOS arm64 and Windows x64/x64/arm64 only (got ${process.platform}-${process.arch}).`,
+    );
+  }
+  const scope = nativeName.startsWith("@") ? nativeName.split("/")[0].slice(1) : "";
+  const pkg = nativeName.includes("/") ? nativeName.split("/")[1] : nativeName;
+  const platDir = path.join(daemonDir, "node_modules", `@${scope}`, pkg);
+  if (!existsSync(platDir)) {
+    fail(`Packaged daemon is missing ${nativeName} (Oasis native runtime for this host).`);
+  }
+  say(`Oasis runtime OK on staged daemon (${nativeName}).`);
 }
 checkStagedOasis();
 function checkStagedSkills() {
@@ -531,5 +578,53 @@ function checkStagedSkills() {
   say(`Staged ${ids.length} skill samples beside the daemon.`);
 }
 checkStagedSkills();
+function checkStagedHarnessSkills() {
+  const dest = path.join(resources, "daemon", "skills-harness");
+  if (!existsSync(dest)) {
+    fail(
+      "Packaged daemon is missing skills-harness/ — rebuild with daemon:package after envoy-harness checkout.",
+    );
+  }
+  const ids = readdirSync(dest, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+  if (ids.length === 0) {
+    fail("Packaged daemon skills-harness/ is empty.");
+  }
+  for (const id of ids) {
+    if (!existsSync(path.join(dest, id, "SKILL.md"))) {
+      fail(`Packaged daemon is missing harness skill: skills-harness/${id}/SKILL.md`);
+    }
+  }
+  const manifestPath = path.join(dest, "manifest.json");
+  if (!existsSync(manifestPath)) {
+    fail("Packaged daemon skills-harness/manifest.json is missing.");
+  }
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  } catch {
+    fail("Packaged daemon skills-harness/manifest.json is invalid JSON.");
+  }
+  const pin = readHarnessCommit();
+  const manifestCommit = (manifest.harnessCommit ?? "").trim();
+  if (!FULL_COMMIT.test(manifestCommit)) {
+    fail("Packaged daemon skills-harness/manifest.json must include harnessCommit (40-char sha).");
+  }
+  if (manifestCommit !== pin.commit) {
+    fail(
+      `skills-harness manifest harnessCommit (${manifestCommit.slice(0, 12)}…) does not match packaging pin (${pin.commit.slice(0, 12)}…). Re-run daemon:package after harness checkout.`,
+    );
+  }
+  const idSet = new Set(ids);
+  for (const row of manifest.skills ?? []) {
+    const skillId = row?.id;
+    if (typeof skillId === "string" && skillId && !idSet.has(skillId)) {
+      fail(`skills-harness/manifest.json lists ${skillId} but the directory is missing from the staged bundle.`);
+    }
+  }
+  say(`Staged ${ids.length} harness skills (read-only) beside the daemon.`);
+}
+checkStagedHarnessSkills();
 stagePushCredentials();
 say("Staged. The installer scripts can package the app now.");

@@ -1228,6 +1228,28 @@ class AppLocalizationsJa extends AppLocalizations {
   String get scenesPrivacyRequired => '在宅シーンの前にプライバシーモードを有効化（LLM → ルーティング）。';
 
   @override
+  String get skillsBundledTitle => 'ホームに同梱';
+
+  @override
+  String get skillsBundledHint => 'ホームデーモン上の読み取り専用パック。インストール後に検証が必要です。';
+
+  @override
+  String get skillsBundledSample => '家庭サンプル';
+
+  @override
+  String get skillsBundledHarness => 'Harness パック';
+
+  @override
+  String get skillsBundledEmpty => 'このホームに同梱パックがありません（デスクトップまたはデーモンを更新）。';
+
+  @override
+  String get skillsBundledUnavailable =>
+      '同梱パックを読み込めませんでした（オーナー権限またはデーモン更新が必要です）。下の URL / ClawHub は利用できます。';
+
+  @override
+  String get skillsInstallNeedsVerify => 'インストールしました — 実行前に下のリストで検証してください。';
+
+  @override
   String get skillsInstallUrl => 'URL からインストール';
 
   @override

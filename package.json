@@ -75,6 +75,7 @@
     "desktop:tauri:build": "pnpm --filter @envoyhome/desktop tauri:build",
     "desktop:build": "./scripts/build-desktop.sh",
     "desktop:stage": "node ./scripts/stage-desktop-bundle.mjs",
+    "harness:update": "node ./scripts/update-harness-pin.mjs",
     "oasis:update": "node ./scripts/update-oasis.mjs",
     "version:desktop": "node ./scripts/sync-desktop-version.mjs",
     "version:desktop:check": "node ./scripts/sync-desktop-version.mjs --check",

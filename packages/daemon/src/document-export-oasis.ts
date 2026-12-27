@@ -4,9 +4,10 @@
 // VMPrint layout engine do the pagination and vector PDF emission. No
 // Chromium, no external PDF converter, no screenshots.
 
-import type { PdfExportOptions } from "@oasiswww/browser";
+import type { OasisSession, PdfExportOptions } from "@oasiswww/browser";
 import { exportDocumentJs } from "./document-export.js";
 import { createOasisRequestPolicy } from "./browser-request-policy.js";
+import { loadOasisBrowserSdk } from "./harness-oasis-bridge.js";
 import {
   isOasisPdfPreset,
   oasisPdfPresetOptions,
@@ -60,14 +61,14 @@ export async function exportMarkdownPdfWithOasis(
     ...(opts?.title ? { title: opts.title } : {}),
     ...explicitPdfOptions,
   } as PdfExportOptions;
-  let session: import("@oasiswww/browser").OasisSession | undefined;
+  let session: OasisSession | undefined;
   try {
-    const mod = await import("@oasiswww/browser");
-    session = await mod.launch({
+    const mod = await loadOasisBrowserSdk();
+    session = (await mod.launch({
       html,
       headless: true,
       requestPolicy: createOasisRequestPolicy(),
-    });
+    })) as OasisSession;
     const bytes = await session.renderPdf(withTitle);
     return Buffer.from(bytes);
   } finally {

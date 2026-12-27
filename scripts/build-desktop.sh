@@ -38,9 +38,10 @@
 #   sign-macos-app-bundle.sh → DMG + notarize. Guide: ../EnvoyMesh/docs/macos-mirror-signing.md
 #   Set TAURI_DEFER_APP_SIGN=0 to let Tauri codesign the .app inline instead.
 #
-# Optional Oasis refresh at package time: ENVOYHOME_OASIS_UPDATE=latest (or an exact
-# version) runs scripts/update-oasis.mjs before staging — pins package.json + pnpm-lock,
-# builds and tests Oasis. Default: use the committed pin.
+# Harness + Oasis at package time: default ENVOYHOME_HARNESS_UPDATE=latest fetches
+# envoy-harness main and writes scripts/envoy-harness.pin; Oasis @oasiswww/* versions
+# come from that harness commit (not pinned separately on EnvoyHome).
+# Set ENVOYHOME_HARNESS_UPDATE=0 to package the committed pin only.
 # Final installers are always copied to the **repo-root** release folder
 # (same convention as ../EnvoyMesh + ../EnvoyCoder EnvoyDev):
 #   release/envoyhome-desktop-{version}-macos-{arch}.dmg
@@ -297,18 +298,24 @@ if ! (cd "$ROOT" && pnpm install); then
   echo "error: pnpm install failed. From the EnvoyHome root fix the error above, then re-run." >&2
   exit 1
 fi
-# Optional: pin the newest/requested Oasis in package.json + pnpm-lock before staging.
+HARNESS_UPDATE="${ENVOYHOME_HARNESS_UPDATE:-latest}"
 if [ -n "${ENVOYHOME_OASIS_UPDATE:-}" ]; then
-  echo "  Updating pinned Oasis SDK (${ENVOYHOME_OASIS_UPDATE})…"
-  OASIS_UPDATE_ARGS=()
-  case "${ENVOYHOME_OASIS_UPDATE}" in
-    latest|1) OASIS_UPDATE_ARGS+=(--latest) ;;
-    *) OASIS_UPDATE_ARGS+=("${ENVOYHOME_OASIS_UPDATE}") ;;
+  echo "error: ENVOYHOME_OASIS_UPDATE is deprecated. Use ENVOYHOME_HARNESS_UPDATE=latest (Oasis comes from envoy-harness)." >&2
+  exit 1
+fi
+if [ "$HARNESS_UPDATE" != "0" ]; then
+  echo "  Resolving envoy-harness for packaging (${HARNESS_UPDATE})…"
+  HARNESS_PIN_ARGS=(--no-test)
+  case "$HARNESS_UPDATE" in
+    latest|1) HARNESS_PIN_ARGS+=(--latest) ;;
+    *) HARNESS_PIN_ARGS+=("$HARNESS_UPDATE") ;;
   esac
-  if ! node "$ROOT/scripts/update-oasis.mjs" "${OASIS_UPDATE_ARGS[@]}"; then
-    echo "error: Oasis update failed (see messages above)." >&2
+  if ! node "$ROOT/scripts/update-harness-pin.mjs" "${HARNESS_PIN_ARGS[@]}"; then
+    echo "error: harness pin update failed (see messages above)." >&2
     exit 1
   fi
+else
+  echo "  ENVOYHOME_HARNESS_UPDATE=0 — using scripts/envoy-harness.pin as-is."
 fi
 if ! node "$ROOT/scripts/stage-desktop-bundle.mjs"; then
   echo "error: stage-desktop-bundle.mjs failed (see messages above)." >&2

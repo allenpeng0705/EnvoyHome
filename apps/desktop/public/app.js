@@ -15954,8 +15954,54 @@ async function showView(id) {
       const wireTabs = () => {};
       const aid = accountId();
       {
-        const body = await rpc("home.listSkills", {});
-        const skills = body.result?.skills || [];
+        const [body, bundledAns] = await Promise.all([
+          rpc("home.listSkills", {}),
+          rpc("home.listBundledSkills", {}),
+        ]);
+        const skills = body.error ? [] : body.result?.skills || [];
+        const listSkillsErr = body.error ? errMsg(body) : "";
+        const sortBundled = (rows) =>
+          [...rows].sort((a, b) => {
+            const ba = a.bundle === "harness" ? 1 : 0;
+            const bb = b.bundle === "harness" ? 1 : 0;
+            if (ba !== bb) return ba - bb;
+            return String(a.name || a.id || "").localeCompare(String(b.name || b.id || ""));
+          });
+        const bundledSkills = bundledAns.error
+          ? []
+          : sortBundled(
+              Array.isArray(bundledAns.result?.skills) ? bundledAns.result.skills : [],
+            );
+        const bundledListHtml = bundledAns.error
+          ? `<p class="le-error">${escapeHtml(errMsg(bundledAns) || t("skills.bundledUnavailable"))}</p>`
+          : bundledSkills.length
+            ? `<ul class="skill-clawhub-list">${bundledSkills
+                .map((s) => {
+                  const installRef = String(s.installRef || "");
+                  const title = String(s.name || s.id || installRef);
+                  const bundleKey =
+                    s.bundle === "harness" ? "skills.bundledHarness" : "skills.bundledSample";
+                  const desc = s.description
+                    ? `<span class="muted skill-clawhub-desc">${escapeHtml(String(s.description))}</span>`
+                    : "";
+                  const installBtn = installRef
+                    ? `<button type="button" data-bundled-install="${escapeHtml(installRef)}">${escapeHtml(t("skills.bundledInstall"))}</button>`
+                    : "";
+                  return `<li class="skill-clawhub-hit">
+                  <div class="skill-clawhub-hit-info">
+                    <strong>${escapeHtml(title)}</strong>
+                    <span class="status-pill muted">${escapeHtml(t(bundleKey))}</span>
+                    ${desc}
+                    <code class="muted">${escapeHtml(String(s.id || ""))}</code>
+                  </div>
+                  <div class="row skill-clawhub-hit-actions">${installBtn}</div>
+                </li>`;
+                })
+                .join("")}</ul>`
+            : `<p class="muted">${escapeHtml(t("skills.bundledNone"))}</p>`;
+        const initialInstallMsg = listSkillsErr
+          ? `<p class="le-error">${escapeHtml(listSkillsErr)}</p>`
+          : "";
         const cards = skills
           .map((s) => {
             const status = s.verified
@@ -15980,7 +16026,7 @@ async function showView(id) {
           .join("");
         el.innerHTML = shell(`
           <div id="install-skill" class="skill-install">
-            <div id="skill-install-msg" class="le-section-msg"></div>
+            <div id="skill-install-msg" class="le-section-msg">${initialInstallMsg}</div>
             <section class="card skill-source" id="skill-source-howto">
               <h3>${escapeHtml(t("skills.howtoTitle"))}</h3>
               <p class="muted">${escapeHtml(t("skills.howtoHint"))}</p>
@@ -15996,6 +16042,11 @@ async function showView(id) {
                   <button type="button" class="secondary" id="skill-browse-file">${escapeHtml(t("skills.browseFile"))}</button>
                 </div>
               </div>
+            </section>
+            <section class="card skill-source" id="skill-source-bundled">
+              <h3>${escapeHtml(t("skills.bundledTitle"))}</h3>
+              <p class="muted">${escapeHtml(t("skills.bundledHint"))}</p>
+              <div id="skill-bundled-results" class="skill-clawhub-results" aria-live="polite">${bundledListHtml}</div>
             </section>
             <section class="card skill-source" id="skill-source-clawhub">
               <h3>${escapeHtml(t("skills.clawhubTitle"))}</h3>
@@ -16126,6 +16177,15 @@ async function showView(id) {
           }
           await showView("automation");
         };
+
+        el.querySelectorAll("[data-bundled-install]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const ref = btn.getAttribute("data-bundled-install");
+            if (!ref) return;
+            btn.setAttribute("disabled", "true");
+            await installRemote("bundled", ref);
+          });
+        });
 
         const clawhubResults = document.getElementById("skill-clawhub-results");
         const runClawhubSearch = async () => {
