@@ -30,6 +30,8 @@ import {
   peersCloneDepth,
   clonePeer,
   siblingPath,
+  isGitCheckout,
+  gitHasHead,
 } from "./lib/peers.mjs";
 
 const branch = peerBranch();
@@ -88,6 +90,11 @@ function failLayout(peer, expectedRoot) {
     } catch {
       /* ignore */
     }
+  } else if (isGitCheckout(expectedRoot) && !gitHasHead(expectedRoot)) {
+    console.log("");
+    console.log(
+      "  Hint: .git exists but there are no commits (failed clone or empty init). Remove the folder and re-clone.",
+    );
   }
   console.log("");
   console.log("  Fix (PowerShell, adjust drive if needed):");

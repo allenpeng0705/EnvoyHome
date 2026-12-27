@@ -17,6 +17,7 @@ import {
   localPeerReady,
   isGitCheckout,
   gitBranch,
+  gitHasHead,
   peerBranch,
 } from "./lib/peers.mjs";
 
@@ -24,7 +25,10 @@ const expectedBranch = peerBranch();
 
 function tryGitVersion() {
   try {
-    return execFileSync("git", ["--version"], { encoding: "utf8" }).trim();
+    return execFileSync("git", ["--version"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
   } catch (e) {
     return `not found (${e instanceof Error ? e.message : e})`;
   }
@@ -97,6 +101,11 @@ function reportPeer(peer, { required }) {
   if (!isGitCheckout(dir)) {
     problems.push(`${peer.name}: not a .git checkout`);
     console.log("  Git: not a checkout (.git missing)");
+    return;
+  }
+  if (!gitHasHead(dir)) {
+    problems.push(`${peer.name}: .git present but no commits (broken or empty checkout)`);
+    console.log("  Git: .git exists but HEAD is missing — delete folder and re-clone");
     return;
   }
   const branch = gitBranch(dir);

@@ -70,13 +70,27 @@ export function isGitCheckout(dir) {
   return existsSync(path.join(dir, ".git"));
 }
 
+const GIT_READ_OPTS = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
+
 export function gitBranch(dir) {
   try {
-    return execFileSync("git", ["-C", dir, "rev-parse", "--abbrev-ref", "HEAD"], {
-      encoding: "utf8",
-    }).trim();
+    return execFileSync(
+      "git",
+      ["-C", dir, "rev-parse", "--abbrev-ref", "HEAD"],
+      GIT_READ_OPTS,
+    ).trim();
   } catch {
     return "?";
+  }
+}
+
+/** False when .git exists but there is no commit yet (empty init) or the tree is broken. */
+export function gitHasHead(dir) {
+  try {
+    execFileSync("git", ["-C", dir, "rev-parse", "--verify", "HEAD"], GIT_READ_OPTS);
+    return true;
+  } catch {
+    return false;
   }
 }
 

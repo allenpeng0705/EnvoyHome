@@ -88,7 +88,9 @@ $ErrorActionPreference = $PrevEap
 if ($FetchPeersExit -ne 0) {
   Write-Host ""
   Write-Host "Peer diagnostic (paths this build expects):" -ForegroundColor Yellow
+  $ErrorActionPreference = "Continue"
   & node (Join-Path $Root "scripts\diagnose-peers.mjs") 2>&1 | ForEach-Object { Write-Host $_ }
+  $ErrorActionPreference = $PrevEap
   Write-Error "fetch-peers failed. See paths above; fix siblings or run: node .\scripts\diagnose-peers.mjs"
   exit $FetchPeersExit
 }
