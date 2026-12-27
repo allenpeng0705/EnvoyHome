@@ -8,11 +8,15 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tauri::Manager;
 
+mod app_update;
+
 #[cfg(target_os = "macos")]
 mod dmg_cleanup;
 
 struct DaemonState {
   child: Mutex<Option<Child>>,
+  /// When the supervised child last started (boot grace for `/health` probes).
+  child_spawned_at: Mutex<Option<Instant>>,
   /// Cooldown / rate-limit for logical (turn-stale) restarts.
   restart_gate: Mutex<RestartGate>,
 }
@@ -408,8 +412,68 @@ fn stop_orphan_daemon_on_port(port: u16) {
   }
 }
 
-#[cfg(not(unix))]
+/// Windows: reclaim default WS/HTTP ports from a prior `node … main.mjs` daemon (no `lsof`).
+#[cfg(windows)]
+fn stop_orphan_daemon_on_port(port: u16) {
+  let Ok(out) = Command::new("netstat")
+    .args(["-ano"])
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null())
+    .output()
+  else {
+    return;
+  };
+  let text = String::from_utf8_lossy(&out.stdout);
+  let needle = format!(":{port}");
+  for line in text.lines() {
+    let upper = line.to_uppercase();
+    if !upper.contains("LISTENING") || !line.contains(&needle) {
+      continue;
+    }
+    let Some(pid_str) = line.split_whitespace().last() else {
+      continue;
+    };
+    let Ok(pid) = pid_str.parse::<u32>() else {
+      continue;
+    };
+    if pid == 0 || !process_alive(pid) {
+      continue;
+    }
+    let cmd = windows_process_command_line(pid);
+    let lower = cmd.to_ascii_lowercase();
+    let ours = lower.contains("main.mjs")
+      || lower.contains("envoyhome-daemon")
+      || lower.contains("envoyhome_daemon");
+    if !ours {
+      continue;
+    }
+    eprintln!("EnvoyHome: freeing port {port} held by orphan daemon pid={pid}");
+    kill_pid(pid, false);
+    wait_pid_exit(pid);
+  }
+}
+
+#[cfg(not(any(unix, windows)))]
 fn stop_orphan_daemon_on_port(_port: u16) {}
+
+#[cfg(windows)]
+fn windows_process_command_line(pid: u32) -> String {
+  Command::new("wmic")
+    .args([
+      "process",
+      "where",
+      &format!("ProcessId={pid}"),
+      "get",
+      "CommandLine",
+      "/VALUE",
+    ])
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null())
+    .output()
+    .ok()
+    .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    .unwrap_or_default()
+}
 
 fn spawn_daemon(app: &tauri::AppHandle) -> Result<(), String> {
   let state = app.state::<DaemonState>();
@@ -506,7 +570,25 @@ fn spawn_daemon(app: &tauri::AppHandle) -> Result<(), String> {
 
   let mut guard = state.child.lock().map_err(|e| e.to_string())?;
   *guard = Some(child);
+  if let Ok(mut at) = state.child_spawned_at.lock() {
+    *at = Some(Instant::now());
+  }
   Ok(())
+}
+
+fn boot_grace_over(state: &DaemonState) -> bool {
+  let Ok(guard) = state.child_spawned_at.lock() else {
+    return true;
+  };
+  let Some(started) = *guard else {
+    return true;
+  };
+  let grace = if cfg!(windows) {
+    Duration::from_secs(90)
+  } else {
+    Duration::from_secs(45)
+  };
+  started.elapsed() >= grace
 }
 
 /// Local timestamp for daemon.log banners (avoid a chrono dependency).
@@ -566,8 +648,9 @@ fn start_daemon_watchdog(app: tauri::AppHandle) {
             .lock()
             .map(|g| g.is_some())
             .unwrap_or(false);
-          if has_child && unreachable_streak >= 3 {
-            let state = app.state::<DaemonState>();
+          let state = app.state::<DaemonState>();
+          let min_streak = if boot_grace_over(&state) { 3 } else { 30 };
+          if has_child && unreachable_streak >= min_streak && boot_grace_over(&state) {
             let mut gate = match state.restart_gate.lock() {
               Ok(g) => g,
               Err(_) => continue,
@@ -721,6 +804,7 @@ pub fn run() {
   tauri::Builder::default()
     .manage(DaemonState {
       child: Mutex::new(None),
+      child_spawned_at: Mutex::new(None),
       restart_gate: Mutex::new(RestartGate::new()),
     })
     .invoke_handler(tauri::generate_handler![
@@ -728,7 +812,9 @@ pub fn run() {
       pick_skill_folder,
       pick_skill_file,
       pick_workspace_folder,
-      open_external_url
+      open_external_url,
+      app_update::app_product_version,
+      app_update::check_app_update
     ])
     .setup(|app| {
       // macOS DMG: eject the installer volume (closes its Finder window) and offer to trash

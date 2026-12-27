@@ -4880,6 +4880,8 @@ function profileOptionsHtml(selectedId, accounts) {
     .join("");
 }
 
+let wsReconnectDelayMs = 2000;
+
 function connect() {
   if (sock && (sock.readyState === WebSocket.OPEN || sock.readyState === WebSocket.CONNECTING)) {
     return;
@@ -4888,6 +4890,7 @@ function connect() {
   setConnChrome("connecting", t("conn.connecting"), url, `${t("conn.connecting")} ${url}`);
   sock = new WebSocket(url);
   sock.onopen = async () => {
+    wsReconnectDelayMs = 2000;
     setConnChrome("ok", t("conn.connected"), url, `${t("conn.connected")} ${url}`);
     try {
       await rpc("home.subscribe", {
@@ -5349,8 +5352,19 @@ function connect() {
       t("conn.disconnectedDetail"),
     );
     sock = null;
-    setTimeout(connect, 2000);
+    const delay = wsReconnectDelayMs;
+    wsReconnectDelayMs = Math.min(Math.round(wsReconnectDelayMs * 1.4), 15000);
+    setTimeout(connect, delay);
   };
+}
+
+function startDesktopConnection() {
+  if (isTauriShell()) {
+    // Let the supervised Node child bind WS before the first attempt (Windows cold boot).
+    setTimeout(connect, 2000);
+    return;
+  }
+  connect();
 }
 
 function rpc(method, params = {}, opts = {}) {
@@ -5937,6 +5951,100 @@ function openExternalUrl(url) {
   }
   window.open(href, "_blank", "noopener,noreferrer");
   return Promise.resolve(true);
+}
+
+const APP_RELEASES_URL = "https://github.com/allenpeng0705/EnvoyHome/releases";
+
+function showAppUpdateAvailableToast(current, latest, releasesUrl) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.hidden = false;
+  el.className = "toast ok toast-with-action";
+  el.replaceChildren();
+  const text = document.createElement("span");
+  text.className = "toast-text";
+  text.textContent = t("appUpdate.availableToast", { current, latest });
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "toast-action";
+  btn.textContent = t("appUpdate.openReleases");
+  btn.addEventListener("click", () => {
+    void openExternalUrl(releasesUrl);
+    el.hidden = true;
+  });
+  el.append(text, btn);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.hidden = true;
+  }, 12000);
+}
+
+/** Compare installed desktop app vs GitHub latest release; guide user to the download page.
+ *  @param {{ mode?: 'manual' | 'auto' }} [opts] — `auto` runs silently on launch (toast only if newer). */
+async function runAppUpdateCheck(opts = {}) {
+  const auto = opts.mode === "auto";
+  if (!isTauriShell()) {
+    if (!auto) {
+      void openExternalUrl(APP_RELEASES_URL);
+      showToast(t("appUpdate.browserHint"), "ok");
+    }
+    return;
+  }
+  if (!auto) showToast(t("appUpdate.checking"), "ok");
+  let r;
+  try {
+    r = await tauriInvoke("check_app_update");
+  } catch (err) {
+    console.warn("check_app_update failed", err);
+    r = null;
+  }
+  if (!r || typeof r !== "object") {
+    if (!auto) {
+      showToast(t("appUpdate.checkFailed"), "err");
+      void openExternalUrl(APP_RELEASES_URL);
+    }
+    return;
+  }
+  const releasesUrl = String(r.releasesUrl || APP_RELEASES_URL);
+  if (r.checkError) {
+    if (r.checkError === "disabled" || auto) return;
+    showToast(t("appUpdate.checkFailed"), "err");
+    void openExternalUrl(releasesUrl);
+    return;
+  }
+  if (r.updateAvailable && r.latest) {
+    const current = String(r.current || "—");
+    const latest = String(r.latest);
+    if (auto) {
+      showAppUpdateAvailableToast(current, latest, releasesUrl);
+      return;
+    }
+    const open = await confirmDialog({
+      title: t("appUpdate.availableTitle"),
+      body: t("appUpdate.availableBody", { current, latest }),
+      okLabel: t("appUpdate.openReleases"),
+      cancelLabel: t("appUpdate.notNow"),
+    });
+    if (open) void openExternalUrl(releasesUrl);
+    return;
+  }
+  if (!auto) {
+    showToast(
+      t("appUpdate.upToDate", { version: String(r.current || r.latest || "—") }),
+      "ok",
+    );
+  }
+}
+
+let appUpdateAutoCheckStarted = false;
+
+/** Once per desktop launch: check GitHub after the shell has settled (non-blocking). */
+function scheduleAutoAppUpdateCheck() {
+  if (!isTauriShell() || appUpdateAutoCheckStarted) return;
+  appUpdateAutoCheckStarted = true;
+  window.setTimeout(() => {
+    void runAppUpdateCheck({ mode: "auto" });
+  }, 5000);
 }
 
 /** Tauri webviews ignore target=_blank — route external anchors via open_external_url. */
@@ -16906,6 +17014,17 @@ async function showView(id) {
           </section>
 
           <section class="sys-section">
+            <h4>${escapeHtml(t("appUpdate.title"))}</h4>
+            <p class="muted">${escapeHtml(t("appUpdate.hint"))}</p>
+            <p class="muted">${escapeHtml(t("appUpdate.installedLabel"))} <code id="app-update-current">—</code></p>
+            <div class="row sys-health-actions">
+              <button type="button" class="secondary" id="app-update-check">${escapeHtml(t("appUpdate.check"))}</button>
+              <button type="button" class="ghost" id="app-update-open-releases">${escapeHtml(t("appUpdate.openReleases"))}</button>
+            </div>
+            <p id="app-update-status" class="muted"></p>
+          </section>
+
+          <section class="sys-section">
             <h4>${escapeHtml(t("advanced.connectionTitle"))}</h4>
             <p class="muted">${escapeHtml(t("advanced.connectionHint"))}</p>
             <label class="sys-field">${escapeHtml(t("advanced.wsUrl"))}
@@ -17006,6 +17125,22 @@ async function showView(id) {
         wireTabs();
         document.getElementById("open-setup-guide")?.addEventListener("click", () => {
           void openSetupGuide({ firstLaunch: false });
+        });
+        const appVerEl = document.getElementById("app-update-current");
+        const appUpdateStatus = document.getElementById("app-update-status");
+        if (isTauriShell()) {
+          void tauriInvoke("app_product_version").then((ver) => {
+            if (appVerEl && ver) appVerEl.textContent = String(ver);
+          });
+        } else if (appVerEl) {
+          appVerEl.textContent = t("appUpdate.unknownVersion");
+        }
+        document.getElementById("app-update-check")?.addEventListener("click", () => {
+          if (appUpdateStatus) appUpdateStatus.textContent = "";
+          void runAppUpdateCheck({ mode: "manual" });
+        });
+        document.getElementById("app-update-open-releases")?.addEventListener("click", () => {
+          void openExternalUrl(APP_RELEASES_URL);
         });
         el.querySelectorAll("[data-revoke-grant]").forEach((btn) => {
           btn.addEventListener("click", async () => {
@@ -17700,4 +17835,5 @@ onThemeChange(() => {
   renderTopbarTools();
 });
 renderNav(activeView);
-connect();
+startDesktopConnection();
+scheduleAutoAppUpdateCheck();
