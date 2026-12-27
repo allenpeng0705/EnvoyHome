@@ -122,6 +122,7 @@ if (!dryRun) {
 
 run("pnpm", ["install"], { cwd: siblingHarness });
 run("pnpm", ["install"]);
+run("node", [join(dirname(fileURLToPath(import.meta.url)), "ensure-harness-deps.mjs")]);
 run("pnpm", ["peers:check"]);
 
 const harnessPkg = JSON.parse(
