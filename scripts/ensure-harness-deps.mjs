@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+/**
+ * Daemon `tsc` resolves `@oasiswww/browser` via tsconfig paths under envoy-harness
+ * and links `@envoymesh/envoy-harness` types from harness `dist/`. Fresh harness
+ * checkouts often skip `pnpm install` when ENVOYHOME_HARNESS_UPDATE=0.
+ */
+
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+import { repoRoot } from "./lib/harness-pin.mjs";
+
+function harnessRoot() {
+  const override = (process.env.ENVOY_HARNESS_DIR ?? "").trim();
+  return override ? override : join(repoRoot, "..", "envoy-harness");
+}
+
+function run(cwd, args) {
+  const env = { ...process.env };
+  delete env.CI;
+  const result = spawnSync("pnpm", args, {
+    cwd,
+    stdio: "inherit",
+    env,
+    shell: process.platform === "win32",
+  });
+  if (result.status !== 0) {
+    process.exit(result.status ?? 1);
+  }
+}
+
+const root = harnessRoot();
+const harnessPkg = join(root, "packages", "envoy-harness");
+const oasisPkg = join(harnessPkg, "node_modules", "@oasiswww", "browser", "package.json");
+const harnessTypes = join(harnessPkg, "dist", "index.d.ts");
+
+if (!existsSync(join(harnessPkg, "package.json"))) {
+  console.error(
+    `ensure-harness-deps: missing envoy-harness checkout at ${root}\n` +
+      "  Run: pnpm peers:fetch && pnpm peers:check",
+  );
+  process.exit(1);
+}
+
+if (!existsSync(oasisPkg)) {
+  console.log("ensure-harness-deps: installing envoy-harness workspace (Oasis SDK transitive)…");
+  run(root, ["install"]);
+}
+
+if (!existsSync(oasisPkg)) {
+  console.error(
+    "ensure-harness-deps: @oasiswww/browser is still missing under envoy-harness after pnpm install.\n" +
+      `  Expected: ${oasisPkg}\n` +
+      "  From ../envoy-harness run: pnpm install",
+  );
+  process.exit(1);
+}
+
+if (!existsSync(harnessTypes)) {
+  console.log("ensure-harness-deps: building envoy-harness (daemon imports dist types)…");
+  run(root, ["run", "build"]);
+}
+
+if (!existsSync(harnessTypes)) {
+  console.error(
+    "ensure-harness-deps: envoy-harness dist/ is missing — daemon cannot typecheck.\n" +
+      `  Expected: ${harnessTypes}\n` +
+      "  From ../envoy-harness run: pnpm install && pnpm run build",
+  );
+  process.exit(1);
+}
+
+console.log("ensure-harness-deps: envoy-harness Oasis + types OK.");

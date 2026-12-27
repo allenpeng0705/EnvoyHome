@@ -131,6 +131,12 @@ if ($harnessUpdate -ne "0") {
 } else {
   Write-Host "  ENVOYHOME_HARNESS_UPDATE=0 - using scripts/envoy-harness.pin as-is."
 }
+Write-Host "  Ensuring envoy-harness install + types for daemon build…"
+node (Join-Path $Root "scripts\ensure-harness-deps.mjs")
+if ($LASTEXITCODE -ne 0) {
+  Write-Error "envoy-harness dependencies are not ready (Oasis SDK / harness dist)."
+  exit $LASTEXITCODE
+}
 node (Join-Path $Root "scripts\stage-desktop-bundle.mjs")
 if ($LASTEXITCODE -ne 0) {
   Write-Error @"

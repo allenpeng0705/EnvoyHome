@@ -317,6 +317,11 @@ if [ "$HARNESS_UPDATE" != "0" ]; then
 else
   echo "  ENVOYHOME_HARNESS_UPDATE=0 — using scripts/envoy-harness.pin as-is."
 fi
+echo "  Ensuring envoy-harness install + types for daemon build…"
+if ! node "$ROOT/scripts/ensure-harness-deps.mjs"; then
+  echo "error: envoy-harness dependencies are not ready (Oasis SDK / harness dist)." >&2
+  exit 1
+fi
 if ! node "$ROOT/scripts/stage-desktop-bundle.mjs"; then
   echo "error: stage-desktop-bundle.mjs failed (see messages above)." >&2
   echo "  If harness-host cannot find 'zod': pnpm install" >&2
