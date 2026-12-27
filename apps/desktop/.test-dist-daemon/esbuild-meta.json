@@ -20665,7 +20665,7 @@
       "format": "esm"
     },
     "../../packages/daemon/dist/browser-runtime-ota.js": {
-      "bytes": 15429,
+      "bytes": 15709,
       "imports": [
         {
           "path": "node:crypto",
@@ -25364,7 +25364,7 @@
           "bytesInOutput": 3216
         },
         "../../packages/daemon/dist/browser-runtime-ota.js": {
-          "bytesInOutput": 15250
+          "bytesInOutput": 15421
         },
         "../../packages/daemon/dist/bin/envoyhome-daemon.js": {
           "bytesInOutput": 2119
@@ -26048,7 +26048,7 @@
           "bytesInOutput": 3738
         }
       },
-      "bytes": 4107542
+      "bytes": 4107713
     }
   }
 }

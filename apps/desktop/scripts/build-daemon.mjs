@@ -128,6 +128,35 @@ function externalPackages(metafile) {
   return [...names];
 }
 
+function npmPackageFromSpecifier(spec) {
+  if (!spec || spec.startsWith(".") || spec.startsWith("/") || spec.startsWith("node:")) {
+    return null;
+  }
+  return spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
+}
+
+/** Harness Oasis `.mjs` uses `createRequire` — `req("pngjs")` is not an esbuild external. */
+export function runtimeRequiresFromBundle(bundleText) {
+  const names = new Set();
+  for (const m of bundleText.matchAll(/\breq\(\s*["']([^"']+)["']\s*\)/g)) {
+    const pkg = npmPackageFromSpecifier(m[1]);
+    if (pkg) names.add(pkg);
+  }
+  return [...names];
+}
+
+function verifyStagedRuntimeRequires(outDir, bundleText) {
+  const req = createRequire(join(outDir, "main.mjs"));
+  for (const name of runtimeRequiresFromBundle(bundleText)) {
+    try {
+      req.resolve(name);
+    } catch {
+      return name;
+    }
+  }
+  return null;
+}
+
 /** Walk up from a resolved file until we find that package's package.json. */
 function packageRootFromFile(file, name) {
   let dir = dirname(file);
@@ -357,12 +386,41 @@ async function materializeNodeModules(metafile, out) {
     copyPackage(name, dest, seen, missing, true, null);
   }
   await materializeHarnessOasisPackages(dest, seen, missing);
+
+  const mainPath = join(out, "main.mjs");
+  const harness = locatePackage("@envoymesh/envoy-harness", null);
+  const harnessPrefer = harness
+    ? createRequire(join(harness.dir, "package.json"))
+    : null;
+  let bundleText = "";
+  if (existsSync(mainPath)) {
+    bundleText = readFileSync(mainPath, "utf8");
+    for (const name of runtimeRequiresFromBundle(bundleText)) {
+      if (name === "@oasiswww/browser" || name.startsWith("@oasiswww/browser-")) continue;
+      if (name === "@oasiswww/playwright" || name.startsWith("@oasiswww/playwright-")) continue;
+      copyPackage(name, dest, seen, missing, true, harnessPrefer, null);
+    }
+  }
+
   const { oasisRuntimeProblemInDaemonBundle } = await importFromPath(
     join(repoRoot, "scripts", "lib", "oasis-runtime.mjs"),
   );
   const oasisProblem = oasisRuntimeProblemInDaemonBundle(out);
   if (oasisProblem) {
     console.error(`Packaged daemon Oasis check failed: ${oasisProblem}`);
+    process.exit(1);
+  }
+
+  const unresolvedRuntime = bundleText
+    ? verifyStagedRuntimeRequires(out, bundleText)
+    : null;
+  if (unresolvedRuntime) {
+    console.error(
+      `Packaged daemon bundle calls req("${unresolvedRuntime}") but it is missing from staged node_modules.`,
+    );
+    console.error(
+      "  Rebuild after pnpm install in ../envoy-harness; if this persists, file a packaging bug.",
+    );
     process.exit(1);
   }
   if (missing.length > 0) {

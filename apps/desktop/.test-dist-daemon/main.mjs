@@ -67510,7 +67510,8 @@ function applyActiveRuntimeEnv(stateDir2, bundleDir) {
     return null;
   process.env.ENVOYHOME_BROWSER_RUNTIME_DIR = active2.packRoot;
   const bundle = (bundleDir ?? process.env.ENVOYHOME_DAEMON_BUNDLE_DIR ?? "").trim();
-  if (bundle) {
+  const overlayAllowed = process.env.ENVOYHOME_RUNTIME_OVERLAY === "1" || process.platform !== "win32" && process.env.ENVOYHOME_RUNTIME_OVERLAY !== "0";
+  if (bundle && overlayAllowed) {
     try {
       applyHarnessRuntimeOverlay(bundle, active2.packRoot);
     } catch (err) {

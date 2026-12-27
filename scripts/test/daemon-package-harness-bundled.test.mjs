@@ -55,4 +55,12 @@ test("packaged main.mjs bundles envoy-harness (no import-time external)", { time
     text.includes("envoy-harness") || text.length > 500_000,
     "main.mjs should embed harness code (heuristic size/symbol check)",
   );
+  assert.ok(
+    existsSync(join(outDir, "node_modules", "pngjs", "package.json")),
+    "packaged daemon must stage pngjs (harness visual-diff createRequire)",
+  );
+  assert.ok(
+    existsSync(join(outDir, "node_modules", "pixelmatch", "package.json")),
+    "packaged daemon must stage pixelmatch",
+  );
 });
