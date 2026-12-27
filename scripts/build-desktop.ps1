@@ -80,13 +80,17 @@ Write-Host "============================================"
 Write-Host ""
 
 Write-Host "[1/4] Peers (local siblings first, then git)..."
+$PrevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 & node (Join-Path $Root "scripts\fetch-peers.mjs") 2>&1 | ForEach-Object { Write-Host $_ }
-if ($LASTEXITCODE -ne 0) {
+$FetchPeersExit = $LASTEXITCODE
+$ErrorActionPreference = $PrevEap
+if ($FetchPeersExit -ne 0) {
   Write-Host ""
   Write-Host "Peer diagnostic (paths this build expects):" -ForegroundColor Yellow
   & node (Join-Path $Root "scripts\diagnose-peers.mjs") 2>&1 | ForEach-Object { Write-Host $_ }
   Write-Error "fetch-peers failed. See paths above; fix siblings or run: node .\scripts\diagnose-peers.mjs"
-  exit $LASTEXITCODE
+  exit $FetchPeersExit
 }
 node (Join-Path $Root "scripts\peers-check.mjs")
 if ($LASTEXITCODE -ne 0) {

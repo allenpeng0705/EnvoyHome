@@ -17,7 +17,7 @@
  *   ENVOYHOME_PEERS_DEPTH     clone depth (default: 1)
  *   ENVOYHOME_PEERS_NO_GIT=1  never clone — local-only (fail if a required peer is missing)
  */
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
   REPO_ROOT,
@@ -42,6 +42,65 @@ console.log(`fetch-peers: EnvoyHome root ${REPO_ROOT}`);
 console.log(`fetch-peers: sibling parent ${PARENT_DIR}`);
 if (noGit) console.log("fetch-peers: ENVOYHOME_PEERS_NO_GIT=1 (will not clone)");
 
+/** Stdout only — PowerShell treats node stderr as a single ErrorRecord and hides the rest. */
+function failLayout(peer, expectedRoot) {
+  const missing = peer.markers.filter(
+    (marker) => !existsSync(path.join(expectedRoot, marker)),
+  );
+  console.log("");
+  console.log(
+    `fetch-peers FAIL: ../${peer.name} is present but required paths are missing.`,
+  );
+  console.log(`  Root: ${expectedRoot}`);
+  for (const marker of peer.markers) {
+    const ok = !missing.includes(marker);
+    console.log(`  ${ok ? "OK" : "MISSING"}: ${path.join(expectedRoot, marker)}`);
+  }
+  const rootPkg = path.join(expectedRoot, "package.json");
+  if (existsSync(rootPkg)) {
+    try {
+      const name = JSON.parse(readFileSync(rootPkg, "utf8")).name;
+      if (name === "@envoymesh/envoy-harness") {
+        console.log("");
+        console.log(
+          "  Hint: this folder is the harness PACKAGE only. Clone the full monorepo",
+        );
+        console.log(
+          "  (repo root must contain packages/envoy-harness/, not package.json @envoymesh/envoy-harness at top).",
+        );
+      } else if (name === "envoy-harness-monorepo") {
+        console.log("");
+        console.log(
+          "  Hint: monorepo package.json found but packages/envoy-harness/ is missing — run:",
+        );
+        console.log(`    git -C "${expectedRoot}" pull`);
+        console.log(`    git -C "${expectedRoot}" submodule update --init --recursive`);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  const packagesDir = path.join(expectedRoot, "packages");
+  if (existsSync(packagesDir)) {
+    try {
+      const kids = readdirSync(packagesDir).slice(0, 12);
+      console.log(`  packages/ contains: ${kids.join(", ") || "(empty)"}`);
+    } catch {
+      /* ignore */
+    }
+  }
+  console.log("");
+  console.log("  Fix (PowerShell, adjust drive if needed):");
+  console.log("    cd (Split-Path (Get-Location))   # parent of EnvoyHome");
+  console.log(`    Rename-Item ${peer.name} ${peer.name}.old -ErrorAction SilentlyContinue`);
+  console.log(
+    `    git clone --branch ${branch} --depth 1 ${base}/${peer.name}.git`,
+  );
+  console.log(`    Test-Path ".\\${peer.name}\\${peer.markers[0] ?? "packages"}"`);
+  console.log("  Or: node .\\scripts\\diagnose-peers.mjs");
+  console.log("");
+}
+
 function ensurePeer(peer, { required }) {
   if (localPeerReady(peer)) {
     console.log(`fetch-peers: using local ../${peer.name}`);
@@ -50,26 +109,8 @@ function ensurePeer(peer, { required }) {
 
   const expectedRoot = siblingPath(peer.name);
   if (existsSync(expectedRoot)) {
-    console.error(
-      `fetch-peers FAIL — ../${peer.name} exists but does not match the expected monorepo layout.`,
-    );
-    console.error(`  Root: ${expectedRoot}`);
-    for (const marker of peer.markers) {
-      const pkg = path.join(expectedRoot, marker);
-      const ok = existsSync(pkg);
-      console.error(`  ${ok ? "OK" : "MISSING"}: ${marker}`);
-    }
-    console.error("");
-    console.error(
-      "Use a full git checkout (not a zip of one package). Names must be exactly EnvoyMesh and envoy-harness.",
-    );
-    console.error(
-      `Folder must sit next to this repo: ${PARENT_DIR}  (see line above: siblings under …).`,
-    );
-    if (required) {
-      console.error("  Run: node ./scripts/diagnose-peers.mjs");
-      process.exit(1);
-    }
+    failLayout(peer, expectedRoot);
+    if (required) process.exit(1);
     return { name: peer.name, status: "skipped" };
   }
   if (noGit) {
@@ -109,13 +150,7 @@ function ensurePeer(peer, { required }) {
   }
 
   if (!localPeerReady(peer) && required) {
-    console.error(
-      `fetch-peers FAIL — ../${peer.name} exists but required packages are missing.`,
-    );
-    console.error(`  Root: ${expectedRoot}`);
-    for (const marker of peer.markers) {
-      console.error(`  Need: ${path.join(expectedRoot, marker)}`);
-    }
+    failLayout(peer, expectedRoot);
     process.exit(1);
   }
   return { name: peer.name, status: "cloned" };
