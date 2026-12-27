@@ -308,6 +308,13 @@ function walkDeps(pkg, dest, seen, missing, prefer, parentDir) {
   }
 }
 
+/** createRequire context where @oasiswww/browser optional natives resolve (pnpm sibling under browser). */
+function oasisBrowserPrefer(harnessPrefer) {
+  const browser = locatePackage("@oasiswww/browser", harnessPrefer);
+  if (!browser) return harnessPrefer;
+  return createRequire(join(browser.dir, "package.json"));
+}
+
 /** Oasis SDK is pinned on envoy-harness only (V-OASIS-H-2). */
 async function materializeHarnessOasisPackages(dest, seen, missing) {
   const harness = locatePackage("@envoymesh/envoy-harness", null);
@@ -315,15 +322,15 @@ async function materializeHarnessOasisPackages(dest, seen, missing) {
     missing.push("@envoymesh/envoy-harness (for Oasis copy)");
     return;
   }
-  const prefer = createRequire(join(harness.dir, "package.json"));
+  const harnessPrefer = createRequire(join(harness.dir, "package.json"));
   const { oasisNativePackageName } = await import(
     join(repoRoot, "scripts", "lib", "oasis-runtime.mjs")
   );
-  const oasisNames = ["@oasiswww/browser", "@oasiswww/playwright"];
+  copyPackage("@oasiswww/browser", dest, seen, missing, true, harnessPrefer, null);
+  copyPackage("@oasiswww/playwright", dest, seen, missing, true, harnessPrefer, null);
   const native = oasisNativePackageName();
-  if (native) oasisNames.push(native);
-  for (const name of oasisNames) {
-    copyPackage(name, dest, seen, missing, true, prefer, null);
+  if (native) {
+    copyPackage(native, dest, seen, missing, true, oasisBrowserPrefer(harnessPrefer), null);
   }
 }
 
@@ -333,7 +340,12 @@ async function materializeNodeModules(metafile, out) {
   mkdirSync(dest, { recursive: true });
   const seen = new Set();
   const missing = [];
-  for (const name of names) copyPackage(name, dest, seen, missing, true, null);
+  // @oasiswww/* (incl. platform natives) resolve from harness / browser tree — see below.
+  for (const name of names) {
+    if (name === "@oasiswww/browser" || name.startsWith("@oasiswww/browser-")) continue;
+    if (name === "@oasiswww/playwright" || name.startsWith("@oasiswww/playwright-")) continue;
+    copyPackage(name, dest, seen, missing, true, null);
+  }
   await materializeHarnessOasisPackages(dest, seen, missing);
   const { oasisRuntimeProblemInDaemonBundle } = await import(
     join(repoRoot, "scripts", "lib", "oasis-runtime.mjs")
