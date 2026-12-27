@@ -13,7 +13,12 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { mkdir, rm, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+/** Dynamic `import()` on Windows requires `file://` URLs, not `D:\…` paths. */
+function importFromPath(absPath) {
+  return import(pathToFileURL(absPath).href);
+}
 
 import { build } from "esbuild";
 
@@ -328,8 +333,8 @@ async function materializeHarnessOasisPackages(dest, seen, missing) {
     return;
   }
   const harnessPrefer = createRequire(join(harness.dir, "package.json"));
-  const { oasisNativePackageName } = await import(
-    join(repoRoot, "scripts", "lib", "oasis-runtime.mjs")
+  const { oasisNativePackageName } = await importFromPath(
+    join(repoRoot, "scripts", "lib", "oasis-runtime.mjs"),
   );
   copyPackage("@oasiswww/browser", dest, seen, missing, true, harnessPrefer, null);
   copyPackage("@oasiswww/playwright", dest, seen, missing, true, harnessPrefer, null);
@@ -352,8 +357,8 @@ async function materializeNodeModules(metafile, out) {
     copyPackage(name, dest, seen, missing, true, null);
   }
   await materializeHarnessOasisPackages(dest, seen, missing);
-  const { oasisRuntimeProblemInDaemonBundle } = await import(
-    join(repoRoot, "scripts", "lib", "oasis-runtime.mjs")
+  const { oasisRuntimeProblemInDaemonBundle } = await importFromPath(
+    join(repoRoot, "scripts", "lib", "oasis-runtime.mjs"),
   );
   const oasisProblem = oasisRuntimeProblemInDaemonBundle(out);
   if (oasisProblem) {
@@ -393,10 +398,12 @@ if (packaged) {
   cpSync(skillsSrc, skillsOut, { recursive: true });
   console.log("daemon skills-samples: bundled with the daemon");
 
-  const { readHarnessCommit, resolveHarnessTreeCommit } = await import(
-    "../../../scripts/lib/harness-pin.mjs"
+  const { readHarnessCommit, resolveHarnessTreeCommit } = await importFromPath(
+    join(repoRoot, "scripts", "lib", "harness-pin.mjs"),
   );
-  const { syncHarnessSkillsToDest } = await import("../../../scripts/lib/sync-harness-skills.mjs");
+  const { syncHarnessSkillsToDest } = await importFromPath(
+    join(repoRoot, "scripts", "lib", "sync-harness-skills.mjs"),
+  );
   const harnessRoot =
     process.env.ENVOY_HARNESS_DIR?.trim() || join(repoRoot, "..", "envoy-harness");
   const pin = readHarnessCommit(process.env);
