@@ -65,7 +65,7 @@ try {
         : {}),
     },
     packageVersion: PRODUCT_VERSION,
-    managedBy: "app",
+    managedBy: process.env.ENVOYHOME_MANAGED_BY === "service" ? "service" : "app",
   });
 } catch (err) {
   crashLog(

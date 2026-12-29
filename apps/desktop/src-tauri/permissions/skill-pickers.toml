@@ -8,4 +8,5 @@ commands.allow = [
   "open_external_url",
   "app_product_version",
   "check_app_update",
+  "install_app_update",
 ]

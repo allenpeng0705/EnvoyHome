@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use tauri::Manager;
 
 mod app_update;
+mod update_daemon;
 
 #[cfg(target_os = "macos")]
 mod dmg_cleanup;
@@ -476,6 +477,9 @@ fn windows_process_command_line(pid: u32) -> String {
 }
 
 fn spawn_daemon(app: &tauri::AppHandle) -> Result<(), String> {
+  let Some(_starting) = update_daemon::enter() else {
+    return Ok(());
+  };
   let state = app.state::<DaemonState>();
   {
     let mut guard = state.child.lock().map_err(|e| e.to_string())?;
@@ -632,6 +636,10 @@ fn start_daemon_watchdog(app: tauri::AppHandle) {
     let mut unreachable_streak: u32 = 0;
     loop {
       thread::sleep(Duration::from_secs(2));
+      if update_daemon::held() {
+        unreachable_streak = 0;
+        continue;
+      }
       if let Err(err) = spawn_daemon(&app) {
         eprintln!("EnvoyHome: daemon watchdog: {err}");
         continue;
@@ -802,6 +810,7 @@ fn open_external_url(url: String) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
+    .plugin(tauri_plugin_updater::Builder::new().build())
     .manage(DaemonState {
       child: Mutex::new(None),
       child_spawned_at: Mutex::new(None),
@@ -814,7 +823,8 @@ pub fn run() {
       pick_workspace_folder,
       open_external_url,
       app_update::app_product_version,
-      app_update::check_app_update
+      app_update::check_app_update,
+      app_update::install_app_update
     ])
     .setup(|app| {
       // macOS DMG: eject the installer volume (closes its Finder window) and offer to trash
@@ -822,6 +832,7 @@ pub fn run() {
       #[cfg(target_os = "macos")]
       dmg_cleanup::after_launch();
 
+      update_daemon::resume_service();
       let handle = app.handle().clone();
       if let Err(err) = spawn_daemon(&handle) {
         eprintln!("EnvoyHome: daemon supervise skipped: {err}");

@@ -194,3 +194,8 @@ Live eval is **not** part of `./scripts/ci.sh`. New LLM-direct pack: `pnpm agent
 - Desktop app notes: [`apps/desktop/README.md`](../apps/desktop/README.md)
 - Quick start: [`QuickStart.md`](../QuickStart.md)
 - Peer layout: [`AGENTS.md`](../AGENTS.md)
+
+## Release and in-app updates
+
+Put every installer in `release/` on the Mac and run `scripts/release.sh`. It checks the files,
+prepares the in-app update files and lists what to upload. See `docs/desktop-update.md`.

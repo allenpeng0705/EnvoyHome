@@ -50,6 +50,7 @@ import {
   renderChatMarkdown,
 } from "./chat-markdown.js";
 import { extractSandboxFilePaths, parseSandboxArtifactHref } from "./sandbox-paths.js";
+import { installAppUpdate } from "./app-update.js";
 import { mountWorkflowCanvas } from "./workflow-canvas.js";
 
 const DEFAULT_WS = "ws://127.0.0.1:4780/ws";
@@ -5955,34 +5956,69 @@ function openExternalUrl(url) {
 
 const APP_RELEASES_URL = "https://github.com/allenpeng0705/EnvoyHome/releases";
 
-function showAppUpdateAvailableToast(current, latest, releasesUrl) {
+function showAppUpdateToast(message, label, onAction, kind = "ok") {
   const el = document.getElementById("toast");
   if (!el) return;
   el.hidden = false;
-  el.className = "toast ok toast-with-action";
+  el.className = `toast ${kind} toast-with-action`;
   el.replaceChildren();
   const text = document.createElement("span");
   text.className = "toast-text";
-  text.textContent = t("appUpdate.availableToast", { current, latest });
+  text.textContent = message;
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "toast-action";
-  btn.textContent = t("appUpdate.openReleases");
+  btn.textContent = label;
   btn.addEventListener("click", () => {
-    void openExternalUrl(releasesUrl);
     el.hidden = true;
+    onAction();
   });
   el.append(text, btn);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     el.hidden = true;
-  }, 12000);
+  }, kind === "err" ? 20000 : 12000);
+}
+
+let appUpdateInstalling = false;
+
+function showAppUpdateProgress(message) {
+  showToast(message, "ok");
+  clearTimeout(toastTimer);
+  const status = document.getElementById("app-update-status");
+  if (status) status.textContent = message;
+}
+
+async function confirmAndInstallAppUpdate(current, latest, releasesUrl) {
+  if (appUpdateInstalling) return;
+  const install = await confirmDialog({
+    title: t("appUpdate.availableTitle"),
+    body: t("appUpdate.installBody", { current, latest }),
+    okLabel: t("appUpdate.install"),
+    cancelLabel: t("appUpdate.notNow"),
+  });
+  if (!install || appUpdateInstalling) return;
+  appUpdateInstalling = true;
+  document.getElementById("app-update-check")?.toggleAttribute("disabled", true);
+  const result = await installAppUpdate({
+    bridge: globalThis.__TAURI__,
+    t,
+    show: showAppUpdateProgress,
+    version: latest,
+  });
+  if (result.ok) return;
+  appUpdateInstalling = false;
+  document.getElementById("app-update-check")?.toggleAttribute("disabled", false);
+  const status = document.getElementById("app-update-status");
+  if (status) status.textContent = result.message;
+  showAppUpdateToast(result.message, t("appUpdate.openReleases"), () => void openExternalUrl(releasesUrl), "err");
 }
 
 /** Compare installed desktop app vs GitHub latest release; guide user to the download page.
  *  @param {{ mode?: 'manual' | 'auto' }} [opts] — `auto` runs silently on launch (toast only if newer). */
 async function runAppUpdateCheck(opts = {}) {
   const auto = opts.mode === "auto";
+  if (appUpdateInstalling) return;
   if (!isTauriShell()) {
     if (!auto) {
       void openExternalUrl(APP_RELEASES_URL);
@@ -5998,6 +6034,7 @@ async function runAppUpdateCheck(opts = {}) {
     console.warn("check_app_update failed", err);
     r = null;
   }
+  if (appUpdateInstalling) return;
   if (!r || typeof r !== "object") {
     if (!auto) {
       showToast(t("appUpdate.checkFailed"), "err");
@@ -6015,8 +6052,18 @@ async function runAppUpdateCheck(opts = {}) {
   if (r.updateAvailable && r.latest) {
     const current = String(r.current || "—");
     const latest = String(r.latest);
+    if (r.canInstall === true) {
+      const install = () => void confirmAndInstallAppUpdate(current, latest, releasesUrl);
+      if (auto) showAppUpdateToast(t("appUpdate.availableToast", { current, latest }), t("appUpdate.install"), install);
+      else install();
+      return;
+    }
     if (auto) {
-      showAppUpdateAvailableToast(current, latest, releasesUrl);
+      showAppUpdateToast(
+        t("appUpdate.availableToast", { current, latest }),
+        t("appUpdate.openReleases"),
+        () => void openExternalUrl(releasesUrl),
+      );
       return;
     }
     const open = await confirmDialog({
@@ -17136,6 +17183,7 @@ async function showView(id) {
           appVerEl.textContent = t("appUpdate.unknownVersion");
         }
         document.getElementById("app-update-check")?.addEventListener("click", () => {
+          if (appUpdateInstalling) return;
           if (appUpdateStatus) appUpdateStatus.textContent = "";
           void runAppUpdateCheck({ mode: "manual" });
         });

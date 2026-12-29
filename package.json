@@ -80,6 +80,7 @@
     "oasis:update": "node ./scripts/update-oasis.mjs",
     "version:desktop": "node ./scripts/sync-desktop-version.mjs",
     "version:desktop:check": "node ./scripts/sync-desktop-version.mjs --check",
+    "release:update": "node scripts/prepare-desktop-update.mjs",
     "test:release": "pnpm version:desktop:check && pnpm --filter @envoyhome/daemon test && pnpm --filter @envoyhome/desktop build",
     "mobile:test": "./scripts/mobile-test.sh",
     "mobile:live": "./scripts/mobile-live-smoke.sh",
