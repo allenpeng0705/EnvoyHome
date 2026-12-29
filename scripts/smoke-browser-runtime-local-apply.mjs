@@ -66,7 +66,7 @@ process.env.ENVOYHOME_RUNTIME_OTA_URL = `${base}/manifest.json`;
 
 const svc = new BrowserRuntimeOtaService(
   { stateDir },
-  "0.7.3",
+  "0.7.4",
   bundleDir,
   { probe: async () => ({ status: "ready", installHint: "" }) },
 );

@@ -72,7 +72,7 @@ test("V-OASIS-OTA-8: OTA disabled skips network check", async () => {
   process.env.ENVOYHOME_RUNTIME_OTA = "0";
   assert.equal(otaChecksEnabled(), false);
   const state = await mkdtemp(join(tmpdir(), "eh-ota-off-"));
-  const svc = new BrowserRuntimeOtaService({ stateDir: state } as import("../dist/home-paths.js").HomePaths, "0.7.3", undefined, {
+  const svc = new BrowserRuntimeOtaService({ stateDir: state } as import("../dist/home-paths.js").HomePaths, "0.7.4", undefined, {
     fetch: async () => {
       throw new Error("fetch should not run");
     },
@@ -89,7 +89,7 @@ test("V-OASIS-OTA-3: sha256 mismatch does not activate runtime", async () => {
   const { tarPath } = await buildPackTar(root);
   const fileName = "pack.tar";
   const manifest = sampleManifest(fileName, BAD_SHA);
-  const svc = new BrowserRuntimeOtaService({ stateDir: root } as import("../dist/home-paths.js").HomePaths, "0.7.3", undefined, {
+  const svc = new BrowserRuntimeOtaService({ stateDir: root } as import("../dist/home-paths.js").HomePaths, "0.7.4", undefined, {
     probe: async () => ({ status: "ready", installHint: "" }),
     fetch: async (url) => {
       const u = String(url);
@@ -115,7 +115,7 @@ test("V-OASIS-OTA-6: apply activates stable pack when verify + probe pass", asyn
   const fileName = "pack.tar";
   const manifest = sampleManifest(fileName, sha256);
   manifest.artifacts[0]!.sizeBytes = (await readFile(tarPath)).length;
-  const svc = new BrowserRuntimeOtaService({ stateDir: root } as import("../dist/home-paths.js").HomePaths, "0.7.3", bundle, {
+  const svc = new BrowserRuntimeOtaService({ stateDir: root } as import("../dist/home-paths.js").HomePaths, "0.7.4", bundle, {
     probe: async () => ({ status: "ready", installHint: "" }),
     fetch: async (url) => {
       const u = String(url);
@@ -153,7 +153,7 @@ test("V-OASIS-OTA-7: revert clears active overlay", async () => {
       packRoot: pack,
     })}\n`,
   );
-  const svc = new BrowserRuntimeOtaService({ stateDir: root } as import("../dist/home-paths.js").HomePaths, "0.7.3", undefined);
+  const svc = new BrowserRuntimeOtaService({ stateDir: root } as import("../dist/home-paths.js").HomePaths, "0.7.4", undefined);
   const reverted = await svc.revert();
   assert.equal(reverted.ok, true);
   assert.equal(readActiveRuntime(root), null);

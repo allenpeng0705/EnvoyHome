@@ -6,7 +6,7 @@ A running background service is stopped before the app is replaced and started a
 
 When there is no signed package for the platform, or the app is a development build, the app offers the GitHub releases page instead.
 
-Versions up to 0.7.3 have no in-app installer. The first version that includes this has to be installed by hand once.
+Versions before 0.7.4 have no in-app installer. The first version that includes this has to be installed by hand once.
 
 ## Publish a release
 

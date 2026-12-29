@@ -62,7 +62,7 @@ test("startDaemon succeeds with cross-platform stale browser-runtime active.json
   const httpPort = await freePort();
   const daemon = await startDaemon({
     config: { stateDir, wsPort, httpPort, meshHostingEnabled: false },
-    packageVersion: "0.7.3",
+    packageVersion: "0.7.4",
     managedBy: "app",
   });
   daemons.push(daemon);
